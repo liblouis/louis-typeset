@@ -37,32 +37,33 @@ impl Volumes {
     pub fn from_rules(rules: &[PageRule]) -> (Volumes, Vec<String>) {
         let mut volumes = Volumes::default();
         let mut warnings = Vec::new();
-        for rule in rules.iter().filter(|rule| rule.name == "volume") {
-            if !rule.prelude.is_empty() {
+        for rule in rules.iter().filter(|rule| rule.name() == "volume") {
+            if !rule.prelude().is_empty() {
                 warnings.push(format!(
                     "@volume {}: volume selectors are not supported",
-                    rule.prelude
+                    rule.prelude()
                 ));
                 continue;
             }
-            for d in &rule.declarations {
-                let pages = d.value.parse::<usize>().ok().filter(|&n| n > 0);
-                match (d.name.as_str(), pages) {
+            for d in rule.declarations() {
+                let pages = d.value().parse::<usize>().ok().filter(|&n| n > 0);
+                match (d.name(), pages) {
                     ("max-length", Some(n)) => volumes.max_length = Some(n),
                     ("min-length", Some(n)) => volumes.min_length = n,
                     _ => warnings.push(format!(
                         "@volume: unsupported declaration {}: {}",
-                        d.name, d.value
+                        d.name(),
+                        d.value()
                     )),
                 }
             }
-            for (name, declarations) in &rule.margin_boxes {
+            for (name, declarations) in rule.at_rules() {
                 if name != "begin" {
                     warnings.push(format!("@volume: @{name} is not supported"));
                     continue;
                 }
                 for d in declarations {
-                    match (d.name.as_str(), flows(&d.value), d.value.trim()) {
+                    match (d.name(), flows(d.value()), d.value().trim()) {
                         ("content", Some(flows), _) => volumes.begin = flows,
                         ("page", _, "auto") => volumes.begin_page = None,
                         ("page", _, name) if !name.contains(char::is_whitespace) => {
@@ -70,7 +71,8 @@ impl Volumes {
                         }
                         _ => warnings.push(format!(
                             "@begin: unsupported declaration {}: {}",
-                            d.name, d.value
+                            d.name(),
+                            d.value()
                         )),
                     }
                 }

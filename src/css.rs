@@ -33,25 +33,75 @@ use selectors::{OpaqueElement, SelectorImpl, SelectorList};
 /// A declaration as written: `name: value`, possibly `!important`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declaration {
-    pub name: String,
-    pub value: String,
-    pub important: bool,
+    name: String,
+    value: String,
+    important: bool,
+}
+
+impl Declaration {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
+    pub fn important(&self) -> bool {
+        self.important
+    }
 }
 
 /// A style rule: its selectors, as written and parsed, and its declarations.
 pub struct StyleRule {
-    pub source: String,
-    pub selectors: Vec<Selector<Impl>>,
-    pub declarations: Vec<Declaration>,
+    source: String,
+    selectors: Vec<Selector<Impl>>,
+    declarations: Vec<Declaration>,
+}
+
+impl StyleRule {
+    /// The selectors as written.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    pub fn selectors(&self) -> &[Selector<Impl>] {
+        &self.selectors
+    }
+
+    pub fn declarations(&self) -> &[Declaration] {
+        &self.declarations
+    }
 }
 
 /// An `@page` or `@volume` rule: its name, its selector as written (empty for none),
 /// its declarations and the at-rules in it, such as margin boxes, each by name.
 pub struct PageRule {
-    pub name: String,
-    pub prelude: String,
-    pub declarations: Vec<Declaration>,
-    pub margin_boxes: Vec<(String, Vec<Declaration>)>,
+    name: String,
+    prelude: String,
+    declarations: Vec<Declaration>,
+    at_rules: Vec<(String, Vec<Declaration>)>,
+}
+
+impl PageRule {
+    /// `page` or `volume`.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The selector as written, empty for none.
+    pub fn prelude(&self) -> &str {
+        &self.prelude
+    }
+
+    pub fn declarations(&self) -> &[Declaration] {
+        &self.declarations
+    }
+
+    /// The at-rules in the rule, each by name.
+    pub fn at_rules(&self) -> &[(String, Vec<Declaration>)] {
+        &self.at_rules
+    }
 }
 
 /// The rules of `css` in source order, with a warning for each part that cannot be
@@ -144,12 +194,12 @@ impl<'i> AtRuleParser<'i> for TopLevel {
         _: &ParserState,
         input: &mut Parser<'i>,
     ) -> Result<Rule, Error> {
-        let (declarations, margin_boxes) = body(input);
+        let (declarations, at_rules) = body(input);
         Ok(Rule::Page(PageRule {
             name,
             prelude,
             declarations,
-            margin_boxes,
+            at_rules,
         }))
     }
 }

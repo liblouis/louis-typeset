@@ -750,20 +750,22 @@ impl Stylesheet {
         let mut rules = Vec::new();
         for rule in style_rules {
             let declarations: Vec<_> = rule
-                .declarations
+                .declarations()
                 .iter()
-                .filter_map(|d| match Declaration::parse(&d.name, &d.value) {
-                    Some(declaration) => Some((declaration, d.important)),
+                .filter_map(|d| match Declaration::parse(d.name(), d.value()) {
+                    Some(declaration) => Some((declaration, d.important())),
                     None => {
                         warnings.push(format!(
                             "{}: unsupported declaration {}: {}",
-                            rule.source, d.name, d.value
+                            rule.source(),
+                            d.name(),
+                            d.value()
                         ));
                         None
                     }
                 })
                 .collect();
-            rules.extend(rule.selectors.into_iter().map(|selector| Rule {
+            rules.extend(rule.selectors().iter().cloned().map(|selector| Rule {
                 selector,
                 declarations: declarations.clone(),
             }));

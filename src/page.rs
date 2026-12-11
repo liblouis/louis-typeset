@@ -135,8 +135,8 @@ impl Page {
         let mut warnings = Vec::new();
         let rules: Vec<(String, &PageRule)> = rules
             .iter()
-            .filter(|rule| rule.name == "page")
-            .map(|rule| (rule.prelude.split_whitespace().collect(), rule))
+            .filter(|rule| rule.name() == "page")
+            .map(|rule| (rule.prelude().split_whitespace().collect(), rule))
             .collect();
         let names = std::iter::once("").chain(name);
         let preludes: Vec<String> = names
@@ -148,22 +148,23 @@ impl Page {
         });
         for (prelude, rule) in cascade {
             match prelude.contains(':') {
-                false => page.read_declarations(&rule.declarations, &mut warnings),
-                true => warnings.extend(rule.declarations.iter().map(|d| {
+                false => page.read_declarations(rule.declarations(), &mut warnings),
+                true => warnings.extend(rule.declarations().iter().map(|d| {
                     format!(
                         "@page {prelude}: unsupported declaration {}: {}",
-                        d.name, d.value
+                        d.name(),
+                        d.value()
                     )
                 })),
             }
-            for (name, declarations) in &rule.margin_boxes {
+            for (name, declarations) in rule.at_rules() {
                 page.read_margin_box(prelude, name, declarations, &mut warnings);
             }
         }
         for (_, rule) in rules.iter().filter(|(prelude, _)| !supported(prelude)) {
             warnings.push(format!(
                 "@page {}: page selectors other than names, :left and :right are not supported",
-                rule.prelude
+                rule.prelude()
             ));
         }
         let boxes = || page.left.iter().chain(&page.right);
@@ -178,19 +179,20 @@ impl Page {
 
     fn read_declarations(&mut self, declarations: &[Declaration], warnings: &mut Vec<String>) {
         for d in declarations {
-            let lines = || d.value.parse::<usize>().ok();
+            let lines = || d.value().parse::<usize>().ok();
             let size: Vec<_> = d
-                .value
+                .value()
                 .split_whitespace()
                 .map(str::parse::<usize>)
                 .collect();
-            match (d.name.as_str(), size.as_slice()) {
+            match (d.name(), size.as_slice()) {
                 ("size", [Ok(width), Ok(height)]) => (self.width, self.height) = (*width, *height),
                 ("margin-top", _) if lines().is_some() => self.margin_top = lines().unwrap(),
                 ("margin-bottom", _) if lines().is_some() => self.margin_bottom = lines().unwrap(),
                 _ => warnings.push(format!(
                     "@page: unsupported declaration {}: {}",
-                    d.name, d.value
+                    d.name(),
+                    d.value()
                 )),
             }
         }
@@ -216,7 +218,7 @@ impl Page {
             }
         };
         for d in declarations {
-            match (d.name.as_str(), content(&d.value)) {
+            match (d.name(), content(d.value())) {
                 ("content", Some(content)) => {
                     let margin_box = MarginBox {
                         top: position.0,
@@ -235,7 +237,8 @@ impl Page {
                 }
                 _ => warnings.push(format!(
                     "@{name}: unsupported declaration {}: {}",
-                    d.name, d.value
+                    d.name(),
+                    d.value()
                 )),
             }
         }
