@@ -1,0 +1,10 @@
+doc
+  list
+    li.a.b {display: block; margin-top: 1; margin-left: 2}
+      "1"
+    li {display: block; margin-left: 3}
+      "2"
+  p {text-indent: 1}
+    "en"
+  p {text-indent: 2}
+    "de"

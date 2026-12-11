@@ -1,0 +1,13 @@
+[package]
+name = "louis-typeset"
+version = "0.0.0"
+edition = "2024"
+description = "Typeset XML into paged braille with louis-rs and braille CSS"
+license = "LGPL-2.1-or-later"
+publish = false
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+louis-rs = "0.4"
+roxmltree = "0.21"
+simplecss = "0.2"

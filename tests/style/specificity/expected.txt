@@ -1,0 +1,7 @@
+doc
+  p {display: block; margin-top: 2; margin-left: 1}
+    "plain"
+  p.x {display: block; margin-top: 2; margin-left: 2}
+    "class"
+  p.x {display: block; margin-top: 2; margin-left: 3}
+    "id"

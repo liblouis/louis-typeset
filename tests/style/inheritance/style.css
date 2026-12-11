@@ -1,0 +1,7 @@
+/* text-indent and text-align inherit; display, margins, page breaks don't.
+   text-transform accumulates: own keywords, then the parent's, without duplicates;
+   auto keeps the parent's */
+div { display: block; margin-left: 2; text-indent: -2; text-align: center; page-break-before: always; text-transform: bold }
+p { display: block; text-transform: auto }
+em { text-transform: italic bold }
+strong { text-transform: underline }

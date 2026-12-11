@@ -1,0 +1,8 @@
+doc
+  div {display: block; margin-left: 2; text-indent: -2; text-align: center; page-break-before: always; text-transform: bold}
+    p {display: block; text-indent: -2; text-align: center; text-transform: bold}
+      "a"
+      em {text-indent: -2; text-align: center; text-transform: italic bold}
+        "b"
+        strong {text-indent: -2; text-align: center; text-transform: underline italic bold}
+          "c"

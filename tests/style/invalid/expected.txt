@@ -1,0 +1,9 @@
+warning: p: unsupported declaration display: flex
+warning: p: unsupported declaration text-transform: none
+warning: p: unsupported declaration color: red
+warning: p: unsupported declaration margin-left: 2em
+warning: p: unsupported declaration text-align: justify
+warning: p: unsupported declaration page-break-before: avoid
+doc
+  p {margin-left: 2}
+    "a"

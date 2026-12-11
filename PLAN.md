@@ -1,0 +1,76 @@
+# louis-typeset: MVP plan
+
+Design: louis-rs `doc/adr/0017-braille-formatter.org` (DRAFT). This plan covers
+its stages 1-6 without the fixpoint: no volumes, no table of contents with braille
+page numbers, no page references.
+
+## Goal
+
+Format *Kleinere Novellen* into paged German contracted braille (`de-g2.ctb`) as
+PEF, with contractions working across inline element boundaries.
+
+Target document: `dtbook/kleinere_novellen/kleinere_novellen.xml` from
+https://github.com/sbsdev/ebraille-sample-books (CC0 1.0, DTBook, `xml:lang="de"`).
+It is plain prose: `level1`-`level3`, `h1`-`h3`, `p` (558), `em` (171, speaker names
+and emphasis), `pagenum` (176, also inline within `p`), one `list` of `li`/`lic`
+(the print table of contents), one `note`. The stylesheet hides `pagenum` and
+`noteref`/`note` in the MVP.
+
+The document has no emphasis inside a word, so cross-node contraction is tested
+with fixtures, not with the book.
+
+Second document, after the MVP: `dtbook/greatpainters/greatpainters.xml` from the
+same repository (English, also published by DAISY). It adds `imggroup`, `caption`,
+`byline`, `blockquote` and 10 notes.
+
+## Input and output
+
+    louis-typeset --table de-g2.ctb --css book.css in.xml > out.pef
+    louis-typeset --table de-g2.ctb --css book.css --text in.xml   # pages as text, form feed between pages
+
+Dependencies: `louis-rs` 0.4 (crates.io), `roxmltree`, `simplecss`.
+
+## Stylesheet subset
+
+- `display: block | inline | none`
+- `margin-left`, `margin-right` (cells), `margin-top`, `margin-bottom` (lines)
+- `text-indent` (cells)
+- `text-align: left | center`
+- `page-break-before: always`, `page-break-after: always`
+- `text-transform: <class>...`: emphasis classes the table declares with
+  `emphclass` (`em { text-transform: italic }`), used as written; a class the table
+  does not declare gives a warning. Cumulative inheritance, as braille CSS
+  specifies. No Pipeline `-louis-` prefix, no print hints such as `font-style`
+- `@page { size: 40 25 }` and one margin box with `counter(page)`
+
+## Milestones
+
+| | Step | Done when |
+|---|---|---|
+| M0 ✓ | Cargo project, CLI reading the three inputs | the parsed tree prints |
+| M1 ✓ | Cascade: specificity, source order, inheritance of the few inherited properties | computed-style fixtures pass |
+| M2 | Box tree: blocks with runs of inline segments, anonymous blocks for mixed content, XML whitespace collapsing | box-tree fixture matches |
+| M3 | Translate: one `translate_with_options` per run, emphasis as `EmphasisSpan`s, split back per segment through `output_positions` | `wo<em>rd</em>` contracts across the boundary |
+| M4 | Flow: greedy line breaking, margins, indent, centering; a word longer than the line is cut at the line width | line fixtures pass |
+| M5 | Paginate: fixed page height, forced breaks, page number in its margin box. simplecss skips at-rules, so `@page` needs its own parsing | page fixtures pass |
+| M6 | Serialize: PEF, and the `--text` dump the fixtures compare against | the whole book formats and the PEF opens in a viewer |
+
+Line breaks go where the input has whitespace, mapped through `output_positions`,
+not at blank braille cells: a blank cell is not necessarily a word gap.
+
+Fixtures: one directory per case with `input.xml`, `style.css`, `expected.txt`.
+
+## Not in the MVP
+
+| Left out | Add when |
+|---|---|
+| hyphenation | ragged lines become a problem |
+| keeps, widows, orphans | the stylesheet for the book needs them |
+| `::before`/`::after` content | lists or headings need generated text |
+| running headers, `string-set` | after M6 |
+| print page numbers (`pagenum`) | after M6, needs inline-to-margin placement |
+| table of contents, page references, volumes | next phase: the fixpoint of ADR-0017 |
+| BRF | someone needs it; louis-rs has `with_braille_encoding` |
+| tables, double-sided pages | the second document or a user needs them |
+
+Size: about 2.5-3k lines of Rust.

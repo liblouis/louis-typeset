@@ -1,0 +1,6 @@
+/* id beats class beats type, whatever the order; equal specificity: the later rule wins */
+p#i { margin-left: 3 }
+p.x { margin-left: 2 }
+p { margin-left: 1; display: block }
+p { display: block; margin-top: 1 }
+p { margin-top: 2 }

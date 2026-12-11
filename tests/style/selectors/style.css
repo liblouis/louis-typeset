@@ -1,0 +1,6 @@
+list > li { display: block }
+li:first-child { margin-top: 1 }
+.b { margin-left: 2 }
+doc li + li { margin-left: 3 }
+p:lang(en) { text-indent: 1 }
+p:lang(de) { text-indent: 2 }
