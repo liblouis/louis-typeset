@@ -143,9 +143,7 @@ Size: about 2.5-3k lines of Rust.
   applied to the finished pages with louis-rs's `Encoder`, not during translation.
   Not yet: a file per volume.
 - Computer braille: `text-transform: computer_braille`, with the main table's `comp6`
-  rules between `begcomp` and `endcomp`; no table change. It needs louis-rs 1935b53
-  and 64e950f: the louis-rs dependency is a path until a release has them, and
-  louis-typeset can be published only after that.
+  rules between `begcomp` and `endcomp`; no table change. It needs louis-rs 0.4.3.
 - Not yet: a translation table per language. Prior art: DAISY Pipeline picks the
   main table with a liblouis metadata query and switches only by CSS
   (`@text-transform name { locale: en }`, the main query with that feature

@@ -20,9 +20,6 @@ reasoning are in louis-rs's
 
 ## Building
 
-louis-typeset needs a louis-rs checkout next to it (`../louis-rs`), as it uses
-changes that are not released yet.
-
     cargo build --release
 
 ## Usage

@@ -10,7 +10,7 @@ publish = false
 clap = { version = "4", features = ["derive"] }
 cssparser = "0.38"
 hyphenation = { version = "0.8.4", features = ["embed_all"] }
-louis-rs = { path = "../louis-rs" }
+louis-rs = "0.4.3"
 precomputed-hash = "0.1"
 roxmltree = "0.21"
 selectors = "0.43"
