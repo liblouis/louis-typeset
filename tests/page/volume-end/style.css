@@ -1,0 +1,10 @@
+/* each volume ends with the back matter flow, on pages of their own, named back and
+   numbered from 1 in each volume; flows go to every volume they are named in */
+@page { size: 12 3; margin-top: 1; @top-right { content: counter(page) } }
+@page back { @top-right { content: "e" counter(page) } }
+@volume { max-length: 3; @end { content: flow(back); page: back } }
+end { flow: back }
+end, h, p { display: block }
+end::after { content: " " counter(volume) " of " counter(volumes) }
+h { page-break-before: always }
+p + p { page-break-before: always }

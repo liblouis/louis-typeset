@@ -12,11 +12,12 @@
 //! Pages are numbered through the book, so a volume split does not move a page
 //! reference.
 //!
-//! `@begin` in `@volume` gives each volume's front matter: `content: flow(name) ...`,
-//! the named flows in order, laid out for that volume on pages of their own, by the
-//! `@page` rules named by `page: <name>`, if given. Front matter pages are numbered
-//! from 1 in each volume and are not counted in `max-length`. Double-sided, a blank
-//! page follows an odd number of them.
+//! `@begin` and `@end` in `@volume` give each volume's front and back matter:
+//! `content: flow(name) ...`, the named flows in order, laid out for that volume on
+//! pages of their own, by the `@page` rules named by `page: <name>`, if given. Their
+//! pages are numbered from 1 in each volume, each area by itself, and are not counted
+//! in `max-length`. Double-sided, a blank page follows an odd number of front matter
+//! pages.
 
 use std::ops::Range;
 
@@ -26,9 +27,29 @@ use crate::css::PageRule;
 pub struct Volumes {
     max_length: Option<usize>,
     min_length: usize,
-    /// The named flows of the front matter, and the name of its pages.
-    begin: Vec<String>,
-    begin_page: Option<String>,
+    /// The front matter and the back matter.
+    begin: Area,
+    end: Area,
+}
+
+/// An area of a volume, `@begin` or `@end`: the named flows it holds, and the name of
+/// its pages.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Area {
+    flows: Vec<String>,
+    page: Option<String>,
+}
+
+impl Area {
+    /// The named flows, in order.
+    pub fn flows(&self) -> &[String] {
+        &self.flows
+    }
+
+    /// The name of the area's pages, if they are named.
+    pub fn page(&self) -> Option<&str> {
+        self.page.as_deref()
+    }
 }
 
 impl Volumes {
@@ -58,19 +79,23 @@ impl Volumes {
                 }
             }
             for (name, declarations) in rule.at_rules() {
-                if name != "begin" {
-                    warnings.push(format!("@volume: @{name} is not supported"));
-                    continue;
-                }
+                let area = match name.as_str() {
+                    "begin" => &mut volumes.begin,
+                    "end" => &mut volumes.end,
+                    _ => {
+                        warnings.push(format!("@volume: @{name} is not supported"));
+                        continue;
+                    }
+                };
                 for d in declarations {
                     match (d.name(), flows(d.value()), d.value().trim()) {
-                        ("content", Some(flows), _) => volumes.begin = flows,
-                        ("page", _, "auto") => volumes.begin_page = None,
-                        ("page", _, name) if !name.contains(char::is_whitespace) => {
-                            volumes.begin_page = Some(name.to_string())
+                        ("content", Some(flows), _) => area.flows = flows,
+                        ("page", _, "auto") => area.page = None,
+                        ("page", _, page) if !page.contains(char::is_whitespace) => {
+                            area.page = Some(page.to_string())
                         }
                         _ => warnings.push(format!(
-                            "@begin: unsupported declaration {}: {}",
+                            "@{name}: unsupported declaration {}: {}",
                             d.name(),
                             d.value()
                         )),
@@ -81,14 +106,14 @@ impl Volumes {
         (volumes, warnings)
     }
 
-    /// The named flows of each volume's front matter.
-    pub fn begin(&self) -> &[String] {
+    /// Each volume's front matter.
+    pub fn begin(&self) -> &Area {
         &self.begin
     }
 
-    /// The name of the front matter's pages, if they are named.
-    pub fn begin_page(&self) -> Option<&str> {
-        self.begin_page.as_deref()
+    /// Each volume's back matter.
+    pub fn end(&self) -> &Area {
+        &self.end
     }
 
     /// The pages of each volume, for a book whose pages each start after a forced page

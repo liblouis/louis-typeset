@@ -122,13 +122,14 @@ Size: about 2.5-3k lines of Rust.
   then the most even. Double-sided, a volume starts on a right page. Page numbers run
   through the book. Each volume is a PEF `<volume>`; `--text` separates volumes by
   two form feeds.
-- Front matter: `flow: <name>` takes elements out of the book into a named flow;
-  `@volume { @begin { content: flow(name); page: <name> } }` lays the flows out at
-  the start of each volume, on pages of their own named by `page` (`@page front`).
-  `counter(volume)` and `counter(volumes)` there; `-louis-references: volume` leaves
-  out the child blocks that refer to no page of the volume. Front matter pages are
-  numbered from 1 in each volume and do not count for `max-length`, so they do not
-  move the book's pages and need no fixpoint.
+- Front and back matter: `flow: <name>` takes elements out of the book into a named
+  flow; `@volume { @begin { content: flow(name); page: <name> } }` lays the flows out
+  at the start of each volume, `@end` at its end, on pages of their own named by
+  `page` (`@page front`). `counter(volume)` and `counter(volumes)` there;
+  `-louis-references: volume` leaves out the child blocks that refer to no page of
+  the volume. Their pages are numbered from 1 in each volume, each area by itself,
+  and do not count for `max-length`, so they do not move the book's pages and need no
+  fixpoint.
 - Computer braille: `text-transform: computer_braille`, with the main table's `comp6`
   rules between `begcomp` and `endcomp`; no table change. It needs louis-rs 1935b53
   and 64e950f: the louis-rs dependency is a path until a release has them, and

@@ -16,7 +16,7 @@
 //! matter; elsewhere they are nothing.
 //!
 //! `flow: <name>` takes an element out of the book into the named flow, which
-//! `@volume`'s `@begin` places at the start of each volume. `-louis-references: volume`
+//! `@volume`'s `@begin` and `@end` place at the start and end of each volume. `-louis-references: volume`
 //! on an element leaves out, in each volume, its child blocks with references to no
 //! page of that volume, so that a contents list lists the volume's own chapters.
 //!
@@ -738,8 +738,9 @@ struct Rule {
 pub struct Stylesheet {
     rules: Vec<Rule>,
     page: Page,
-    /// The page of volumes' front matter.
-    front_page: Page,
+    /// The pages of volumes' front and back matter.
+    begin_page: Page,
+    end_page: Page,
     volumes: Volumes,
 }
 
@@ -775,12 +776,14 @@ impl Stylesheet {
         warnings.extend(page_warnings);
         let (volumes, volume_warnings) = Volumes::from_rules(&page_rules);
         warnings.extend(volume_warnings);
-        // Its warnings are those of `page`'s rules and of its own.
-        let (front_page, _) = Page::from_rules(&page_rules, volumes.begin_page());
+        // Their warnings are those of `page`'s rules and of their own.
+        let (begin_page, _) = Page::from_rules(&page_rules, volumes.begin().page());
+        let (end_page, _) = Page::from_rules(&page_rules, volumes.end().page());
         let stylesheet = Stylesheet {
             rules,
             page,
-            front_page,
+            begin_page,
+            end_page,
             volumes,
         };
         (stylesheet, warnings)
@@ -790,8 +793,14 @@ impl Stylesheet {
         &self.page
     }
 
-    pub fn front_page(&self) -> &Page {
-        &self.front_page
+    /// The page of volumes' front matter.
+    pub fn begin_page(&self) -> &Page {
+        &self.begin_page
+    }
+
+    /// The page of volumes' back matter.
+    pub fn end_page(&self) -> &Page {
+        &self.end_page
     }
 
     pub fn volumes(&self) -> &Volumes {

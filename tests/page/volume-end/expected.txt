@@ -1,0 +1,26 @@
+=== volume 1
+--- page
+          #A|
+ONE|
+A|
+--- page
+          #B|
+B|
+|
+--- page
+         E#A|
+END OF #A OF|
+#B|
+=== volume 2
+--- page
+          #C|
+TWO|
+C|
+--- page
+          #D|
+D|
+|
+--- page
+         E#A|
+END OF #B OF|
+#B|

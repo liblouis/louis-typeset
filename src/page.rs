@@ -7,7 +7,7 @@
 //! `content` is strings, `counter(page)` and `string(name)`, translated together, or
 //! `none`. `@page :left` and `@page :right` take margin boxes for left and right pages,
 //! over those of `@page`. A named page, such as `@page front` and `@page front:left`
-//! for the pages `@volume`'s `@begin` names, takes those of the rules without a name
+//! for the pages `@volume`'s `@begin` or `@end` names, takes those of the rules without a name
 //! and its own over them.
 //!
 //! Pages are double-sided if the embosser is asked to emboss both sides: then odd pages
@@ -35,6 +35,7 @@ use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line, Mark, flow};
 use crate::style::{PageBreak, Reference, Styles, Stylesheet};
 use crate::translate::translate;
+use crate::volume::Area;
 use roxmltree::Document;
 
 use louis::Translator;
@@ -412,9 +413,8 @@ pub fn typeset(
 
     let volumes = stylesheet.volumes();
     let ranges = volumes.split(&forced, duplex);
-    let front_page = &stylesheet.front_page().clone().with_duplex(duplex);
-    // A volume's front matter: its flows, each starting a page.
-    let front = |k: usize| {
+    // An area of a volume: its flows, each starting a page.
+    let area = |k: usize, area: &Area, page: &Page| {
         let range = &ranges[k];
         let in_volume = |id: &str| {
             found
@@ -426,28 +426,33 @@ pub fn typeset(
             Reference::Volume => Some(k + 1),
             Reference::Volumes => Some(ranges.len()),
         };
-        let flows = volumes.begin().iter().map(|name| {
+        let page = &page.clone().with_duplex(duplex);
+        let flows = area.flows().iter().map(|name| {
             let block = Block::build_flow(document, styles, name, &in_volume);
-            lay_out(&block, front_page, &number)
+            lay_out(&block, page, &number)
         });
         let (lines, warnings): (Vec<Vec<Line>>, Vec<Vec<String>>) = flows.unzip();
         let lines = lines.join(&Line::PageBreak(PageBreak::Always));
-        let (pages, ..) = paginate(&lines, front_page, |text| translator.translate(text));
-        // Double-sided, the book's pages go on starting on a right page.
-        let blank =
-            (duplex && pages.len() % 2 == 1).then(|| vec![String::new(); front_page.height]);
-        (pages.into_iter().chain(blank), warnings.concat())
+        let (pages, ..) = paginate(&lines, page, |text| translator.translate(text));
+        (pages, warnings.concat())
     };
     let volumes = (0..ranges.len())
         .map(|k| {
-            let (front, front_warnings) = front(k);
-            for warning in front_warnings {
+            let (front, front_warnings) = area(k, volumes.begin(), stylesheet.begin_page());
+            let (back, back_warnings) = area(k, volumes.end(), stylesheet.end_page());
+            for warning in front_warnings.into_iter().chain(back_warnings) {
                 if !warnings.contains(&warning) {
                     warnings.push(warning);
                 }
             }
+            // Double-sided, the book's pages go on starting on a right page.
+            let height = stylesheet.begin_page().height;
+            let blank = (duplex && front.len() % 2 == 1).then(|| vec![String::new(); height]);
             front
+                .into_iter()
+                .chain(blank)
                 .chain(pages[ranges[k].clone()].iter().cloned())
+                .chain(back)
                 .collect()
         })
         .collect();
