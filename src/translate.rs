@@ -20,6 +20,7 @@ use louis::{EmphasisSpan, TranslationOptions, Translator};
 use roxmltree::Node;
 
 use crate::boxes::{Block, Run};
+use crate::css::PseudoElement;
 use crate::style::{Styles, label};
 
 /// A translated run: its braille, and which part of it each segment's text became.
@@ -28,7 +29,7 @@ pub struct Braille<'a, 'input> {
     /// Per segment, a range of `braille`. The ranges follow each other and cover all
     /// of it. Only the tests read it so far; page references will.
     #[cfg_attr(not(test), allow(dead_code))]
-    segments: Vec<(Node<'a, 'input>, Range<usize>)>,
+    segments: Vec<(Node<'a, 'input>, Option<PseudoElement>, Range<usize>)>,
     /// The braille of the spaces a line may break at, in order.
     breaks: Vec<Range<usize>>,
 }
@@ -36,10 +37,12 @@ pub struct Braille<'a, 'input> {
 impl<'a, 'input> Braille<'a, 'input> {
     /// Each segment's element and its braille.
     #[cfg(test)]
-    pub fn segments(&self) -> impl Iterator<Item = (Node<'a, 'input>, &[char])> {
+    pub fn segments(
+        &self,
+    ) -> impl Iterator<Item = (Node<'a, 'input>, Option<PseudoElement>, &[char])> {
         self.segments
             .iter()
-            .map(|(node, range)| (*node, &self.braille[range.clone()]))
+            .map(|(node, pseudo, range)| (*node, *pseudo, &self.braille[range.clone()]))
     }
 
     /// The braille cut at the break points: each word, with the braille of the space
@@ -81,11 +84,14 @@ fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<
         .runs()
         .flatten()
         .flat_map(|segment| {
-            let classes = &styles.get(segment.node()).text_transform();
+            let classes = styles.of(segment.node(), segment.pseudo()).text_transform();
             classes
                 .iter()
                 .filter(|class| !declared.contains(class.as_str()))
-                .map(move |class| (label(segment.node()), class.as_str()))
+                .map(move |class| {
+                    let pseudo = segment.pseudo().map_or("", crate::style::name);
+                    (label(segment.node()) + pseudo, class.as_str())
+                })
         })
         .collect();
     undeclared
@@ -108,7 +114,7 @@ fn translate_run<'a, 'input>(
     let mut length = 0;
     for segment in &run {
         let range = length..length + segment.text().chars().count();
-        let classes = &styles.get(segment.node()).text_transform();
+        let classes = styles.of(segment.node(), segment.pseudo()).text_transform();
         spans.extend(
             classes
                 .iter()
@@ -155,7 +161,7 @@ fn translate_run<'a, 'input>(
         segments: run
             .iter()
             .zip(boundaries.windows(2))
-            .map(|(segment, b)| (segment.node(), b[0]..b[1]))
+            .map(|(segment, b)| (segment.node(), segment.pseudo(), b[0]..b[1]))
             .collect(),
     }
 }
@@ -167,9 +173,9 @@ pub fn dump(block: &Block<Braille>) -> String {
     block.dump(&|block, run: &Braille| {
         let segments: Vec<_> = run
             .segments()
-            .map(|(node, braille)| {
+            .map(|(node, pseudo, braille)| {
                 let braille: String = braille.iter().collect();
-                crate::boxes::segment_label(block.node(), node) + &format!("{braille:?}")
+                crate::boxes::segment_label(block.node(), node, pseudo) + &format!("{braille:?}")
             })
             .collect();
         segments.join(" ")

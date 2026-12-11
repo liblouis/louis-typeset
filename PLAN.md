@@ -70,7 +70,6 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 |---------------------------------------------|--------------------------------------------------------|
 | hyphenation                                 | ragged lines become a problem                          |
 | keeps, widows, orphans                      | the stylesheet for the book needs them                 |
-| `::before`/`::after` content                | lists or headings need generated text |
 | running headers, `string-set`               | after M6                                               |
 | print page numbers (`pagenum`)              | after M6, needs inline-to-margin placement             |
 | table of contents, page references, volumes | next phase: the fixpoint of ADR-0017                   |
@@ -78,3 +77,10 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 | tables, double-sided pages                  | the second document or a user needs them               |
 
 Size: about 2.5-3k lines of Rust.
+
+## After the MVP
+
+- `cssparser` + `selectors` instead of `simplecss`: Selectors Level 4 and nested
+  at-rules.
+- `::before`/`::after` with `content: <string>...`, always inline. Not yet:
+  `display: block` on them, `counter()`, `attr()`, `::marker`.

@@ -1,0 +1,4 @@
+/* generated text is translated in the same run: "wo" + "rd" contract */
+p { display: block }
+span::after { content: "rd" }
+em::before { content: "b"; text-transform: italic }

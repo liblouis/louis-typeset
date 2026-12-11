@@ -1,0 +1,10 @@
+doc
+  p
+    "text" em::before" (" em"word" em::after")"
+  list
+    li
+      li::before"* " "one" li::after"."
+    li
+      li::before"* " "two" li::after"."
+  p.gone
+    "x"

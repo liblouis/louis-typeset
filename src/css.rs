@@ -6,8 +6,8 @@
 //!
 //! Selectors are those of Selectors Level 4 that need no document state: types,
 //! classes, ids, attributes, combinators, `:first-child`, `:last-child`,
-//! `:nth-child()`, `:not()`, `:root`, `:empty`, and `:lang()` from `xml:lang`. No
-//! pseudo-elements yet.
+//! `:nth-child()`, `:not()`, `:root`, `:empty`, and `:lang()` from `xml:lang`; and
+//! the pseudo-elements `::before` and `::after`.
 
 use std::borrow::Borrow;
 use std::fmt;
@@ -239,11 +239,16 @@ impl<'i> RuleBodyItemParser<'i, Item, SelectorParseErrorKind> for Body {
     }
 }
 
-/// Whether `selector` matches `element`.
+/// Whether `selector` matches `element`; for a selector of a pseudo-element, whether
+/// it matches the element the pseudo-element belongs to.
 pub fn matches(selector: &Selector<Impl>, element: Node) -> bool {
+    let mode = match selector.pseudo_element() {
+        Some(_) => MatchingMode::ForStatelessPseudoElement,
+        None => MatchingMode::Normal,
+    };
     let mut caches = SelectorCaches::default();
     let mut context = MatchingContext::new(
-        MatchingMode::Normal,
+        mode,
         None,
         &mut caches,
         QuirksMode::NoQuirks,
@@ -330,15 +335,20 @@ impl ToCss for PseudoClass {
     }
 }
 
-/// No pseudo-elements yet.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PseudoElement {}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PseudoElement {
+    Before,
+    After,
+}
 
 impl selectors::parser::PseudoElement for PseudoElement {}
 
 impl ToCss for PseudoElement {
-    fn to_css<W: fmt::Write>(&self, _: &mut W) -> fmt::Result {
-        match *self {}
+    fn to_css<W: fmt::Write>(&self, dest: &mut W) -> fmt::Result {
+        dest.write_str(match self {
+            PseudoElement::Before => "::before",
+            PseudoElement::After => "::after",
+        })
     }
 }
 
@@ -347,6 +357,16 @@ struct SelectorParser;
 impl<'i> selectors::Parser<'i> for SelectorParser {
     type Impl = Impl;
     type Error = SelectorParseErrorKind;
+
+    fn parse_pseudo_element(&self, name: &str) -> Result<PseudoElement, Error> {
+        match name.to_ascii_lowercase().as_str() {
+            "before" => Ok(PseudoElement::Before),
+            "after" => Ok(PseudoElement::After),
+            _ => Err(ParseError::custom(
+                SelectorParseErrorKind::UnsupportedPseudoClassOrElement,
+            )),
+        }
+    }
 
     fn parse_non_ts_functional_pseudo_class(
         &self,
@@ -455,8 +475,9 @@ impl selectors::Element for XmlElement<'_, '_> {
         }
     }
 
-    fn match_pseudo_element(&self, pe: &PseudoElement, _: &mut MatchingContext<Impl>) -> bool {
-        match *pe {}
+    // Callers pick the rules of the pseudo-element they compute.
+    fn match_pseudo_element(&self, _: &PseudoElement, _: &mut MatchingContext<Impl>) -> bool {
+        true
     }
 
     fn apply_selector_flags(&self, _: ElementSelectorFlags) {}

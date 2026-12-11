@@ -1,0 +1,5 @@
+doc
+  p
+    span"" span::after"⠸"
+  p
+    em::before"⠨⠃⠨⠨" em"⠁"

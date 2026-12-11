@@ -1,0 +1,6 @@
+p, list, li { display: block }
+em::before { content: " (" }
+em::after { content: ") " }
+li::before { content: "  * " }
+li::after { content: "."; display: block }
+p.gone::before { content: "hidden"; display: none }

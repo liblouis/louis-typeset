@@ -5,13 +5,16 @@
 //! CSS drops invalid declarations. A rule with several selectors counts once per
 //! selector. Rules apply by specificity and then source order, normal declarations
 //! before `!important` ones, so the last one applied wins.
+//!
+//! `::before` and `::after` have a style of their own when their rules give them
+//! `content`: the strings it lists, joined. It inherits from the element's style.
 
 use std::collections::HashMap;
 
 use roxmltree::{Document, Node, NodeId};
 use selectors::parser::Selector;
 
-use crate::css::{self, Impl};
+use crate::css::{self, Impl, PseudoElement};
 use crate::page::Page;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -48,6 +51,8 @@ pub struct Style {
     /// empty for `auto`. Inherited cumulatively, as braille CSS specifies: an element's
     /// own keywords, then its parent's, without duplicates.
     text_transform: Vec<String>,
+    /// The text of a `::before` or `::after`; `None` for `none` and `normal`.
+    content: Option<String>,
 }
 
 impl Style {
@@ -91,6 +96,10 @@ impl Style {
         &self.text_transform
     }
 
+    pub fn content(&self) -> Option<&str> {
+        self.content.as_deref()
+    }
+
     /// The style an element starts from: the inherited properties of its parent, the
     /// initial values of the others.
     fn inherit(parent: &Style) -> Style {
@@ -114,6 +123,7 @@ enum Declaration {
     PageBreakBefore(bool),
     PageBreakAfter(bool),
     TextTransform(Vec<String>),
+    Content(Option<String>),
 }
 
 impl Declaration {
@@ -148,6 +158,10 @@ impl Declaration {
                 "none" => return None,
                 _ => value.split_whitespace().map(String::from).collect(),
             }),
+            "content" => Declaration::Content(match value {
+                "none" | "normal" => None,
+                _ => Some(strings(value)?),
+            }),
             _ => return None,
         })
     }
@@ -164,8 +178,22 @@ impl Declaration {
             Declaration::PageBreakBefore(v) => style.page_break_before = v,
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
             Declaration::TextTransform(v) => style.text_transform = v,
+            Declaration::Content(v) => style.content = v,
         }
     }
+}
+
+/// The strings of `value`, joined; `None` if it has anything else.
+fn strings(value: &str) -> Option<String> {
+    let mut input = cssparser::Parser::new(value);
+    let mut text = String::new();
+    while let Ok(token) = input.next() {
+        match token {
+            cssparser::Token::QuotedString(s) => text += s,
+            _ => return None,
+        }
+    }
+    Some(text)
 }
 
 struct Rule {
@@ -215,10 +243,13 @@ impl Stylesheet {
         &self.page
     }
 
-    fn compute(&self, element: Node, parent: &Style) -> Style {
+    /// The style of `element`, or of its pseudo-element `pseudo`, inheriting from
+    /// `parent`.
+    fn compute(&self, element: Node, pseudo: Option<PseudoElement>, parent: &Style) -> Style {
         let matching: Vec<_> = self
             .rules
             .iter()
+            .filter(|rule| rule.selector.pseudo_element().copied() == pseudo)
             .filter(|rule| css::matches(&rule.selector, element))
             .flat_map(|rule| &rule.declarations)
             .collect();
@@ -237,19 +268,34 @@ impl Stylesheet {
     }
 }
 
-/// The computed style of every element of a document.
-pub struct Styles(HashMap<NodeId, Style>);
+/// The computed style of every element of a document, and of the pseudo-elements
+/// that have content.
+pub struct Styles {
+    elements: HashMap<NodeId, Style>,
+    pseudo_elements: HashMap<(NodeId, PseudoElement), Style>,
+}
 
 impl Styles {
     pub fn compute(document: &Document, stylesheet: &Stylesheet) -> Styles {
         fn walk(node: Node, parent: &Style, stylesheet: &Stylesheet, styles: &mut Styles) {
-            let style = stylesheet.compute(node, parent);
+            let style = stylesheet.compute(node, None, parent);
+            for pseudo in [PseudoElement::Before, PseudoElement::After] {
+                let pseudo_style = stylesheet.compute(node, Some(pseudo), &style);
+                if pseudo_style.content.is_some() {
+                    styles
+                        .pseudo_elements
+                        .insert((node.id(), pseudo), pseudo_style);
+                }
+            }
             for child in node.children().filter(Node::is_element) {
                 walk(child, &style, stylesheet, styles);
             }
-            styles.0.insert(node.id(), style);
+            styles.elements.insert(node.id(), style);
         }
-        let mut styles = Styles(HashMap::new());
+        let mut styles = Styles {
+            elements: HashMap::new(),
+            pseudo_elements: HashMap::new(),
+        };
         walk(
             document.root_element(),
             &Style::default(),
@@ -260,7 +306,20 @@ impl Styles {
     }
 
     pub fn get(&self, element: Node) -> &Style {
-        &self.0[&element.id()]
+        &self.elements[&element.id()]
+    }
+
+    /// The style of a pseudo-element of `element`, if it has content.
+    pub fn pseudo(&self, element: Node, pseudo: PseudoElement) -> Option<&Style> {
+        self.pseudo_elements.get(&(element.id(), pseudo))
+    }
+
+    /// The style of `element`, or of its pseudo-element `pseudo`.
+    pub fn of(&self, element: Node, pseudo: Option<PseudoElement>) -> &Style {
+        match pseudo {
+            Some(pseudo) => &self.pseudo_elements[&(element.id(), pseudo)],
+            None => self.get(element),
+        }
     }
 
     #[cfg(test)]
@@ -283,7 +342,19 @@ impl Styles {
                     .map(|child| self.dump_node(child, depth + 1))
                     .collect(),
             };
-            format!("{indent}{}{}\n", label(node), describe(style)) + &children
+            let pseudo = |pseudo: PseudoElement| match self.pseudo(node, pseudo) {
+                Some(style) => format!(
+                    "{indent}  {}{}{}\n",
+                    label(node),
+                    name(pseudo),
+                    describe(style)
+                ),
+                None => String::new(),
+            };
+            format!("{indent}{}{}\n", label(node), describe(style))
+                + &pseudo(PseudoElement::Before)
+                + &children
+                + &pseudo(PseudoElement::After)
         } else if node.is_text() {
             let text = node.text().unwrap_or_default();
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -296,6 +367,14 @@ impl Styles {
         } else {
             String::new()
         }
+    }
+}
+
+/// `::before` or `::after`.
+pub fn name(pseudo: PseudoElement) -> &'static str {
+    match pseudo {
+        PseudoElement::Before => "::before",
+        PseudoElement::After => "::after",
     }
 }
 
@@ -345,6 +424,9 @@ fn describe(style: &Style) -> String {
             "text-transform: {}",
             style.text_transform.join(" ")
         ));
+    }
+    if let Some(content) = &style.content {
+        parts.push(format!("content: {content:?}"));
     }
     if parts.is_empty() {
         String::new()

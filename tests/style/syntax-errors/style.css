@@ -1,5 +1,5 @@
 /* rules that cannot be parsed are dropped whole, the others apply */
-p::before { margin-left: 5 }
+p::marker { margin-left: 5 }
 p:hover-ish { margin-left: 6 }
 @media embossed { p { margin-left: 7 } }
 p { display: block; margin-left: 1; color: red }

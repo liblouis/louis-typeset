@@ -5,11 +5,16 @@
 //! with the inline element. Elements with `display: none` are left out. The root
 //! element is a block whatever its `display`, as in CSS.
 //!
+//! The content of an element's `::before` and `::after` is a segment of its own at the
+//! start and end of the element, inline whatever its `display`, unless that is `none`.
+//!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
 //! starts nor ends with one. Runs and segments left empty are dropped.
 
 use roxmltree::{Document, Node};
+
+use crate::css::PseudoElement;
 
 #[cfg(test)]
 use crate::style::label;
@@ -29,15 +34,21 @@ pub enum Content<'a, 'input, R> {
 
 pub type Run<'a, 'input> = Vec<Segment<'a, 'input>>;
 
-/// A piece of text and the element it is in, whose style says how to translate it.
+/// A piece of text and the element it is in, or the pseudo-element of that element
+/// whose content it is: their style says how to translate it.
 pub struct Segment<'a, 'input> {
     node: Node<'a, 'input>,
+    pseudo: Option<PseudoElement>,
     text: String,
 }
 
 impl<'a, 'input> Segment<'a, 'input> {
     pub fn node(&self) -> Node<'a, 'input> {
         self.node
+    }
+
+    pub fn pseudo(&self) -> Option<PseudoElement> {
+        self.pseudo
     }
 
     pub fn text(&self) -> &str {
@@ -126,7 +137,7 @@ impl<'a, 'input> Block<'a, 'input> {
         self.dump(&|block, run| {
             let segments: Vec<_> = run
                 .iter()
-                .map(|s| segment_label(block.node, s.node) + &format!("{:?}", s.text))
+                .map(|s| segment_label(block.node, s.node, s.pseudo) + &format!("{:?}", s.text))
                 .collect();
             segments.join(" ")
         })
@@ -135,11 +146,23 @@ impl<'a, 'input> Block<'a, 'input> {
 
 #[cfg(test)]
 /// The label of a segment's element, empty when it is the block's own.
-pub fn segment_label(block: Node, segment: Node) -> String {
-    if segment == block {
+pub fn segment_label(block: Node, segment: Node, pseudo: Option<PseudoElement>) -> String {
+    let pseudo = pseudo.map_or("", crate::style::name);
+    if segment == block && pseudo.is_empty() {
         String::new()
     } else {
-        label(segment)
+        label(segment) + pseudo
+    }
+}
+
+/// Add `segment` to the last run of `children`, or as a new run.
+fn push<'a, 'input>(
+    children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
+    segment: Segment<'a, 'input>,
+) {
+    match children.last_mut() {
+        Some(Content::Run(run)) => run.push(segment),
+        _ => children.push(Content::Run(vec![segment])),
     }
 }
 
@@ -150,16 +173,30 @@ fn flow<'a, 'input>(
     styles: &'a Styles,
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
 ) {
+    let generated = |pseudo| {
+        let style = styles.pseudo(node, pseudo)?;
+        let text = style
+            .content()
+            .filter(|_| style.display() != Display::None)?;
+        Some(Segment {
+            node,
+            pseudo: Some(pseudo),
+            text: text.to_string(),
+        })
+    };
+    if let Some(segment) = generated(PseudoElement::Before) {
+        push(children, segment);
+    }
     for child in node.children() {
         if let Some(text) = child.text().filter(|_| child.is_text()) {
-            let segment = Segment {
-                node,
-                text: text.to_string(),
-            };
-            match children.last_mut() {
-                Some(Content::Run(run)) => run.push(segment),
-                _ => children.push(Content::Run(vec![segment])),
-            }
+            push(
+                children,
+                Segment {
+                    node,
+                    pseudo: None,
+                    text: text.to_string(),
+                },
+            );
         } else if child.is_element() {
             match styles.get(child).display() {
                 Display::None => {}
@@ -167,6 +204,9 @@ fn flow<'a, 'input>(
                 Display::Block => children.push(Content::Block(Block::new(child, styles))),
             }
         }
+    }
+    if let Some(segment) = generated(PseudoElement::After) {
+        push(children, segment);
     }
 }
 

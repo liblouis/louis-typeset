@@ -1,0 +1,9 @@
+/* content is strings, joined; none and normal give no pseudo-element, nor does no
+   content at all; ::before inherits from its element, text-transform cumulatively */
+p { display: block; text-indent: 2; text-transform: bold }
+p::before { content: "- " 'x' }
+p.x::before { content: "\2192 " }
+p::after { margin-left: 3 }
+em::before { content: none }
+em::after { content: "!"; text-transform: italic }
+p::after { content: normal }
