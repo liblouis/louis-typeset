@@ -12,19 +12,26 @@ semantic-action files. Contractions work across inline
 element boundaries (`wo<em>rd</em>`): each block's text is translated in one call and
 the braille is split back to the elements.
 
-Status: a prototype. It typesets a DTBook novel into German contracted braille
-(`de-g2.ctb`), in volumes, with a contents list per volume. The design and its
-reasoning are in louis-rs's
+Status: an early prototype, so its options and the CSS it takes may still change.
+It typesets two sample books, a German DTBook novel in contracted braille
+(`de-g2.ctb`), in volumes with a contents list per volume, and an English one
+(`en-us-g2.ctb`) with pictures and endnotes. The design and its reasoning are in
+louis-rs's
 [ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org);
-[PLAN.md](PLAN.md) lists what is done and what is left out.
+[PLAN.md](https://github.com/liblouis/louis-typeset/blob/main/PLAN.md) lists what is done and what is left out.
 
-## Building
+## Installation
 
-    cargo build --release
+    cargo install louis-typeset
+
+The translation tables are not included: louis-typeset uses liblouis's, found in the
+directories `LOUIS_TABLE_PATH` lists. They come with liblouis, for example as
+`/usr/share/liblouis/tables` from a distribution's liblouis package, or from
+[liblouis](https://github.com/liblouis/liblouis)'s `tables` directory.
 
 ## Usage
 
-    export LOUIS_TABLE_PATH=~/src/liblouis/tables
+    export LOUIS_TABLE_PATH=/usr/share/liblouis/tables
     louis-typeset --table de-g2.ctb --css css/book.css book.xml > book.pef
     louis-typeset --table de-g2.ctb --css css/book.css --text book.xml
 
@@ -44,8 +51,10 @@ With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as
 `louis typeset`, as git runs `git-<name>` as `git <name>`.
 
 Warnings, for example about unsupported CSS, go to standard error.
-[css/book.css](css/book.css) is the stylesheet for *Kleinere Novellen* and
-[css/greatpainters.css](css/greatpainters.css) the one for *Great Pictures*, both from
+
+The repository has two example stylesheets:
+[css/book.css](https://github.com/liblouis/louis-typeset/blob/main/css/book.css) for *Kleinere Novellen* and
+[css/greatpainters.css](https://github.com/liblouis/louis-typeset/blob/main/css/greatpainters.css) for *Great Pictures*, both from
 [ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books).
 
 ## Supported CSS
@@ -76,8 +85,9 @@ document state.
   out its child blocks whose references all point outside the volume: on a list,
   the entries; on the front matter, a whole contents list with its heading
 
-## Tests
+## Development
 
+    cargo build --release
     cargo test
 
 The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml`,

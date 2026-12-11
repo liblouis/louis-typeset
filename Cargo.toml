@@ -4,7 +4,9 @@ version = "0.0.0"
 edition = "2024"
 description = "Typeset XML into paged braille with louis-rs and braille CSS"
 license = "LGPL-2.1-or-later"
-publish = false
+repository = "https://github.com/liblouis/louis-typeset"
+keywords = ["braille", "liblouis", "css", "typesetting", "pef"]
+categories = ["command-line-utilities", "accessibility", "text-processing"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
