@@ -175,7 +175,8 @@ pub fn dump(block: &Block<Braille>) -> String {
             .segments()
             .map(|(node, pseudo, braille)| {
                 let braille: String = braille.iter().collect();
-                crate::boxes::segment_label(block.node(), node, pseudo) + &format!("{braille:?}")
+                crate::boxes::segment_label(block.node(), block.pseudo(), node, pseudo)
+                    + &format!("{braille:?}")
             })
             .collect();
         segments.join(" ")

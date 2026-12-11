@@ -6,7 +6,8 @@
 //! element is a block whatever its `display`, as in CSS.
 //!
 //! The content of an element's `::before` and `::after` is a segment of its own at the
-//! start and end of the element, inline whatever its `display`, unless that is `none`.
+//! start and end of the element; with `display: block`, a block holding only that
+//! segment; with `display: none`, nothing.
 //!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
@@ -20,10 +21,12 @@ use crate::css::PseudoElement;
 use crate::style::label;
 use crate::style::{Display, Styles};
 
-/// A block box: an element with `display: block`, or the root. Its runs are `R`: the
-/// segments of text as built, and what later stages make of them.
+/// A block box: an element or a pseudo-element with `display: block`, or the root.
+/// Its runs are `R`: the segments of text as built, and what later stages make of
+/// them.
 pub struct Block<'a, 'input, R = Run<'a, 'input>> {
     node: Node<'a, 'input>,
+    pseudo: Option<PseudoElement>,
     children: Vec<Content<'a, 'input, R>>,
 }
 
@@ -61,6 +64,11 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
         self.node
     }
 
+    /// The pseudo-element of `node()` the block is, if it is one.
+    pub fn pseudo(&self) -> Option<PseudoElement> {
+        self.pseudo
+    }
+
     pub fn children(&self) -> &[Content<'a, 'input, R>] {
         &self.children
     }
@@ -85,6 +93,7 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
             .collect();
         Block {
             node: self.node,
+            pseudo: self.pseudo,
             children,
         }
     }
@@ -106,7 +115,8 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
                 Content::Run(r) => format!("{indent}  {}\n", run(self, r)),
             })
             .collect();
-        format!("{indent}{}\n", label(self.node)) + &children
+        let pseudo = self.pseudo.map_or("", crate::style::name);
+        format!("{indent}{}{pseudo}\n", label(self.node)) + &children
     }
 }
 
@@ -118,6 +128,15 @@ impl<'a, 'input> Block<'a, 'input> {
     fn new(node: Node<'a, 'input>, styles: &'a Styles) -> Block<'a, 'input> {
         let mut children = Vec::new();
         flow(node, styles, &mut children);
+        Block::with_children(node, None, children)
+    }
+
+    /// The block, its runs collapsed and the empty ones dropped.
+    fn with_children(
+        node: Node<'a, 'input>,
+        pseudo: Option<PseudoElement>,
+        children: Vec<Content<'a, 'input, Run<'a, 'input>>>,
+    ) -> Block<'a, 'input> {
         let children = children
             .into_iter()
             .filter_map(|content| match content {
@@ -127,7 +146,11 @@ impl<'a, 'input> Block<'a, 'input> {
                 block => Some(block),
             })
             .collect();
-        Block { node, children }
+        Block {
+            node,
+            pseudo,
+            children,
+        }
     }
 
     #[cfg(test)]
@@ -137,7 +160,10 @@ impl<'a, 'input> Block<'a, 'input> {
         self.dump(&|block, run| {
             let segments: Vec<_> = run
                 .iter()
-                .map(|s| segment_label(block.node, s.node, s.pseudo) + &format!("{:?}", s.text))
+                .map(|s| {
+                    segment_label(block.node, block.pseudo, s.node, s.pseudo)
+                        + &format!("{:?}", s.text)
+                })
                 .collect();
             segments.join(" ")
         })
@@ -145,13 +171,18 @@ impl<'a, 'input> Block<'a, 'input> {
 }
 
 #[cfg(test)]
-/// The label of a segment's element, empty when it is the block's own.
-pub fn segment_label(block: Node, segment: Node, pseudo: Option<PseudoElement>) -> String {
-    let pseudo = pseudo.map_or("", crate::style::name);
-    if segment == block && pseudo.is_empty() {
+/// The label of a segment's element or pseudo-element, empty when it is the block's
+/// own.
+pub fn segment_label(
+    block: Node,
+    block_pseudo: Option<PseudoElement>,
+    segment: Node,
+    pseudo: Option<PseudoElement>,
+) -> String {
+    if (segment, pseudo) == (block, block_pseudo) {
         String::new()
     } else {
-        label(segment) + pseudo
+        label(segment) + pseudo.map_or("", crate::style::name)
     }
 }
 
@@ -173,20 +204,29 @@ fn flow<'a, 'input>(
     styles: &'a Styles,
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
 ) {
-    let generated = |pseudo| {
-        let style = styles.pseudo(node, pseudo)?;
-        let text = style
-            .content()
-            .filter(|_| style.display() != Display::None)?;
-        Some(Segment {
+    let generated = |pseudo, children: &mut Vec<_>| {
+        let Some(style) = styles.pseudo(node, pseudo) else {
+            return;
+        };
+        let segment = Segment {
             node,
             pseudo: Some(pseudo),
-            text: text.to_string(),
-        })
+            text: style.content().unwrap_or_default().to_string(),
+        };
+        match style.display() {
+            Display::None => {}
+            Display::Inline => push(children, segment),
+            Display::Block => {
+                let run = vec![Content::Run(vec![segment])];
+                children.push(Content::Block(Block::with_children(
+                    node,
+                    Some(pseudo),
+                    run,
+                )));
+            }
+        }
     };
-    if let Some(segment) = generated(PseudoElement::Before) {
-        push(children, segment);
-    }
+    generated(PseudoElement::Before, children);
     for child in node.children() {
         if let Some(text) = child.text().filter(|_| child.is_text()) {
             push(
@@ -205,9 +245,7 @@ fn flow<'a, 'input>(
             }
         }
     }
-    if let Some(segment) = generated(PseudoElement::After) {
-        push(children, segment);
-    }
+    generated(PseudoElement::After, children);
 }
 
 fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {

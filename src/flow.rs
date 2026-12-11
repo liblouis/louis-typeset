@@ -44,7 +44,7 @@ fn layout(
     left: usize,
     right: usize,
 ) -> Vec<Event> {
-    let style = styles.get(block.node());
+    let style = styles.of(block.node(), block.pseudo());
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
     let content = block.children().iter().flat_map(|content| match content {
