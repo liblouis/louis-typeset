@@ -1,0 +1,82 @@
+# louis-typeset
+
+Lays out XML documents into paged braille according to a braille CSS stylesheet,
+using [louis-rs](https://github.com/liblouis/louis-rs) for translation. The output is
+[PEF](https://braillespecs.github.io/pef/pef-specification.html), or the pages as
+lines of Unicode braille.
+
+It is meant as a replacement for liblouisutdml, configured with CSS, as the DAISY
+Pipeline is, instead of semantic-action files. Contractions work across inline
+element boundaries (`wo<em>rd</em>`): each block's text is translated in one call and
+the braille is split back to the elements.
+
+Status: a prototype. It typesets a DTBook novel into German contracted braille
+(`de-g2.ctb`), in volumes, with a contents list per volume. The design and its
+reasoning are in louis-rs's
+[ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org);
+[PLAN.md](PLAN.md) lists what is done and what is left out.
+
+## Building
+
+louis-typeset needs a louis-rs checkout next to it (`../louis-rs`), as it uses
+changes that are not released yet.
+
+    cargo build --release
+
+## Usage
+
+    export LOUIS_TABLE_PATH=~/src/liblouis/tables
+    louis-typeset --table de-g2.ctb --css css/book.css book.xml > book.pef
+    louis-typeset --table de-g2.ctb --css css/book.css --text book.xml
+
+- `--table`: translation tables, comma separated, looked up in `LOUIS_TABLE_PATH`
+- `--css`: the stylesheet
+- `--text`: the pages as Unicode braille, a form feed between pages and two between
+  volumes, instead of PEF
+- `--duplex`: double-sided; odd pages are right pages
+
+With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as
+`louis typeset`, as git runs `git-<name>` as `git <name>`.
+
+Warnings, for example about unsupported CSS, go to standard error.
+[css/book.css](css/book.css) is the stylesheet for *Kleinere Novellen* from
+[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books).
+
+## Supported CSS
+
+Lengths are in cells and lines. Selectors are those of Selectors Level 4 that need no
+document state.
+
+- **Boxes:** `display` (`block`, `inline`, `list-item`, `none`), `margin-*`,
+  `text-indent`, `text-align` (`left`, `center`, `right`)
+- **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
+  `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
+  `leader("⠄")`; `counter-reset`, `counter-increment`, `list-style-type`
+- **Translation:** `text-transform` names emphasis classes of the table, such as
+  `italic`; `computer_braille` puts text in computer braille with the table's own
+  rules
+- **Hyphenation:** `hyphens` (`none`, `manual`, `auto`), by `xml:lang`, with
+  embedded TeX patterns
+- **Pages:** `@page` with `size`, `margin-top`, `margin-bottom` and the margin boxes
+  `@top-*` and `@bottom-*`; their `content` takes `counter(page)`,
+  `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right` and
+  named pages
+- **Breaks:** `page-break-before`, `page-break-after` (`always`, `avoid`, `left`,
+  `right`), `page-break-inside: avoid`, `orphans`, `widows`
+- **Named strings:** `string-set` (print page numbers in the margin)
+- **Volumes:** `@volume` and `@volume:first` with `max-length`, `min-length`,
+  `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
+  `@end` places in each volume; `-louis-references: volume` keeps only the entries
+  of a contents list that point into the volume
+
+## Tests
+
+    cargo test
+
+The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml`,
+`style.css`, a small `table.utb` where translation is involved, and
+`expected.txt`. `BLESS=1 cargo test` rewrites `expected.txt` from the actual output.
+
+## Licence
+
+LGPL-2.1-or-later.

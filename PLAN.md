@@ -1,8 +1,9 @@
 # louis-typeset: MVP plan
 
-Design: louis-rs `doc/adr/0017-braille-formatter.org` (DRAFT). This plan covers
-its stages 1-6 without the fixpoint: no volumes, no table of contents with braille
-page numbers, no page references.
+Design: louis-rs `doc/adr/0017-braille-formatter.org` (PROPOSED), whose "As built"
+section records the decisions made since. The MVP covered stages 1-6 without the
+fixpoint; "After the MVP" below lists what was added since: page references,
+volumes, front and back matter, among others.
 
 ## Goal
 
