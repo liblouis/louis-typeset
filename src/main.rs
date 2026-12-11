@@ -1,11 +1,12 @@
 //! louis-typeset: lay out XML into paged braille according to braille CSS.
-//! See PLAN.md. M5: print the pages, separated by form feeds.
+//! See PLAN.md.
 
 mod boxes;
 #[cfg(test)]
 mod fixtures;
 mod flow;
 mod page;
+mod pef;
 mod style;
 mod translate;
 
@@ -26,6 +27,10 @@ struct Args {
     /// Braille CSS stylesheet
     #[arg(long)]
     css: String,
+    /// Print the pages as lines of Unicode braille, separated by form feeds, instead
+    /// of PEF
+    #[arg(long)]
+    text: bool,
     /// XML document
     input: String,
 }
@@ -60,7 +65,16 @@ fn run(args: &Args) -> Result<(), String> {
     }
     let lines = flow::flow(&block, &styles, page.width());
     let pages = page::paginate(&lines, &page, |n| translator.translate(&n.to_string()));
-    print!("{}", page::dump(&pages));
+    if args.text {
+        print!("{}", page::dump(&pages));
+    } else {
+        let identifier = std::path::Path::new(&args.input)
+            .file_name()
+            .map_or(args.input.clone(), |name| {
+                name.to_string_lossy().into_owned()
+            });
+        print!("{}", pef::pef(&pages, &page, &identifier));
+    }
     Ok(())
 }
 

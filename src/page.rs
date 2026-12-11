@@ -56,6 +56,11 @@ impl Page {
         self.width
     }
 
+    /// The height of a page in lines.
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
     /// The `@page` rules of `css`, later declarations winning, with a warning for
     /// everything not supported.
     pub fn parse(css: &str) -> (Page, Vec<String>) {

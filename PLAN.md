@@ -53,7 +53,7 @@ Dependencies: `louis-rs` 0.4 (crates.io), `roxmltree`, `simplecss`.
 | M3 ✓ | Translate: one `translate_with_options` per run, emphasis as `EmphasisSpan`s, split back per segment through `output_positions`       | `wo<em>rd</em>` contracts across the boundary        |
 | M4 ✓ | Flow: greedy line breaking, margins, indent, centering; a word longer than the line is cut at the line width                          | line fixtures pass                                   |
 | M5 ✓ | Paginate: fixed page height, forced breaks, page number in its margin box. simplecss skips at-rules, so `@page` needs its own parsing | page fixtures pass                                   |
-| M6   | Serialize: PEF, and the `--text` dump the fixtures compare against                                                                    | the whole book formats and the PEF opens in a viewer |
+| M6 ✓ | Serialize: PEF, and the `--text` dump the fixtures compare against                                                                    | the whole book formats and the PEF opens in a viewer |
 
 Line breaks go where the input has whitespace, mapped through `output_positions`,
 not at blank braille cells: a blank cell is not necessarily a word gap.
