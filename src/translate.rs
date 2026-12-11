@@ -26,7 +26,7 @@ use hyphenation::{Hyphenator, Language, Load, Standard};
 use louis::{EmphasisSpan, TranslationOptions, Translator};
 use roxmltree::Node;
 
-use crate::boxes::{Block, Run};
+use crate::boxes::{Block, Inline, Run};
 use crate::css::PseudoElement;
 use crate::style::{Hyphens, Styles, label};
 
@@ -123,6 +123,7 @@ fn dictionaries(block: &Block, styles: &Styles) -> (Dictionaries, Vec<String>) {
     let langs: BTreeSet<Option<&str>> = block
         .runs()
         .flatten()
+        .filter_map(Inline::segment)
         .map(|segment| styles.of(segment.node(), segment.pseudo()))
         .filter(|style| style.hyphens() == Hyphens::Auto)
         .map(|style| style.lang())
@@ -168,6 +169,7 @@ fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<
     let undeclared: BTreeSet<(String, &str)> = block
         .runs()
         .flatten()
+        .filter_map(Inline::segment)
         .flat_map(|segment| {
             let classes = styles.of(segment.node(), segment.pseudo()).text_transform();
             classes
@@ -194,14 +196,25 @@ fn translate_run<'a, 'input>(
     declared: &BTreeSet<&str>,
     dictionaries: &Dictionaries,
 ) -> Braille<'a, 'input> {
+    let segments: Vec<_> = run.iter().filter_map(Inline::segment).collect();
     let mut text = String::new();
-    let mut starts = Vec::with_capacity(run.len());
+    let mut starts = Vec::with_capacity(segments.len());
     let mut spans = Vec::new();
     // Per character of `text`, the index of its segment.
     let mut owners = Vec::new();
     // Before which characters of `text` a soft hyphen was.
     let mut soft = BTreeSet::new();
-    for (k, segment) in run.iter().enumerate() {
+    // Each anchor, and before which character of `text` it is.
+    let mut anchors = Vec::new();
+    for inline in &run {
+        let segment = match inline {
+            Inline::Text(segment) => segment,
+            Inline::Anchor(node) => {
+                anchors.push((owners.len(), *node));
+                continue;
+            }
+        };
+        let k = starts.len();
         let style = styles.of(segment.node(), segment.pseudo());
         let start = owners.len();
         for c in segment.text().chars() {
@@ -215,10 +228,6 @@ fn translate_run<'a, 'input>(
             }
         }
         let range = start..owners.len();
-        if range.is_empty() {
-            starts.push(start);
-            continue;
-        }
         spans.extend(
             style
                 .text_transform()
@@ -229,7 +238,7 @@ fn translate_run<'a, 'input>(
         starts.push(start);
     }
     let points = hyphenation_points(&text, &soft, |i| {
-        let segment = &run[owners[i]];
+        let segment = segments[owners[i]];
         let style = styles.of(segment.node(), segment.pseudo());
         (style.hyphens() == Hyphens::Auto)
             .then(|| style.lang().and_then(|lang| dictionaries.get(lang)))
@@ -243,7 +252,7 @@ fn translate_run<'a, 'input>(
     let positions = result.output_positions();
 
     // Where each segment's braille starts, never before the previous one's.
-    let mut boundaries: Vec<usize> = Vec::with_capacity(run.len() + 1);
+    let mut boundaries: Vec<usize> = Vec::with_capacity(segments.len() + 1);
     for (k, &start) in starts.iter().enumerate() {
         let position = match k {
             0 => 0,
@@ -273,11 +282,16 @@ fn translate_run<'a, 'input>(
         .collect();
     hyphens.dedup();
 
-    let anchors = run
-        .iter()
-        .zip(&boundaries)
-        .filter(|(segment, _)| segment.is_anchor())
-        .map(|(segment, &position)| (position, segment.node()))
+    let anchors = anchors
+        .into_iter()
+        .map(|(i, node)| {
+            (
+                positions
+                    .get(i)
+                    .map_or(output_length, |&p| p.min(output_length)),
+                node,
+            )
+        })
         .collect();
 
     Braille {
@@ -285,7 +299,7 @@ fn translate_run<'a, 'input>(
         breaks,
         hyphens,
         anchors,
-        segments: run
+        segments: segments
             .iter()
             .zip(boundaries.windows(2))
             .map(|(segment, b)| (segment.node(), segment.pseudo(), b[0]..b[1]))

@@ -1,0 +1,7 @@
+doc
+  <anchor pagenum>
+  p
+    "text " <anchor pagenum> "more"
+  h
+    <anchor h> "title"
+  <anchor pagenum.none>

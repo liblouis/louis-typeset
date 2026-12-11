@@ -9,9 +9,9 @@
 //! start and end of the element; with `display: block`, a block holding only that
 //! segment; with `display: none`, nothing. A `::marker` is inline, before them.
 //!
-//! An element that sets named strings (`string-set`) leaves an anchor where it starts:
-//! a segment without text, kept even with `display: none`, so that later stages know
-//! the line the strings are set on.
+//! An element that sets named strings (`string-set`) leaves an anchor in the run where
+//! it starts, even with `display: none`, so that later stages know the line the
+//! strings are set on.
 //!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
@@ -39,16 +39,30 @@ pub enum Content<'a, 'input, R> {
     Run(R),
 }
 
-pub type Run<'a, 'input> = Vec<Segment<'a, 'input>>;
+pub type Run<'a, 'input> = Vec<Inline<'a, 'input>>;
+
+/// What a run holds.
+pub enum Inline<'a, 'input> {
+    Text(Segment<'a, 'input>),
+    /// Where an element that sets named strings starts.
+    Anchor(Node<'a, 'input>),
+}
+
+impl<'a, 'input> Inline<'a, 'input> {
+    pub fn segment(&self) -> Option<&Segment<'a, 'input>> {
+        match self {
+            Inline::Text(segment) => Some(segment),
+            Inline::Anchor(_) => None,
+        }
+    }
+}
 
 /// A piece of text and the element it is in, or the pseudo-element of that element
-/// whose content it is: their style says how to translate it. Or an anchor: where an
-/// element that sets named strings starts, without text.
+/// whose content it is: their style says how to translate it.
 pub struct Segment<'a, 'input> {
     node: Node<'a, 'input>,
     pseudo: Option<PseudoElement>,
     text: String,
-    anchor: bool,
 }
 
 impl<'a, 'input> Segment<'a, 'input> {
@@ -62,10 +76,6 @@ impl<'a, 'input> Segment<'a, 'input> {
 
     pub fn text(&self) -> &str {
         &self.text
-    }
-
-    pub fn is_anchor(&self) -> bool {
-        self.anchor
     }
 }
 
@@ -170,9 +180,12 @@ impl<'a, 'input> Block<'a, 'input> {
         self.dump(&|block, run| {
             let segments: Vec<_> = run
                 .iter()
-                .map(|s| {
-                    segment_label(block.node, block.pseudo, s.node, s.pseudo)
-                        + &format!("{:?}", s.text)
+                .map(|inline| match inline {
+                    Inline::Text(s) => {
+                        segment_label(block.node, block.pseudo, s.node, s.pseudo)
+                            + &format!("{:?}", s.text)
+                    }
+                    Inline::Anchor(node) => format!("<anchor {}>", label(*node)),
                 })
                 .collect();
             segments.join(" ")
@@ -196,14 +209,14 @@ pub fn segment_label(
     }
 }
 
-/// Add `segment` to the last run of `children`, or as a new run.
+/// Add `inline` to the last run of `children`, or as a new run.
 fn push<'a, 'input>(
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
-    segment: Segment<'a, 'input>,
+    inline: Inline<'a, 'input>,
 ) {
     match children.last_mut() {
-        Some(Content::Run(run)) => run.push(segment),
-        _ => children.push(Content::Run(vec![segment])),
+        Some(Content::Run(run)) => run.push(inline),
+        _ => children.push(Content::Run(vec![inline])),
     }
 }
 
@@ -218,12 +231,11 @@ fn flow<'a, 'input>(
         let Some((style, text)) = styles.pseudo(node, pseudo) else {
             return;
         };
-        let segment = Segment {
+        let segment = Inline::Text(Segment {
             node,
             pseudo: Some(pseudo),
             text: text.to_string(),
-            anchor: false,
-        };
+        });
         let display = match pseudo {
             PseudoElement::Marker => Display::Inline,
             _ => style.display(),
@@ -241,14 +253,8 @@ fn flow<'a, 'input>(
             }
         }
     };
-    let anchor = |node| Segment {
-        node,
-        pseudo: None,
-        text: String::new(),
-        anchor: true,
-    };
     if !styles.strings(node).is_empty() {
-        push(children, anchor(node));
+        push(children, Inline::Anchor(node));
     }
     generated(PseudoElement::Marker, children);
     generated(PseudoElement::Before, children);
@@ -256,16 +262,17 @@ fn flow<'a, 'input>(
         if let Some(text) = child.text().filter(|_| child.is_text()) {
             push(
                 children,
-                Segment {
+                Inline::Text(Segment {
                     node,
                     pseudo: None,
                     text: text.to_string(),
-                    anchor: false,
-                },
+                }),
             );
         } else if child.is_element() {
             match styles.get(child).display() {
-                Display::None if !styles.strings(child).is_empty() => push(children, anchor(child)),
+                Display::None if !styles.strings(child).is_empty() => {
+                    push(children, Inline::Anchor(child))
+                }
                 Display::None => {}
                 Display::Inline => flow(child, styles, children),
                 Display::Block | Display::ListItem => {
@@ -281,7 +288,10 @@ fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
     let mut after_space = true;
     let mut run: Vec<_> = run
         .into_iter()
-        .map(|segment| {
+        .map(|inline| {
+            let Inline::Text(segment) = inline else {
+                return inline;
+            };
             let mut text = String::with_capacity(segment.text.len());
             for c in segment.text.chars() {
                 if matches!(c, ' ' | '\t' | '\n' | '\r') {
@@ -294,15 +304,20 @@ fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
                     after_space = false;
                 }
             }
-            Segment { text, ..segment }
+            Inline::Text(Segment { text, ..segment })
         })
-        .filter(|segment| segment.anchor || !segment.text.is_empty())
+        .filter(|inline| {
+            inline
+                .segment()
+                .is_none_or(|segment| !segment.text.is_empty())
+        })
         .collect();
-    if let Some(k) = run.iter().rposition(|segment| !segment.anchor)
-        && run[k].text.ends_with(' ')
+    if let Some(k) = run.iter().rposition(|inline| inline.segment().is_some())
+        && let Inline::Text(last) = &mut run[k]
+        && last.text.ends_with(' ')
     {
-        run[k].text.pop();
-        if run[k].text.is_empty() {
+        last.text.pop();
+        if last.text.is_empty() {
             run.remove(k);
         }
     }

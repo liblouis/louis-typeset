@@ -1,0 +1,5 @@
+/* an element that sets named strings leaves an anchor where it starts, also with
+   display: none; anchors do not keep white space from collapsing */
+p, h { display: block }
+pagenum { display: none; string-set: print-page content() }
+h { string-set: title content() }
