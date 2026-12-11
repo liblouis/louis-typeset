@@ -9,27 +9,86 @@
 //! of XML white space (also across segments) becomes one space, and a run neither
 //! starts nor ends with one. Runs and segments left empty are dropped.
 
-use std::fmt::Write;
-
 use roxmltree::{Document, Node};
 
 use crate::style::{Display, Styles, label};
 
-/// A block box: an element with `display: block`, or the root.
-pub struct Block<'a, 'input> {
-    pub node: Node<'a, 'input>,
-    pub children: Vec<Content<'a, 'input>>,
+/// A block box: an element with `display: block`, or the root. Its runs are `R`: the
+/// segments of text as built, and what later stages make of them.
+pub struct Block<'a, 'input, R = Run<'a, 'input>> {
+    node: Node<'a, 'input>,
+    children: Vec<Content<'a, 'input, R>>,
 }
 
-pub enum Content<'a, 'input> {
-    Block(Block<'a, 'input>),
-    Run(Vec<Segment<'a, 'input>>),
+pub enum Content<'a, 'input, R> {
+    Block(Block<'a, 'input, R>),
+    Run(R),
 }
+
+pub type Run<'a, 'input> = Vec<Segment<'a, 'input>>;
 
 /// A piece of text and the element it is in, whose style says how to translate it.
 pub struct Segment<'a, 'input> {
-    pub node: Node<'a, 'input>,
-    pub text: String,
+    node: Node<'a, 'input>,
+    text: String,
+}
+
+impl<'a, 'input> Segment<'a, 'input> {
+    pub fn node(&self) -> Node<'a, 'input> {
+        self.node
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+impl<'a, 'input, R> Block<'a, 'input, R> {
+    pub fn node(&self) -> Node<'a, 'input> {
+        self.node
+    }
+
+    /// The runs of the tree, in document order.
+    pub fn runs(&self) -> Box<dyn Iterator<Item = &R> + '_> {
+        Box::new(self.children.iter().flat_map(|content| match content {
+            Content::Block(block) => block.runs(),
+            Content::Run(run) => Box::new(std::iter::once(run)),
+        }))
+    }
+
+    /// The same tree with every run replaced by `f` of it.
+    pub fn map_runs<S>(self, f: &impl Fn(R) -> S) -> Block<'a, 'input, S> {
+        let children = self
+            .children
+            .into_iter()
+            .map(|content| match content {
+                Content::Block(block) => Content::Block(block.map_runs(f)),
+                Content::Run(run) => Content::Run(f(run)),
+            })
+            .collect();
+        Block {
+            node: self.node,
+            children,
+        }
+    }
+
+    /// The blocks indented, each run as one line, as `run` writes it.
+    pub fn dump(&self, run: &impl Fn(&Block<'a, 'input, R>, &R) -> String) -> String {
+        self.dump_at(0, run)
+    }
+
+    fn dump_at(&self, depth: usize, run: &impl Fn(&Block<'a, 'input, R>, &R) -> String) -> String {
+        let indent = "  ".repeat(depth);
+        let children: String = self
+            .children
+            .iter()
+            .map(|content| match content {
+                Content::Block(block) => block.dump_at(depth + 1, run),
+                Content::Run(r) => format!("{indent}  {}\n", run(self, r)),
+            })
+            .collect();
+        format!("{indent}{}\n", label(self.node)) + &children
+    }
 }
 
 impl<'a, 'input> Block<'a, 'input> {
@@ -52,31 +111,26 @@ impl<'a, 'input> Block<'a, 'input> {
         Block { node, children }
     }
 
-    /// The blocks indented, a run as one line of its segments, each prefixed with
-    /// its element when that is not the block's own.
-    pub fn dump(&self) -> String {
-        let mut out = String::new();
-        self.dump_into(0, &mut out);
-        out
+    #[cfg(test)]
+    /// The tree, with each run as its segments, each prefixed with its element when
+    /// that is not the block's own.
+    pub fn dump_segments(&self) -> String {
+        self.dump(&|block, run| {
+            let segments: Vec<_> = run
+                .iter()
+                .map(|s| segment_label(block.node, s.node) + &format!("{:?}", s.text))
+                .collect();
+            segments.join(" ")
+        })
     }
+}
 
-    fn dump_into(&self, depth: usize, out: &mut String) {
-        let _ = writeln!(out, "{}{}", "  ".repeat(depth), label(self.node));
-        for content in &self.children {
-            match content {
-                Content::Block(block) => block.dump_into(depth + 1, out),
-                Content::Run(run) => {
-                    let segments: Vec<_> = run
-                        .iter()
-                        .map(|s| match s.node == self.node {
-                            true => format!("{:?}", s.text),
-                            false => format!("{}{:?}", label(s.node), s.text),
-                        })
-                        .collect();
-                    let _ = writeln!(out, "{}{}", "  ".repeat(depth + 1), segments.join(" "));
-                }
-            }
-        }
+/// The label of a segment's element, empty when it is the block's own.
+pub fn segment_label(block: Node, segment: Node) -> String {
+    if segment == block {
+        String::new()
+    } else {
+        label(segment)
     }
 }
 
@@ -85,7 +139,7 @@ impl<'a, 'input> Block<'a, 'input> {
 fn flow<'a, 'input>(
     node: Node<'a, 'input>,
     styles: &'a Styles,
-    children: &mut Vec<Content<'a, 'input>>,
+    children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
 ) {
     for child in node.children() {
         if let Some(text) = child.text().filter(|_| child.is_text()) {
@@ -107,7 +161,7 @@ fn flow<'a, 'input>(
     }
 }
 
-fn collapse<'a, 'input>(run: Vec<Segment<'a, 'input>>) -> Vec<Segment<'a, 'input>> {
+fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
     let mut after_space = true;
     let mut run: Vec<_> = run
         .into_iter()
@@ -145,8 +199,8 @@ mod tests {
 
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/boxes", |document, styles| {
-            Block::build(document, styles).dump()
+        crate::fixtures::run("tests/boxes", |_, document, styles| {
+            Block::build(document, styles).dump_segments()
         });
     }
 }

@@ -45,32 +45,35 @@ Dependencies: `louis-rs` 0.4 (crates.io), `roxmltree`, `simplecss`.
 
 ## Milestones
 
-| | Step | Done when |
-|---|---|---|
-| M0 ✓ | Cargo project, CLI reading the three inputs | the parsed tree prints |
-| M1 ✓ | Cascade: specificity, source order, inheritance of the few inherited properties | computed-style fixtures pass |
-| M2 ✓ | Box tree: blocks with runs of inline segments, anonymous blocks for mixed content, XML whitespace collapsing | box-tree fixture matches |
-| M3 | Translate: one `translate_with_options` per run, emphasis as `EmphasisSpan`s, split back per segment through `output_positions` | `wo<em>rd</em>` contracts across the boundary |
-| M4 | Flow: greedy line breaking, margins, indent, centering; a word longer than the line is cut at the line width | line fixtures pass |
-| M5 | Paginate: fixed page height, forced breaks, page number in its margin box. simplecss skips at-rules, so `@page` needs its own parsing | page fixtures pass |
-| M6 | Serialize: PEF, and the `--text` dump the fixtures compare against | the whole book formats and the PEF opens in a viewer |
+|      | Step                                                                                                                                  | Done when                                            |
+|------|---------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------|
+| M0 ✓ | Cargo project, CLI reading the three inputs                                                                                           | the parsed tree prints                               |
+| M1 ✓ | Cascade: specificity, source order, inheritance of the few inherited properties                                                       | computed-style fixtures pass                         |
+| M2 ✓ | Box tree: blocks with runs of inline segments, anonymous blocks for mixed content, XML whitespace collapsing                          | box-tree fixture matches                             |
+| M3 ✓ | Translate: one `translate_with_options` per run, emphasis as `EmphasisSpan`s, split back per segment through `output_positions`       | `wo<em>rd</em>` contracts across the boundary        |
+| M4   | Flow: greedy line breaking, margins, indent, centering; a word longer than the line is cut at the line width                          | line fixtures pass                                   |
+| M5   | Paginate: fixed page height, forced breaks, page number in its margin box. simplecss skips at-rules, so `@page` needs its own parsing | page fixtures pass                                   |
+| M6   | Serialize: PEF, and the `--text` dump the fixtures compare against                                                                    | the whole book formats and the PEF opens in a viewer |
 
 Line breaks go where the input has whitespace, mapped through `output_positions`,
 not at blank braille cells: a blank cell is not necessarily a word gap.
 
-Fixtures: one directory per case with `input.xml`, `style.css`, `expected.txt`.
+Fixtures: one directory per case with `input.xml`, `style.css`, `expected.txt`;
+translation fixtures also have a small `table.utb` without includes, so they do not
+depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
+`expected.txt`; review it with `git diff`.
 
 ## Not in the MVP
 
-| Left out | Add when |
-|---|---|
-| hyphenation | ragged lines become a problem |
-| keeps, widows, orphans | the stylesheet for the book needs them |
-| `::before`/`::after` content | lists or headings need generated text |
-| running headers, `string-set` | after M6 |
-| print page numbers (`pagenum`) | after M6, needs inline-to-margin placement |
-| table of contents, page references, volumes | next phase: the fixpoint of ADR-0017 |
-| BRF | someone needs it; louis-rs has `with_braille_encoding` |
-| tables, double-sided pages | the second document or a user needs them |
+| Left out                                    | Add when                                               |
+|---------------------------------------------|--------------------------------------------------------|
+| hyphenation                                 | ragged lines become a problem                          |
+| keeps, widows, orphans                      | the stylesheet for the book needs them                 |
+| `::before`/`::after` content                | lists or headings need generated text                  |
+| running headers, `string-set`               | after M6                                               |
+| print page numbers (`pagenum`)              | after M6, needs inline-to-margin placement             |
+| table of contents, page references, volumes | next phase: the fixpoint of ADR-0017                   |
+| BRF                                         | someone needs it; louis-rs has `with_braille_encoding` |
+| tables, double-sided pages                  | the second document or a user needs them               |
 
 Size: about 2.5-3k lines of Rust.

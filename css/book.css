@@ -1,5 +1,6 @@
-/* Stylesheet for Kleinere Novellen (DTBook). M0: only parsed. */
+/* Stylesheet for Kleinere Novellen (DTBook). M3: cascade, boxes and translation. */
 head, pagenum, noteref, note { display: none }
 level1, level2, level3, h1, h2, h3, p, list, li, doctitle, docauthor { display: block }
 h1 { page-break-before: always; text-align: center; margin-bottom: 1 }
 p { text-indent: 2 }
+em { text-transform: italic }

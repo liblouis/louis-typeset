@@ -1,0 +1,13 @@
+# letters a-z as dots of a, b, ...; "word" contracts to one cell
+space \s 0
+letter a 1
+letter b 12
+letter d 145
+letter n 1345
+letter o 135
+letter r 1235
+letter w 2456
+always word 456
+emphclass italic
+begemph italic 46
+endemph italic 46-46

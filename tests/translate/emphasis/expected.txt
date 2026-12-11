@@ -1,0 +1,8 @@
+warning: strong: emphasis class bold is not declared by the table
+doc
+  p
+    "⠁⠀" em"⠨⠸⠨⠨" "⠀⠃"
+  p
+    "⠺⠕" em"⠨⠗⠙⠨⠨"
+  p
+    em"⠨⠁⠀" strong"⠃⠨⠨"

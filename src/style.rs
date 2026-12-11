@@ -219,30 +219,33 @@ impl Styles {
     /// text collapsed and shortened, one per line. Below `display: none` only the
     /// element itself.
     pub fn dump(&self, document: &Document) -> String {
-        let mut out = String::new();
-        self.dump_node(document.root_element(), 0, &mut out);
-        out
+        self.dump_node(document.root_element(), 0)
     }
 
     #[cfg(test)]
-    fn dump_node(&self, node: Node, depth: usize, out: &mut String) {
-        use std::fmt::Write;
+    fn dump_node(&self, node: Node, depth: usize) -> String {
         let indent = "  ".repeat(depth);
         if node.is_element() {
             let style = self.get(node);
-            let _ = writeln!(out, "{indent}{}{}", label(node), describe(style));
-            if style.display != Display::None {
-                for child in node.children() {
-                    self.dump_node(child, depth + 1, out);
-                }
-            }
-        } else if let Some(text) = node.text() {
+            let children: String = match style.display {
+                Display::None => String::new(),
+                _ => node
+                    .children()
+                    .map(|child| self.dump_node(child, depth + 1))
+                    .collect(),
+            };
+            format!("{indent}{}{}\n", label(node), describe(style)) + &children
+        } else if node.is_text() {
+            let text = node.text().unwrap_or_default();
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            if !text.is_empty() {
-                let short: String = text.chars().take(60).collect();
-                let more = if short.len() < text.len() { "…" } else { "" };
-                let _ = writeln!(out, "{indent}\"{short}{more}\"");
+            if text.is_empty() {
+                return String::new();
             }
+            let short: String = text.chars().take(60).collect();
+            let more = if short.len() < text.len() { "…" } else { "" };
+            format!("{indent}\"{short}{more}\"\n")
+        } else {
+            String::new()
         }
     }
 }
@@ -340,6 +343,6 @@ impl Element for XmlElement<'_, '_> {
 mod tests {
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/style", |document, styles| styles.dump(document));
+        crate::fixtures::run("tests/style", |_, document, styles| styles.dump(document));
     }
 }

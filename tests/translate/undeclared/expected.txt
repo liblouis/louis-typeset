@@ -1,0 +1,5 @@
+warning: b: emphasis class underline is not declared by the table
+warning: em: emphasis class bold is not declared by the table
+doc
+  p
+    "⠁⠀" em"⠨⠃⠨⠨" "⠀" b"⠁" "⠀" em"⠨⠃⠨⠨"

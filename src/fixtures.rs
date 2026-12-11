@@ -1,6 +1,8 @@
 //! Fixture tests: each directory under a fixture root holds `input.xml`, `style.css`
 //! and `expected.txt`. The expected text is the stylesheet's warnings, each prefixed
-//! `warning: `, then what the stage under test prints.
+//! `warning: `, then what the stage under test prints. A stage may read more files
+//! from the fixture's directory. With `BLESS` set in the environment, the actual
+//! output is written to `expected.txt` instead of compared.
 
 use std::path::Path;
 
@@ -8,7 +10,7 @@ use roxmltree::Document;
 
 use crate::style::{Styles, Stylesheet};
 
-pub fn run(root: &str, stage: impl Fn(&Document, &Styles) -> String) {
+pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
     let mut dirs: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
@@ -22,7 +24,11 @@ pub fn run(root: &str, stage: impl Fn(&Document, &Styles) -> String) {
         let document = Document::parse(&xml).unwrap();
         let (stylesheet, warnings) = Stylesheet::parse(&css);
         let mut actual: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
-        actual += &stage(&document, &Styles::compute(&document, &stylesheet));
-        assert_eq!(actual, expected, "fixture {}", dir.display());
+        actual += &stage(&dir, &document, &Styles::compute(&document, &stylesheet));
+        if std::env::var_os("BLESS").is_some() {
+            std::fs::write(dir.join("expected.txt"), &actual).unwrap();
+        } else {
+            assert_eq!(actual, expected, "fixture {}", dir.display());
+        }
     }
 }

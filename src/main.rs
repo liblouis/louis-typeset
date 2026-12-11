@@ -1,10 +1,11 @@
 //! louis-typeset: lay out XML into paged braille according to braille CSS.
-//! See PLAN.md. M2: print the box tree.
+//! See PLAN.md. M3: print the translated box tree.
 
 mod boxes;
 #[cfg(test)]
 mod fixtures;
 mod style;
+mod translate;
 
 use std::process::ExitCode;
 
@@ -30,7 +31,7 @@ struct Args {
 fn run(args: &Args) -> Result<(), String> {
     let read = |path: &str| std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"));
 
-    let _translator = Translator::new(&args.table, Direction::Forward)
+    let translator = Translator::new(&args.table, Direction::Forward)
         .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
 
     let css = read(&args.css)?;
@@ -48,7 +49,12 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", args.input))?;
 
     let styles = Styles::compute(&document, &stylesheet);
-    print!("{}", Block::build(&document, &styles).dump());
+    let (block, warnings) =
+        translate::translate(Block::build(&document, &styles), &styles, &translator);
+    for warning in warnings {
+        eprintln!("{}: {warning}", args.input);
+    }
+    print!("{}", translate::dump(&block));
     Ok(())
 }
 
