@@ -68,7 +68,7 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 
 | Left out                                    | Add when                                               |
 |---------------------------------------------|--------------------------------------------------------|
-| table of contents, page references, volumes | next phase: the fixpoint of ADR-0017                   |
+| volumes                                     | next: split the pages with a cost function, per ADR-0017 |
 | BRF                                         | someone needs it; louis-rs has `with_braille_encoding` |
 | tables, double-sided pages                  | the second document or a user needs them               |
 | translation table per element               | computer braille for URLs and code, uncontracted passages |
@@ -107,3 +107,8 @@ Size: about 2.5-3k lines of Rust.
 - Keeps: `page-break-before/after: avoid`, `page-break-inside: avoid`, `orphans` and
   `widows` (2 by default, inherited). A full page ends at its last line a page may end
   after, or full if there is none; a forced break wins over a keep.
+- Page references: `target-counter(attr(href) | "#id", page[, style])` and
+  `leader("cells")` in `content`, the leader's cells as written (braille). The book is
+  laid out again until every reference's page is the page it was laid out with, at
+  most 5 times, else a warning; usually twice, which doubles the time. A missing
+  target warns and gives no number.

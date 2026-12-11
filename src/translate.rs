@@ -13,6 +13,10 @@
 //! A line may break at a space of the text, unless a rule translates it together with
 //! a neighbouring character: its braille is then not a word gap.
 //!
+//! A reference becomes the number of the page its target is on, as far as the pages
+//! are known, else nothing; it is translated with the text around it. A leader becomes
+//! one cell in the braille, a placeholder that line breaking expands.
+//!
 //! A word may also be hyphenated, where `hyphens` allows: at its soft hyphens, which
 //! are removed before translation, or with `hyphens: auto` and no soft hyphen in the
 //! word, where the dictionary of its `xml:lang` allows. A hyphenation point is kept
@@ -28,7 +32,11 @@ use roxmltree::Node;
 
 use crate::boxes::{Block, Inline, Run};
 use crate::css::PseudoElement;
+use crate::page::Facts;
 use crate::style::{Hyphens, Styles, label};
+
+/// The placeholder cell of the first leader of a run, in a private use plane.
+const LEADER: u32 = 0xF0000;
 
 const SOFT_HYPHEN: char = '\u{AD}';
 
@@ -50,9 +58,12 @@ pub struct Braille<'a, 'input> {
     breaks: Vec<Range<usize>>,
     /// The positions in `braille` where a word may be hyphenated, in order.
     hyphens: Vec<usize>,
-    /// The anchors of elements that set named strings, with their position in
-    /// `braille`, in order.
+    /// The anchors of elements that set named strings or that references point to,
+    /// with their position in `braille`, in order.
     anchors: Vec<(usize, Node<'a, 'input>)>,
+    /// The cells of each leader, whose placeholder in `braille` is `LEADER` plus its
+    /// index.
+    leaders: Vec<Vec<char>>,
 }
 
 impl<'a, 'input> Braille<'a, 'input> {
@@ -68,6 +79,12 @@ impl<'a, 'input> Braille<'a, 'input> {
 
     pub fn anchors(&self) -> &[(usize, Node<'a, 'input>)] {
         &self.anchors
+    }
+
+    /// The cells of the leader `cell` is the placeholder of, if it is one.
+    pub fn leader(&self, cell: char) -> Option<&[char]> {
+        let k = (cell as u32).checked_sub(LEADER)?;
+        self.leaders.get(k as usize).map(Vec::as_slice)
     }
 
     /// The braille cut at the break points: each word, with the braille of the space
@@ -101,19 +118,21 @@ impl<'a, 'input> Braille<'a, 'input> {
     }
 }
 
-/// Translate every run of `block`, with a warning per emphasis class the table does not
-/// declare and per language without a hyphenation dictionary.
+/// Translate every run of `block`, references to the pages in `facts`, with a warning
+/// per emphasis class the table does not declare and per language without a
+/// hyphenation dictionary.
 pub fn translate<'a, 'input>(
-    block: Block<'a, 'input>,
+    block: &Block<'a, 'input>,
     styles: &Styles,
     translator: &Translator,
+    facts: &Facts,
 ) -> (Block<'a, 'input, Braille<'a, 'input>>, Vec<String>) {
     let declared: BTreeSet<&str> = translator.emphasis_classes().collect();
-    let mut warnings = undeclared(&block, styles, &declared);
-    let (dictionaries, missing) = dictionaries(&block, styles);
+    let mut warnings = undeclared(block, styles, &declared);
+    let (dictionaries, missing) = dictionaries(block, styles);
     warnings.extend(missing);
-    let block =
-        block.map_runs(&|run| translate_run(run, styles, translator, &declared, &dictionaries));
+    let block = block
+        .map_runs(&|run| translate_run(run, styles, translator, &declared, &dictionaries, facts));
     (block, warnings)
 }
 
@@ -190,11 +209,12 @@ fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<
 }
 
 fn translate_run<'a, 'input>(
-    run: Run<'a, 'input>,
+    run: &Run<'a, 'input>,
     styles: &Styles,
     translator: &Translator,
     declared: &BTreeSet<&str>,
     dictionaries: &Dictionaries,
+    facts: &Facts,
 ) -> Braille<'a, 'input> {
     let segments: Vec<_> = run.iter().filter_map(Inline::segment).collect();
     let mut text = String::new();
@@ -204,11 +224,20 @@ fn translate_run<'a, 'input>(
     let mut owners = Vec::new();
     // Before which characters of `text` a soft hyphen was.
     let mut soft = BTreeSet::new();
-    // Each anchor, and before which character of `text` it is.
+    // Each anchor and leader, and before which character of `text` it is.
     let mut anchors = Vec::new();
-    for inline in &run {
-        let segment = match inline {
-            Inline::Text(segment) => segment,
+    let mut leaders = Vec::new();
+    for inline in run {
+        let (segment, segment_text) = match inline {
+            Inline::Text(segment) => (segment, segment.text().to_string()),
+            Inline::Reference(segment, id, counter_style) => {
+                let page = facts.get(id).map(|&page| counter_style.format(page as i32));
+                (segment, page.unwrap_or_default())
+            }
+            Inline::Leader(pattern) => {
+                leaders.push((owners.len(), pattern.chars().collect::<Vec<_>>()));
+                continue;
+            }
             Inline::Anchor(node) => {
                 anchors.push((owners.len(), *node));
                 continue;
@@ -217,7 +246,7 @@ fn translate_run<'a, 'input>(
         let k = starts.len();
         let style = styles.of(segment.node(), segment.pseudo());
         let start = owners.len();
-        for c in segment.text().chars() {
+        for c in segment_text.chars() {
             if c == SOFT_HYPHEN {
                 if style.hyphens() != Hyphens::None {
                     soft.insert(owners.len());
@@ -228,6 +257,10 @@ fn translate_run<'a, 'input>(
             }
         }
         let range = start..owners.len();
+        if range.is_empty() {
+            starts.push(start);
+            continue;
+        }
         spans.extend(
             style
                 .text_transform()
@@ -247,22 +280,41 @@ fn translate_run<'a, 'input>(
 
     let options = TranslationOptions::default().with_emphasis(spans.into_iter().collect());
     let result = translator.translate_with_options(&text, &options);
-    let braille: Vec<char> = result.output().chars().collect();
-    let output_length = braille.len();
+    let output: Vec<char> = result.output().chars().collect();
+    let output_length = output.len();
     let positions = result.output_positions();
+    // Where the braille of character `i` starts; at the end for the end.
+    let at = |i: usize| {
+        positions
+            .get(i)
+            .map_or(output_length, |&p| p.min(output_length))
+    };
+
+    // Each leader adds a placeholder cell before the braille it stands before. So a
+    // position moves by the leaders at or before it, and the end of a range by those
+    // before it.
+    let leader_at: Vec<usize> = leaders.iter().map(|&(i, _)| at(i)).collect();
+    let start = |p: usize| p + leader_at.iter().filter(|&&l| l <= p).count();
+    let end = |q: usize| q + leader_at.iter().filter(|&&l| l < q).count();
+    let placeholder = |k: usize| char::from_u32(LEADER + k as u32);
+    let braille: Vec<char> = (0..=output_length)
+        .flat_map(|p| {
+            let placeholders = leader_at.iter().enumerate().filter(move |&(_, &l)| l == p);
+            let placeholders = placeholders.filter_map(|(k, _)| placeholder(k));
+            placeholders.chain(output.get(p).copied())
+        })
+        .collect();
 
     // Where each segment's braille starts, never before the previous one's.
     let mut boundaries: Vec<usize> = Vec::with_capacity(segments.len() + 1);
-    for (k, &start) in starts.iter().enumerate() {
+    for (k, &first) in starts.iter().enumerate() {
         let position = match k {
             0 => 0,
-            _ => positions
-                .get(start)
-                .map_or(output_length, |&p| p.min(output_length)),
+            _ => start(at(first)),
         };
         boundaries.push(position.max(boundaries.last().copied().unwrap_or(0)));
     }
-    boundaries.push(output_length);
+    boundaries.push(braille.len());
 
     // A space's braille runs to where the next character's starts. It is a break point
     // when no rule translates the space together with a neighbour, so that both
@@ -272,26 +324,19 @@ fn translate_run<'a, 'input>(
         .chars()
         .enumerate()
         .filter(|&(i, c)| c == ' ' && starts_own(i) && i + 1 < positions.len() && starts_own(i + 1))
-        .map(|(i, _)| positions[i].min(output_length)..positions[i + 1].min(output_length))
+        .map(|(i, _)| start(at(i))..end(at(i + 1)))
         .filter(|space| !space.is_empty())
         .collect();
     let mut hyphens: Vec<usize> = points
         .into_iter()
         .filter(|&i| starts_own(i))
-        .map(|i| positions[i].min(output_length))
+        .map(|i| start(at(i)))
         .collect();
     hyphens.dedup();
 
     let anchors = anchors
         .into_iter()
-        .map(|(i, node)| {
-            (
-                positions
-                    .get(i)
-                    .map_or(output_length, |&p| p.min(output_length)),
-                node,
-            )
-        })
+        .map(|(i, node)| (start(at(i)), node))
         .collect();
 
     Braille {
@@ -299,6 +344,7 @@ fn translate_run<'a, 'input>(
         breaks,
         hyphens,
         anchors,
+        leaders: leaders.into_iter().map(|(_, pattern)| pattern).collect(),
         segments: segments
             .iter()
             .zip(boundaries.windows(2))
@@ -374,7 +420,12 @@ mod tests {
         crate::fixtures::run("tests/translate", |dir, document, styles| {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
-            let (block, warnings) = translate(Block::build(document, styles), styles, &translator);
+            let (block, warnings) = translate(
+                &Block::build(document, styles),
+                styles,
+                &translator,
+                &Default::default(),
+            );
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             warnings + &dump(&block)
         });

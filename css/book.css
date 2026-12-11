@@ -13,4 +13,6 @@ h1 { page-break-before: always; text-align: center; margin-bottom: 1 }
 h1, h2, h3 { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 em { text-transform: italic }
-lic.pagenum::before { content: " " }
+/* the contents with braille page numbers instead of print ones */
+lic.pagenum { display: none }
+lic.entry a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }

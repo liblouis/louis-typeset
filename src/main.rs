@@ -58,14 +58,11 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", args.input))?;
 
     let styles = Styles::compute(&document, &stylesheet);
-    let (block, warnings) =
-        translate::translate(Block::build(&document, &styles), &styles, &translator);
+    let block = Block::build(&document, &styles);
+    let (pages, warnings) = page::typeset(&block, &styles, &translator, page);
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }
-    let hyphen: Vec<char> = translator.translate("-").chars().collect();
-    let lines = flow::flow(&block, &styles, page.width(), &hyphen);
-    let pages = page::paginate(&lines, page, |text| translator.translate(text));
     if args.text {
         print!("{}", page::dump(&pages));
     } else {

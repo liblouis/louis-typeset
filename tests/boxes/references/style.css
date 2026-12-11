@@ -1,0 +1,5 @@
+/* references and leaders are items of their own; the element they point to leaves
+   an anchor */
+a, p, c { display: block }
+a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }
+ref::after { content: target-counter("#one", page) }

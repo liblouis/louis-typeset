@@ -1,0 +1,21 @@
+warning: target-counter: no element with id nowhere
+--- page
+                  #A|
+ONE ''''''''''''' #C|
+TWO AND A LONG TITLE|
+''''''''''''''''' #D|
+--- page
+                  #B|
+GONE '''''''''''''' |
+|
+|
+--- page
+                  #C|
+FIRST CHAPTER|
+TEXT TEXT TEXT TEXT|
+TEXT TEXT|
+--- page
+                  #D|
+SECOND CHAPTER|
+SEE PAGE III|
+|

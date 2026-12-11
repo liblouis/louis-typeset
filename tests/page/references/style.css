@@ -1,0 +1,8 @@
+/* the page number of the target of href, the line filled with a leader up to it;
+   a title too long for the line wraps, the leader fills its last line; a missing
+   target warns and gives no number; target-counter also takes a URL string */
+@page { size: 20 4; margin-top: 1; @top-right { content: counter(page) } }
+toc, a, c, p { display: block }
+a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }
+c { page-break-before: always }
+ref::after { content: target-counter("#one", page, lower-roman) }

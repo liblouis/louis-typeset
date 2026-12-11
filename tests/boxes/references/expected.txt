@@ -1,0 +1,7 @@
+doc
+  a
+    "one" a::after" " <leader ⠄> a::after" " a::after<page #one>
+  p
+    "see page " ref::after<page #one>
+  c
+    <anchor c> "c"

@@ -19,7 +19,11 @@
 //! `page-break-after: avoid` or one before a block with `page-break-before: avoid` and
 //! the line that follows, the blank lines between them included.
 //!
-//! A line carries the named strings set on it: those of the anchors in its braille, or
+//! A leader's placeholder is expanded to its cells, as many as fill the line to the
+//! right margin; a second leader on a line is left out.
+//!
+//! A line carries marks: the named strings set on it and the ids of the elements that
+//! references point to that start on it: those of the anchors in its braille, or
 //! before it since the previous line.
 
 use crate::boxes::{Block, Content};
@@ -29,14 +33,23 @@ use crate::translate::{Braille, Word};
 /// The blank braille cell.
 pub const BLANK: char = '⠀';
 
-/// Named strings and their values, in the order they are set.
-pub type Strings = Vec<(String, String)>;
+/// What a line carries for pagination.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mark {
+    /// A named string and its value.
+    String(String, String),
+    /// The id of an element a reference points to.
+    Target(String),
+}
+
+/// Marks in the order they are set.
+pub type Marks = Vec<Mark>;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Line {
-    /// A line of cells, empty for a blank line, the named strings set on it, and
-    /// whether a page may not end after it.
-    Text(String, Strings, bool),
+    /// A line of cells, empty for a blank line, its marks, and whether a page may
+    /// not end after it.
+    Text(String, Marks, bool),
     PageBreak,
 }
 
@@ -52,7 +65,7 @@ enum Event {
     Line(String),
     /// No page break between the line before and the line after.
     Keep,
-    Strings(Strings),
+    Marks(Marks),
     Margin(u32),
     PageBreak,
 }
@@ -84,10 +97,15 @@ fn layout(
             // Each line takes the anchors from its start to the next line's.
             let starts: Vec<usize> = lines.iter().skip(1).map(|(_, start)| *start).collect();
             let line = |p: usize| starts.partition_point(|&start| start <= p);
-            let strings = |k: usize| -> Strings {
+            let strings = |k: usize| -> Marks {
                 let anchors = run.anchors().iter().filter(|(p, _)| line(*p) == k);
                 anchors
-                    .flat_map(|(_, node)| styles.strings(*node).iter().cloned())
+                    .flat_map(|(_, node)| {
+                        let strings = styles.strings(*node).iter();
+                        let strings = strings.map(|(n, v)| Mark::String(n.clone(), v.clone()));
+                        let target = styles.target(*node).map(|id| Mark::Target(id.to_string()));
+                        strings.chain(target)
+                    })
                     .collect()
             };
             // A break after line k leaves k + 1 lines before it and n - k - 1 after.
@@ -97,13 +115,13 @@ fn layout(
                     && (k + 1 < style.orphans() as usize || n - k - 1 < style.widows() as usize)
             };
             match lines.is_empty() {
-                true => vec![Event::Strings(strings(0))],
+                true => vec![Event::Marks(strings(0))],
                 false => lines
                     .into_iter()
                     .enumerate()
                     .flat_map(|(k, (text, _))| {
                         let keep = keep(k).then_some(Event::Keep);
-                        [Event::Strings(strings(k)), Event::Line(text)]
+                        [Event::Marks(strings(k)), Event::Line(text)]
                             .into_iter()
                             .chain(keep)
                     })
@@ -152,7 +170,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             Event::Margin(m) => margin = margin.max(m),
             Event::PageBreak => (margin, page_break, keep) = (0, true, false),
             Event::Keep => keep = !page_break,
-            Event::Strings(set) => strings.extend(set),
+            Event::Marks(set) => strings.extend(set),
             Event::Line(text) => {
                 if let Some(Line::Text(_, _, last)) = lines.last_mut() {
                     *last = keep;
@@ -193,6 +211,8 @@ fn break_lines(
     // At least one cell, so that a word always makes progress.
     let room = |first: bool| width.saturating_sub(start(first) + right).max(1);
     let place = |cells: &[char], first: bool| {
+        let cells = expand(run, cells, room(first));
+        let cells = cells.as_slice();
         let pad = match align {
             TextAlign::Left => 0,
             TextAlign::Center => room(first).saturating_sub(cells.len()) / 2,
@@ -216,6 +236,28 @@ fn break_lines(
         Some((place(&cells, first), start))
     })
     .collect()
+}
+
+/// `cells` with its first leader filling the line to `room` cells, at least one, and
+/// any other leader left out.
+fn expand(run: &Braille, cells: &[char], room: usize) -> Vec<char> {
+    let is_leader = |cell: &char| run.leader(*cell).is_some();
+    let Some(at) = cells.iter().position(is_leader) else {
+        return cells.to_vec();
+    };
+    let fill = room.saturating_sub(cells.len()) + 1;
+    let pattern = run.leader(cells[at]).unwrap_or_default();
+    let leader = pattern.iter().copied().cycle().take(fill);
+    let after = cells[at + 1..]
+        .iter()
+        .copied()
+        .filter(|cell| !is_leader(cell));
+    cells[..at]
+        .iter()
+        .copied()
+        .chain(leader)
+        .chain(after)
+        .collect()
 }
 
 /// Where a line starts: a word, and how many of its cells are on earlier lines.
@@ -325,7 +367,12 @@ mod tests {
         crate::fixtures::run("tests/flow", |dir, document, styles| {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
-            let (block, _) = translate(Block::build(document, styles), styles, &translator);
+            let (block, _) = translate(
+                &Block::build(document, styles),
+                styles,
+                &translator,
+                &Default::default(),
+            );
             let hyphen: Vec<char> = translator.translate("-").chars().collect();
             crate::fixtures::ascii(&dump(&flow(&block, styles, 20, &hyphen)))
         });

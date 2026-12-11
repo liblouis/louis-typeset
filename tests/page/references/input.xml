@@ -1,0 +1,11 @@
+<doc>
+  <toc>
+    <a href="#one">one</a>
+    <a href="#two">two and a long title</a>
+    <a href="#nowhere">gone</a>
+  </toc>
+  <c id="one">first chapter</c>
+  <p>text text text text text text</p>
+  <c id="two">second chapter</c>
+  <p>see page <ref/></p>
+</doc>

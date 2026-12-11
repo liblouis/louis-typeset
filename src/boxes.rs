@@ -9,9 +9,11 @@
 //! start and end of the element; with `display: block`, a block holding only that
 //! segment; with `display: none`, nothing. A `::marker` is inline, before them.
 //!
-//! An element that sets named strings (`string-set`) leaves an anchor in the run where
-//! it starts, even with `display: none`, so that later stages know the line the
-//! strings are set on.
+//! Generated content is text, references to the page of an element, and leaders.
+//!
+//! An element that sets named strings (`string-set`) or that a reference points to
+//! leaves an anchor in the run where it starts, even with `display: none`, so that
+//! later stages know the line and the page it is on.
 //!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
@@ -20,6 +22,7 @@
 use roxmltree::{Document, Node};
 
 use crate::css::PseudoElement;
+use crate::style::{CounterStyle, Generated};
 
 #[cfg(test)]
 use crate::style::label;
@@ -44,15 +47,21 @@ pub type Run<'a, 'input> = Vec<Inline<'a, 'input>>;
 /// What a run holds.
 pub enum Inline<'a, 'input> {
     Text(Segment<'a, 'input>),
-    /// Where an element that sets named strings starts.
+    /// The number of the page the element with an id lands on, in a counter style: a
+    /// segment whose text layout fills in.
+    Reference(Segment<'a, 'input>, String, CounterStyle),
+    /// Braille cells repeated to fill the line.
+    Leader(String),
+    /// Where an element that sets named strings or that a reference points to starts.
     Anchor(Node<'a, 'input>),
 }
 
 impl<'a, 'input> Inline<'a, 'input> {
+    /// The segment of text or of a reference, whose style says how to translate it.
     pub fn segment(&self) -> Option<&Segment<'a, 'input>> {
         match self {
-            Inline::Text(segment) => Some(segment),
-            Inline::Anchor(_) => None,
+            Inline::Text(segment) | Inline::Reference(segment, ..) => Some(segment),
+            Inline::Leader(_) | Inline::Anchor(_) => None,
         }
     }
 }
@@ -102,10 +111,10 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
     }
 
     /// The same tree with every run replaced by `f` of it.
-    pub fn map_runs<S>(self, f: &impl Fn(R) -> S) -> Block<'a, 'input, S> {
+    pub fn map_runs<S>(&self, f: &impl Fn(&R) -> S) -> Block<'a, 'input, S> {
         let children = self
             .children
-            .into_iter()
+            .iter()
             .map(|content| match content {
                 Content::Block(block) => Content::Block(block.map_runs(f)),
                 Content::Run(run) => Content::Run(f(run)),
@@ -185,6 +194,11 @@ impl<'a, 'input> Block<'a, 'input> {
                         segment_label(block.node, block.pseudo, s.node, s.pseudo)
                             + &format!("{:?}", s.text)
                     }
+                    Inline::Reference(s, id, _) => {
+                        segment_label(block.node, block.pseudo, s.node, s.pseudo)
+                            + &format!("<page #{id}>")
+                    }
+                    Inline::Leader(pattern) => format!("<leader {pattern}>"),
                     Inline::Anchor(node) => format!("<anchor {}>", label(*node)),
                 })
                 .collect();
@@ -228,13 +242,18 @@ fn flow<'a, 'input>(
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
 ) {
     let generated = |pseudo, children: &mut Vec<_>| {
-        let Some((style, text)) = styles.pseudo(node, pseudo) else {
+        let Some((style, parts)) = styles.pseudo(node, pseudo) else {
             return;
         };
-        let segment = Inline::Text(Segment {
+        let segment = |text: &str| Segment {
             node,
             pseudo: Some(pseudo),
             text: text.to_string(),
+        };
+        let items = parts.iter().map(|part| match part {
+            Generated::Text(text) => Inline::Text(segment(text)),
+            Generated::Reference(id, style) => Inline::Reference(segment(""), id.clone(), *style),
+            Generated::Leader(pattern) => Inline::Leader(pattern.clone()),
         });
         let display = match pseudo {
             PseudoElement::Marker => Display::Inline,
@@ -242,9 +261,9 @@ fn flow<'a, 'input>(
         };
         match display {
             Display::None => {}
-            Display::Inline => push(children, segment),
+            Display::Inline => items.for_each(|item| push(children, item)),
             Display::Block | Display::ListItem => {
-                let run = vec![Content::Run(vec![segment])];
+                let run = vec![Content::Run(items.collect())];
                 children.push(Content::Block(Block::with_children(
                     node,
                     Some(pseudo),
@@ -253,7 +272,8 @@ fn flow<'a, 'input>(
             }
         }
     };
-    if !styles.strings(node).is_empty() {
+    let anchored = |node| !styles.strings(node).is_empty() || styles.target(node).is_some();
+    if anchored(node) {
         push(children, Inline::Anchor(node));
     }
     generated(PseudoElement::Marker, children);
@@ -270,9 +290,7 @@ fn flow<'a, 'input>(
             );
         } else if child.is_element() {
             match styles.get(child).display() {
-                Display::None if !styles.strings(child).is_empty() => {
-                    push(children, Inline::Anchor(child))
-                }
+                Display::None if anchored(child) => push(children, Inline::Anchor(child)),
                 Display::None => {}
                 Display::Inline => flow(child, styles, children),
                 Display::Block | Display::ListItem => {
@@ -289,8 +307,14 @@ fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
     let mut run: Vec<_> = run
         .into_iter()
         .map(|inline| {
-            let Inline::Text(segment) = inline else {
-                return inline;
+            let segment = match inline {
+                Inline::Text(segment) => segment,
+                // Visible content that does not end with a space.
+                Inline::Reference(..) | Inline::Leader(_) => {
+                    after_space = false;
+                    return inline;
+                }
+                Inline::Anchor(_) => return inline,
             };
             let mut text = String::with_capacity(segment.text.len());
             for c in segment.text.chars() {
@@ -306,13 +330,15 @@ fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
             }
             Inline::Text(Segment { text, ..segment })
         })
-        .filter(|inline| {
-            inline
-                .segment()
-                .is_none_or(|segment| !segment.text.is_empty())
+        .filter(|inline| match inline {
+            Inline::Text(segment) => !segment.text.is_empty(),
+            _ => true,
         })
         .collect();
-    if let Some(k) = run.iter().rposition(|inline| inline.segment().is_some())
+    // The last visible item, if it is text.
+    if let Some(k) = run
+        .iter()
+        .rposition(|inline| !matches!(inline, Inline::Anchor(_)))
         && let Inline::Text(last) = &mut run[k]
         && last.text.ends_with(' ')
     {

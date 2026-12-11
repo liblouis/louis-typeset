@@ -7,8 +7,11 @@
 //! before `!important` ones, so the last one applied wins.
 //!
 //! `::before` and `::after` have a style of their own when their rules give them
-//! `content`. It inherits from the element's style. Their text is the content's
-//! strings, `attr()` values, and `counter()` and `counters()` values, joined.
+//! `content`. It inherits from the element's style. Their content is the strings,
+//! `attr()` values, and `counter()` and `counters()` values, joined; and references
+//! and leaders, which layout fills in: `target-counter(attr(href), page)` or with a
+//! URL string, the number of the page the element with that id lands on, and
+//! `leader("⠄")`, braille cells that fill the line.
 //!
 //! An element with `display: list-item` is a block that increments the `list-item`
 //! counter, unless its `counter-increment` names that counter, and has a `::marker`,
@@ -32,7 +35,7 @@
 //! order, the element first, then its `::before`, its children and its `::after`;
 //! elements with `display: none` and their descendants are not counted.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use roxmltree::{Document, Node, NodeId};
 use selectors::parser::Selector;
@@ -133,6 +136,37 @@ enum Item {
     Counter(String, CounterStyle),
     /// A counter's name and the separator between its levels.
     Counters(String, String, CounterStyle),
+    /// `target-counter(<target>, page)`.
+    TargetCounter(Target, CounterStyle),
+    Leader(String),
+}
+
+/// Where a `target-counter()` points: an attribute's value or a URL, `#` and an id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Target {
+    Attr(String),
+    Url(String),
+}
+
+/// A part of generated content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Generated {
+    Text(String),
+    /// The number of the page the element with this id lands on, in this style.
+    Reference(String, CounterStyle),
+    /// Braille cells repeated to fill the line.
+    Leader(String),
+}
+
+/// The text parts of `parts`, joined.
+fn text(parts: &[Generated]) -> String {
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            Generated::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,7 +183,7 @@ impl Default for ListStyleType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CounterStyle {
+pub enum CounterStyle {
     Decimal,
     LowerAlpha,
     UpperAlpha,
@@ -170,7 +204,7 @@ impl CounterStyle {
     }
 
     /// `n` in this style, or in decimal when it is out of the style's range.
-    fn format(self, n: i32) -> String {
+    pub fn format(self, n: i32) -> String {
         let text = match self {
             CounterStyle::Decimal => None,
             CounterStyle::LowerAlpha | CounterStyle::UpperAlpha => alphabetic(n),
@@ -439,8 +473,9 @@ fn string_set(value: &str) -> Option<Vec<(String, Vec<Item>)>> {
 }
 
 /// The parts of a `content` value: strings, `attr(name)`, `counter(name)` and
-/// `counters(name, "separator")`, with an optional counter style, and `content()` if
-/// `contents` allows it; `None` if it has anything else.
+/// `counters(name, "separator")`, with an optional counter style,
+/// `target-counter(attr(name) | "url", page)`, also with one, `leader("cells")`, and
+/// `content()` if `contents` allows it; `None` if it has anything else.
 fn content(value: &str, contents: bool) -> Option<Vec<Item>> {
     use cssparser::{ParseError, Token};
     let mut input = cssparser::Parser::new(value);
@@ -458,6 +493,39 @@ fn content(value: &str, contents: bool) -> Option<Vec<Item>> {
             if function == "content" && contents {
                 input.expect_exhausted()?;
                 return Ok(Item::Contents);
+            }
+            if function == "leader" {
+                let pattern = input.expect_string()?.to_string();
+                input.expect_exhausted()?;
+                return Ok(Item::Leader(pattern));
+            }
+            if function == "target-counter" {
+                let target = match input.next()?.clone() {
+                    Token::QuotedString(url) => Target::Url(url.to_string()),
+                    Token::Function(name) if name.eq_ignore_ascii_case("attr") => {
+                        let name = input.parse_nested_block(|input| {
+                            let name = input.expect_ident()?.to_string();
+                            input.expect_exhausted()?;
+                            Ok::<_, ParseError<()>>(name)
+                        })?;
+                        Target::Attr(name)
+                    }
+                    _ => return Err(ParseError::custom(())),
+                };
+                input.expect_comma()?;
+                if !input.expect_ident()?.eq_ignore_ascii_case("page") {
+                    return Err(ParseError::custom(()));
+                }
+                let style = match input.is_exhausted() {
+                    true => CounterStyle::Decimal,
+                    false => {
+                        input.expect_comma()?;
+                        CounterStyle::parse(input.expect_ident()?)
+                            .ok_or_else(|| ParseError::custom(()))?
+                    }
+                };
+                input.expect_exhausted()?;
+                return Ok(Item::TargetCounter(target, style));
             }
             let name = input.expect_ident()?.to_string();
             let separator = match function.as_str() {
@@ -557,34 +625,45 @@ impl Counters {
     }
 }
 
-/// The text of `items` for a pseudo-element of `element`.
-fn resolve(items: &[Item], element: Node, counters: &Counters) -> String {
-    items
-        .iter()
-        .map(|item| match item {
-            Item::String(s) => s.clone(),
-            Item::Attr(name) => element
-                .attribute(name.as_str())
-                .unwrap_or_default()
-                .to_string(),
-            Item::Contents => {
-                let text = element
-                    .descendants()
-                    .filter_map(|n| n.text().filter(|_| n.is_text()));
-                let text: String = text.collect();
-                text.split_whitespace().collect::<Vec<_>>().join(" ")
-            }
-            Item::Counter(name, style) => style.format(counters.get(name)),
-            Item::Counters(name, separator, style) => {
-                let values: Vec<_> = counters
-                    .all(name)
-                    .iter()
-                    .map(|&n| style.format(n))
-                    .collect();
-                values.join(separator)
-            }
-        })
-        .collect()
+/// The parts of `items` for `element` or a pseudo-element of it, adjacent text joined.
+fn resolve(items: &[Item], element: Node, counters: &Counters) -> Vec<Generated> {
+    let attribute = |name: &str| element.attribute(name).unwrap_or_default().to_string();
+    let parts = items.iter().map(|item| match item {
+        Item::String(s) => Generated::Text(s.clone()),
+        Item::Attr(name) => Generated::Text(attribute(name)),
+        Item::Contents => {
+            let text = element
+                .descendants()
+                .filter_map(|n| n.text().filter(|_| n.is_text()));
+            let text: String = text.collect();
+            Generated::Text(text.split_whitespace().collect::<Vec<_>>().join(" "))
+        }
+        Item::Counter(name, style) => Generated::Text(style.format(counters.get(name))),
+        Item::Counters(name, separator, style) => {
+            let values: Vec<_> = counters
+                .all(name)
+                .iter()
+                .map(|&n| style.format(n))
+                .collect();
+            Generated::Text(values.join(separator))
+        }
+        Item::TargetCounter(target, style) => {
+            let url = match target {
+                Target::Attr(name) => attribute(name),
+                Target::Url(url) => url.clone(),
+            };
+            Generated::Reference(url.trim_start_matches('#').to_string(), *style)
+        }
+        Item::Leader(pattern) => Generated::Leader(pattern.clone()),
+    });
+    parts.fold(Vec::new(), |mut parts, part| {
+        match (parts.last_mut(), part) {
+            (Some(Generated::Text(last)), Generated::Text(text)) => last.push_str(&text),
+            (_, Generated::Text(text)) if text.is_empty() => {}
+            (_, part) => parts.push(part),
+        }
+        parts
+    })
 }
 
 struct Rule {
@@ -668,9 +747,13 @@ impl Stylesheet {
 /// that have content.
 pub struct Styles {
     elements: HashMap<NodeId, Style>,
-    pseudo_elements: HashMap<(NodeId, PseudoElement), (Style, String)>,
+    pseudo_elements: HashMap<(NodeId, PseudoElement), (Style, Vec<Generated>)>,
     /// The named strings each element sets.
     strings: HashMap<NodeId, Vec<(String, String)>>,
+    /// The ids that references point to.
+    targets: BTreeSet<String>,
+    /// Those of them that no element has.
+    missing: Vec<String>,
 }
 
 impl Styles {
@@ -708,10 +791,9 @@ impl Styles {
                 if style.string_set.is_empty() {
                     return;
                 }
-                let strings = style
-                    .string_set
-                    .iter()
-                    .map(|(name, items)| (name.clone(), resolve(items, node, &self.counters)));
+                let strings = style.string_set.iter().map(|(name, items)| {
+                    (name.clone(), text(&resolve(items, node, &self.counters)))
+                });
                 self.styles.strings.insert(node.id(), strings.collect());
             }
 
@@ -739,10 +821,15 @@ impl Styles {
                 if style.display != Display::None {
                     self.counters.apply(&style, depth + 1);
                 }
-                let text = resolve(items, node, &self.counters);
+                let parts = resolve(items, node, &self.counters);
+                let targets = parts.iter().filter_map(|part| match part {
+                    Generated::Reference(id, _) => Some(id.clone()),
+                    _ => None,
+                });
+                self.styles.targets.extend(targets);
                 self.styles
                     .pseudo_elements
-                    .insert((node.id(), pseudo), (style, text));
+                    .insert((node.id(), pseudo), (style, parts));
             }
         }
 
@@ -752,11 +839,36 @@ impl Styles {
                 elements: HashMap::new(),
                 pseudo_elements: HashMap::new(),
                 strings: HashMap::new(),
+                targets: BTreeSet::new(),
+                missing: Vec::new(),
             },
             counters: Counters::default(),
         };
         walk.element(document.root_element(), &Style::default(), 0);
-        walk.styles
+        let mut styles = walk.styles;
+        let ids: BTreeSet<&str> = document
+            .descendants()
+            .filter_map(|node| node.attribute("id"))
+            .collect();
+        styles.missing = styles
+            .targets
+            .iter()
+            .filter(|id| !ids.contains(id.as_str()))
+            .cloned()
+            .collect();
+        styles
+    }
+
+    /// The id of `element` if a reference points to it.
+    pub fn target<'a>(&self, element: Node<'a, '_>) -> Option<&'a str> {
+        element
+            .attribute("id")
+            .filter(|id| self.targets.contains(*id))
+    }
+
+    /// The ids that references point to but no element has.
+    pub fn missing_targets(&self) -> &[String] {
+        &self.missing
     }
 
     /// The named strings `element` sets, in order.
@@ -768,10 +880,10 @@ impl Styles {
         &self.elements[&element.id()]
     }
 
-    /// The style and text of a pseudo-element of `element`, if it has content.
-    pub fn pseudo(&self, element: Node, pseudo: PseudoElement) -> Option<(&Style, &str)> {
-        let (style, text) = self.pseudo_elements.get(&(element.id(), pseudo))?;
-        Some((style, text))
+    /// The style and content of a pseudo-element of `element`, if it has content.
+    pub fn pseudo(&self, element: Node, pseudo: PseudoElement) -> Option<(&Style, &[Generated])> {
+        let (style, parts) = self.pseudo_elements.get(&(element.id(), pseudo))?;
+        Some((style, parts))
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`.
@@ -803,11 +915,12 @@ impl Styles {
                     .collect(),
             };
             let pseudo = |pseudo: PseudoElement| match self.pseudo(node, pseudo) {
-                Some((style, text)) => format!(
-                    "{indent}  {}{}{} {text:?}\n",
+                Some((style, parts)) => format!(
+                    "{indent}  {}{}{} {:?}\n",
                     label(node),
                     name(pseudo),
-                    describe(style)
+                    describe(style),
+                    show(parts)
                 ),
                 None => String::new(),
             };
@@ -849,6 +962,19 @@ pub fn label(node: Node) -> String {
     classes.fold(node.tag_name().name().to_string(), |label, class| {
         label + "." + class
     })
+}
+
+#[cfg(test)]
+/// Generated content as text, references as `<page #id>`, leaders as `<leader ⠄>`.
+pub fn show(parts: &[Generated]) -> String {
+    parts
+        .iter()
+        .map(|part| match part {
+            Generated::Text(text) => text.clone(),
+            Generated::Reference(id, _) => format!("<page #{id}>"),
+            Generated::Leader(pattern) => format!("<leader {pattern}>"),
+        })
+        .collect()
 }
 
 #[cfg(test)]

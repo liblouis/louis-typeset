@@ -11,16 +11,30 @@
 //! the page's first line, `last` the last one, and `first-except` nothing if the page
 //! sets one; otherwise each is the last value set on an earlier page, or nothing.
 //!
+//! Typesetting lays out and paginates the book until the page each reference points
+//! to is the page it was laid out with, at most `PASSES` times: a reference's number
+//! can move text to another page, and with it another target.
+//!
 //! A page ends when its body is full or at a forced page break. A full page ends
 //! earlier, at its last line a page may end after, if the line that fills it may not
 //! end a page; if it has no such line, it ends full. Blank lines at the top of a page
 //! are dropped after a page that ended without a forced break, and kept after one, as
 //! CSS keeps margins at forced breaks only.
 
+use crate::boxes::Block;
 use crate::css::{Declaration, PageRule};
-use crate::flow::{BLANK, Line};
+use crate::flow::{BLANK, Line, Mark, flow};
+use crate::style::Styles;
+use crate::translate::translate;
 
-use std::collections::BTreeMap;
+use louis::Translator;
+use std::collections::{BTreeMap, HashMap};
+
+/// What layout found out: the number of the page each target is on, by id.
+pub type Facts = HashMap<String, usize>;
+
+/// The most layouts of the book before typesetting gives up on settling the pages.
+const PASSES: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
@@ -216,10 +230,12 @@ fn content(value: &str) -> Option<Vec<Item>> {
     Some(items)
 }
 
-/// A page's body lines, and the named strings set on it with the line they are set on.
+/// A page's body lines, the named strings set on it with the line they are set on, and
+/// the ids of the targets on it.
 struct Body<'l> {
     lines: Vec<&'l str>,
     strings: Vec<(usize, &'l str, &'l str)>,
+    targets: Vec<&'l str>,
 }
 
 /// The body of the page whose lines start at `start`, at most `height` of them, where
@@ -247,13 +263,21 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> (Body<'_>,
         true => (first + 1..=end).rev().find(|&e| may_end(e)).unwrap_or(end),
         false => end,
     };
-    // The strings of dropped blank lines go to the first line.
-    let strings = (start..end)
-        .filter_map(|i| text(i).map(|(_, strings, _)| (i.saturating_sub(first), strings)))
-        .flat_map(|(row, strings)| {
-            strings
-                .iter()
-                .map(move |(name, value)| (row, name.as_str(), value.as_str()))
+    // The marks of dropped blank lines go to the first line.
+    let marks = (start..end)
+        .filter_map(|i| text(i).map(|(_, marks, _)| (i.saturating_sub(first), marks)))
+        .flat_map(|(row, marks)| marks.iter().map(move |mark| (row, mark)));
+    let strings = marks
+        .clone()
+        .filter_map(|(row, mark)| match mark {
+            Mark::String(name, value) => Some((row, name.as_str(), value.as_str())),
+            Mark::Target(_) => None,
+        })
+        .collect();
+    let targets = marks
+        .filter_map(|(_, mark)| match mark {
+            Mark::Target(id) => Some(id.as_str()),
+            Mark::String(..) => None,
         })
         .collect();
     let body = Body {
@@ -262,6 +286,7 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> (Body<'_>,
             .map(|(text, ..)| text)
             .collect(),
         strings,
+        targets,
     };
     match lines.get(end) {
         Some(Line::PageBreak) => (body, end + 1, true),
@@ -269,13 +294,50 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> (Body<'_>,
     }
 }
 
+/// The book typeset into pages, with the warnings: translated, laid out and
+/// paginated until the pages of the targets settle.
+pub fn typeset(
+    block: &Block,
+    styles: &Styles,
+    translator: &Translator,
+    page: &Page,
+) -> (Vec<Vec<String>>, Vec<String>) {
+    let hyphen: Vec<char> = translator.translate("-").chars().collect();
+    let pass = |facts: &Facts| {
+        let (braille, warnings) = translate(block, styles, translator, facts);
+        let lines = flow(&braille, styles, page.width(), &hyphen);
+        let (pages, found) = paginate(&lines, page, |text| translator.translate(text));
+        (pages, found, warnings)
+    };
+    let mut warnings: Vec<String> = styles
+        .missing_targets()
+        .iter()
+        .map(|id| format!("target-counter: no element with id {id}"))
+        .collect();
+    // Each pass lays out with the facts of the one before, the first with none.
+    let passes = std::iter::successors(
+        Some((Facts::new(), pass(&Facts::new()))),
+        |(facts, (_, found, _))| (found != facts).then(|| (found.clone(), pass(found))),
+    )
+    .take(PASSES);
+    let last = passes.last().expect("one pass");
+    let (facts, (pages, found, translation_warnings)) = last;
+    warnings.extend(translation_warnings);
+    if found != facts {
+        warnings.push(format!(
+            "page references did not settle after {PASSES} layouts"
+        ));
+    }
+    (pages, warnings)
+}
+
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
-/// text translated by `translate`.
+/// text translated by `translate`, and the page each target is on.
 pub fn paginate(
     lines: &[Line],
     page: &Page,
     translate: impl Fn(&str) -> String,
-) -> Vec<Vec<String>> {
+) -> (Vec<Vec<String>>, Facts) {
     let height = page.body_height();
     let bodies: Vec<Body> =
         std::iter::successors(Some(body(lines, 0, true, height)), |(_, next, forced)| {
@@ -284,6 +346,13 @@ pub fn paginate(
         .map(|(body, ..)| body)
         .filter(|body| !body.lines.is_empty())
         .collect();
+
+    let mut facts = Facts::new();
+    for (i, body) in bodies.iter().enumerate() {
+        for id in &body.targets {
+            facts.entry(id.to_string()).or_insert(i + 1);
+        }
+    }
 
     // The value of each named string when each page starts.
     let entries: Vec<BTreeMap<&str, &str>> = bodies
@@ -295,7 +364,7 @@ pub fn paginate(
         })
         .collect();
 
-    bodies
+    let pages = bodies
         .iter()
         .zip(entries)
         .enumerate()
@@ -358,7 +427,8 @@ pub fn paginate(
                 .chain(bottom)
                 .collect()
         })
-        .collect()
+        .collect();
+    (pages, facts)
 }
 
 fn place(cells: &str, align: Align, width: usize) -> String {
@@ -383,8 +453,6 @@ pub fn dump(pages: &[Vec<String>]) -> String {
 mod tests {
     use super::*;
     use crate::boxes::Block;
-    use crate::flow::flow;
-    use crate::translate::translate;
     use louis::{Direction, Translator};
 
     /// Each page after a `--- page` line, in braille ASCII
@@ -397,10 +465,9 @@ mod tests {
             let page = stylesheet.page();
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
-            let (block, _) = translate(Block::build(document, styles), styles, &translator);
-            let hyphen: Vec<char> = translator.translate("-").chars().collect();
-            let lines = flow(&block, styles, page.width(), &hyphen);
-            let pages = paginate(&lines, page, |text| translator.translate(text));
+            let (pages, warnings) =
+                typeset(&Block::build(document, styles), styles, &translator, page);
+            let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             let pages: String = pages
                 .iter()
                 .map(|lines| {
@@ -408,7 +475,7 @@ mod tests {
                     "--- page\n".to_string() + &crate::fixtures::ascii(&lines)
                 })
                 .collect();
-            pages
+            warnings + &pages
         });
     }
 }
