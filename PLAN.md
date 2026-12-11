@@ -22,7 +22,11 @@ with fixtures, not with the book.
 
 Second document, after the MVP: `dtbook/greatpainters/greatpainters.xml` from the
 same repository (English, also published by DAISY). It adds `imggroup`, `caption`,
-`byline`, `blockquote` and 10 notes.
+`byline`, `blockquote` and 10 notes. It typesets in `en-us-g2.ctb` with
+`css/greatpainters.css` and no code changes: pictures as their `alt` text and
+caption, notes as endnotes through `flow: notes` and `@volume { @end { ... } }`.
+Open: note references are plain numbers in the text, and the table has no
+definition for "Ī" (U+012A), which comes out as an escape.
 
 ## Input and output
 

@@ -39,7 +39,8 @@ With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as
 `louis typeset`, as git runs `git-<name>` as `git <name>`.
 
 Warnings, for example about unsupported CSS, go to standard error.
-[css/book.css](css/book.css) is the stylesheet for *Kleinere Novellen* from
+[css/book.css](css/book.css) is the stylesheet for *Kleinere Novellen* and
+[css/greatpainters.css](css/greatpainters.css) the one for *Great Pictures*, both from
 [ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books).
 
 ## Supported CSS

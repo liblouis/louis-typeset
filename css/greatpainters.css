@@ -1,0 +1,29 @@
+/* Stylesheet for Great Pictures (DTBook, English). */
+@page {
+  size: 40 25;
+  margin-top: 1;
+  @top-left { content: string(print-page) }
+  @top-right { content: counter(page) }
+}
+@volume {
+  @end { content: flow(notes) }
+}
+
+head, pagenum { display: none }
+pagenum { string-set: print-page content() }
+
+level1, level2, h1, h2, p, doctitle, docauthor, byline, blockquote, imggroup, caption { display: block }
+h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
+h2 { page-break-before: always; text-align: center; margin-bottom: 1 }
+h1, h2, byline { page-break-after: avoid }
+byline { text-align: right; margin-bottom: 1 }
+p { text-indent: 2; hyphens: auto }
+blockquote { margin-left: 2; margin-top: 1; margin-bottom: 1 }
+blockquote p { text-indent: 0 }
+imggroup { margin-top: 1; margin-bottom: 1 }
+img::after { content: "Picture: " attr(alt) }
+img { display: block }
+em { text-transform: italic }
+/* the notes at the end of the volume */
+note { flow: notes; display: block; margin-top: 1 }
+note p { text-indent: 0 }
