@@ -49,7 +49,7 @@ Dependencies: `louis-rs` 0.4 (crates.io), `roxmltree`, `simplecss`.
 |---|---|---|
 | M0 ✓ | Cargo project, CLI reading the three inputs | the parsed tree prints |
 | M1 ✓ | Cascade: specificity, source order, inheritance of the few inherited properties | computed-style fixtures pass |
-| M2 | Box tree: blocks with runs of inline segments, anonymous blocks for mixed content, XML whitespace collapsing | box-tree fixture matches |
+| M2 ✓ | Box tree: blocks with runs of inline segments, anonymous blocks for mixed content, XML whitespace collapsing | box-tree fixture matches |
 | M3 | Translate: one `translate_with_options` per run, emphasis as `EmphasisSpan`s, split back per segment through `output_positions` | `wo<em>rd</em>` contracts across the boundary |
 | M4 | Flow: greedy line breaking, margins, indent, centering; a word longer than the line is cut at the line width | line fixtures pass |
 | M5 | Paginate: fixed page height, forced breaks, page number in its margin box. simplecss skips at-rules, so `@page` needs its own parsing | page fixtures pass |

@@ -1,0 +1,3 @@
+doc
+  p
+    "wo" em"rd" " and " em"more " strong"nested" "."

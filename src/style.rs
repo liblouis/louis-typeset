@@ -7,7 +7,6 @@
 //! the last one applied wins.
 
 use std::collections::HashMap;
-use std::fmt::Write;
 
 use roxmltree::{Document, Node, NodeId};
 use simplecss::{AttributeOperator, Element, PseudoClass, Selector};
@@ -202,7 +201,12 @@ impl Styles {
             styles.0.insert(node.id(), style);
         }
         let mut styles = Styles(HashMap::new());
-        walk(document.root_element(), &Style::default(), stylesheet, &mut styles);
+        walk(
+            document.root_element(),
+            &Style::default(),
+            stylesheet,
+            &mut styles,
+        );
         styles
     }
 
@@ -210,6 +214,7 @@ impl Styles {
         &self.0[&element.id()]
     }
 
+    #[cfg(test)]
     /// The elements with the computed values that differ from the initial ones, and
     /// text collapsed and shortened, one per line. Below `display: none` only the
     /// element itself.
@@ -219,17 +224,13 @@ impl Styles {
         out
     }
 
+    #[cfg(test)]
     fn dump_node(&self, node: Node, depth: usize, out: &mut String) {
+        use std::fmt::Write;
         let indent = "  ".repeat(depth);
         if node.is_element() {
             let style = self.get(node);
-            let class: String = node
-                .attribute("class")
-                .into_iter()
-                .flat_map(str::split_whitespace)
-                .map(|c| format!(".{c}"))
-                .collect();
-            let _ = writeln!(out, "{indent}{}{class}{}", node.tag_name().name(), describe(style));
+            let _ = writeln!(out, "{indent}{}{}", label(node), describe(style));
             if style.display != Display::None {
                 for child in node.children() {
                     self.dump_node(child, depth + 1, out);
@@ -246,6 +247,18 @@ impl Styles {
     }
 }
 
+/// An element's name and classes, such as `li.a.b`.
+pub fn label(node: Node) -> String {
+    let classes = node
+        .attribute("class")
+        .into_iter()
+        .flat_map(str::split_whitespace);
+    classes.fold(node.tag_name().name().to_string(), |label, class| {
+        label + "." + class
+    })
+}
+
+#[cfg(test)]
 /// ` {display: block; ...}` for the values that differ from the initial ones.
 fn describe(style: &Style) -> String {
     let initial = Style::default();
@@ -276,7 +289,10 @@ fn describe(style: &Style) -> String {
         parts.push("page-break-after: always".into());
     }
     if !style.text_transform.is_empty() {
-        parts.push(format!("text-transform: {}", style.text_transform.join(" ")));
+        parts.push(format!(
+            "text-transform: {}",
+            style.text_transform.join(" ")
+        ));
     }
     if parts.is_empty() {
         String::new()
@@ -302,7 +318,9 @@ impl Element for XmlElement<'_, '_> {
     }
 
     fn attribute_matches(&self, local_name: &str, operator: AttributeOperator<'_>) -> bool {
-        self.0.attribute(local_name).is_some_and(|v| operator.matches(v))
+        self.0
+            .attribute(local_name)
+            .is_some_and(|v| operator.matches(v))
     }
 
     fn pseudo_class_matches(&self, class: PseudoClass<'_>) -> bool {
@@ -320,28 +338,8 @@ impl Element for XmlElement<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::path::Path;
-
-    /// Each directory under `tests/style` holds `input.xml`, `style.css` and
-    /// `expected.txt`: the warnings, each prefixed `warning: `, then the dump.
     #[test]
     fn fixtures() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/style");
-        let mut dirs: Vec<_> = std::fs::read_dir(&root)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        dirs.sort();
-        assert!(!dirs.is_empty());
-        for dir in dirs {
-            let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
-            let (xml, css, expected) = (read("input.xml"), read("style.css"), read("expected.txt"));
-            let document = Document::parse(&xml).unwrap();
-            let (stylesheet, warnings) = Stylesheet::parse(&css);
-            let mut actual: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
-            actual += &Styles::compute(&document, &stylesheet).dump(&document);
-            assert_eq!(actual, expected, "fixture {}", dir.display());
-        }
+        crate::fixtures::run("tests/style", |document, styles| styles.dump(document));
     }
 }

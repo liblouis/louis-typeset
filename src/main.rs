@@ -1,10 +1,14 @@
 //! louis-typeset: lay out XML into paged braille according to braille CSS.
-//! See PLAN.md. M1: print the document with its computed styles.
+//! See PLAN.md. M2: print the box tree.
 
+mod boxes;
+#[cfg(test)]
+mod fixtures;
 mod style;
 
 use std::process::ExitCode;
 
+use boxes::Block;
 use clap::Parser;
 use louis::{Direction, Translator};
 use style::{Styles, Stylesheet};
@@ -43,7 +47,8 @@ fn run(args: &Args) -> Result<(), String> {
     let document = roxmltree::Document::parse_with_options(&xml, options)
         .map_err(|e| format!("{}: {e}", args.input))?;
 
-    print!("{}", Styles::compute(&document, &stylesheet).dump(&document));
+    let styles = Styles::compute(&document, &stylesheet);
+    print!("{}", Block::build(&document, &styles).dump());
     Ok(())
 }
 

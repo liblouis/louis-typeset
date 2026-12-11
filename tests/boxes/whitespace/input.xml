@@ -1,0 +1,6 @@
+<doc>
+  <p>  lead	and
+     newline  <em> across </em>  segments  </p>
+  <p>a<em> </em>b</p>
+  <p><em> </em></p>
+</doc>

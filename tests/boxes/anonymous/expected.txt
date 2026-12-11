@@ -1,0 +1,10 @@
+doc
+  "root text"
+  div
+    "before"
+    p
+      "para"
+    "between"
+    p
+      "second"
+    "after"

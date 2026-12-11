@@ -1,0 +1,6 @@
+doc
+  p
+    "lead and newline " em"across " "segments"
+  p
+    "a" em" " "b"
+  p
