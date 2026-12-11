@@ -1,0 +1,14 @@
+# "word" contracts to one cell; in computer braille it does not, "." is 256 instead
+# of 3, and computer braille starts with 6-46
+space \s 0
+letter a 1
+letter b 12
+letter d 145
+letter n 1345
+letter o 135
+letter r 1235
+letter w 2456
+punctuation . 3
+always word 456
+begcomp 6-46
+comp6 . 256

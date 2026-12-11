@@ -330,11 +330,10 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "louis-rs"
 version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2fc9a52dc3624d050e5c7bc6f8538136f38814c9eb60ac25e449ac600f9055e"
 dependencies = [
  "enumset",
  "log",
+ "rustc-hash",
  "search_path",
  "smallvec",
  "thiserror",

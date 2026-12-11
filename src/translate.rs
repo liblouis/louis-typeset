@@ -4,7 +4,9 @@
 //!
 //! A segment's emphasis is the `text-transform` of its element: each keyword is an
 //! emphasis class of the table. A class the table does not declare gives a warning and
-//! is left out.
+//! is left out. `computer_braille` puts text in computer braille, with the table's
+//! `comp6` rules between its `begcomp` and `endcomp` indicators; it needs no
+//! declaration.
 //!
 //! The braille of a segment starts where its first character's translation starts.
 //! When one rule translates characters of several segments, such as a contraction of

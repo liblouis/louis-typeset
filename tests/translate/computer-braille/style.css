@@ -1,0 +1,4 @@
+/* computer braille needs no emphasis class of the table: code is translated with
+   the table's comp6 rules after its begcomp indicator, uncontracted */
+p { display: block }
+code { text-transform: computer_braille }
