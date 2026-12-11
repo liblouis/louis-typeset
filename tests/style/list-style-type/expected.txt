@@ -1,0 +1,44 @@
+warning: list.big li:last-child: unsupported declaration list-style-type: disc
+doc
+  list.alpha {display: block; counter-reset: list-item 0}
+    li {display: list-item}
+      li::marker "A. "
+      "a"
+    li {display: list-item}
+      li::marker "B. "
+      "b"
+      list {display: block; counter-reset: list-item 0}
+        li {display: list-item}
+          li::marker "b.a "
+          "c"
+  list.roman {display: block; counter-reset: list-item 2}
+    li {display: list-item}
+      li::marker "iii. "
+      "d"
+    li {display: list-item}
+      li::marker "iv. "
+      "e"
+    li {display: list-item}
+      li::marker "v. "
+      "f"
+    li {display: list-item; counter-increment: list-item 3994}
+      li::marker "MMMCMXCIX. "
+      "g"
+  list.string {display: block; counter-reset: list-item 0}
+    li {display: list-item}
+      li::marker "-- "
+      "h"
+    li.none {display: list-item}
+      "i"
+  list.big {display: block; counter-reset: list-item 25}
+    li {display: list-item}
+      li::marker "z. "
+      "j"
+      li::after "XXVI"
+    li {display: list-item}
+      li::marker "aa. "
+      "k"
+  list.zero {display: block; counter-reset: list-item -1}
+    li {display: list-item}
+      li::marker "0. "
+      "l"

@@ -1,0 +1,7 @@
+<doc>
+  <list class="alpha"><li>a</li><li>b<list><li>c</li></list></li></list>
+  <list class="roman"><li>d</li><li>e</li><li>f</li><li>g</li></list>
+  <list class="string"><li>h</li><li class="none">i</li></list>
+  <list class="big"><li>j</li><li>k</li></list>
+  <list class="zero"><li>l</li></list>
+</doc>

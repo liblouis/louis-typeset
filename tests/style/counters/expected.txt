@@ -1,4 +1,4 @@
-warning: ol::after: unsupported declaration content: counter(item, lower-roman)
+warning: ol::after: unsupported declaration content: counter(item, disc)
 doc {counter-reset: chapter 0}
   h1 {counter-reset: section 0; counter-increment: chapter 1}
     h1::before "1. "

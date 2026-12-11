@@ -85,5 +85,6 @@ Size: about 2.5-3k lines of Rust.
 - `::before`/`::after` with `content: <string> | attr() | counter() | counters()...`,
   inline or as a block; `counter-reset`, `counter-increment`.
 - `display: list-item` with the `list-item` counter and an inline `::marker`, by
-  default `counter(list-item) ". "`. Not yet: `list-style-type`, counter styles other
-  than decimal.
+  default from `list-style-type` (a counter style, a string or `none`). Counter styles:
+  decimal, lower/upper alpha and latin, lower/upper roman. Not yet: symbolic styles
+  (`disc` ...), `@counter-style`, the `list-style` shorthand.

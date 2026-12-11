@@ -12,9 +12,14 @@
 //!
 //! An element with `display: list-item` is a block that increments the `list-item`
 //! counter, unless its `counter-increment` names that counter, and has a `::marker`,
-//! inline before its `::before`. The marker's text is its `content`, by default
-//! `counter(list-item) ". "`; `content: none` leaves it out. `list-style-type` is
-//! not supported.
+//! inline before its `::before`. The marker's text is its `content`; by default it
+//! comes from the inherited `list-style-type`: a counter style gives the `list-item`
+//! counter in that style followed by `". "`, a string gives the string, and `none`
+//! no marker. `content: none` leaves it out too.
+//!
+//! Counter styles are `decimal`, `lower-alpha`/`lower-latin`, `upper-alpha`/
+//! `upper-latin`, `lower-roman` and `upper-roman`; a value out of a style's range is
+//! written in decimal.
 //!
 //! Counters follow CSS: `counter-reset` starts one on an element, in scope for the
 //! element, its descendants and its following siblings; `counter-increment` adds to
@@ -59,6 +64,8 @@ pub struct Style {
     text_indent: i32,
     /// Inherited.
     text_align: TextAlign,
+    /// Inherited.
+    list_style_type: ListStyleType,
     page_break_before: bool,
     page_break_after: bool,
     /// Emphasis classes of the table, such as `italic`, as written in the stylesheet;
@@ -85,9 +92,98 @@ enum Content {
 enum Item {
     String(String),
     Attr(String),
-    Counter(String),
+    Counter(String, CounterStyle),
     /// A counter's name and the separator between its levels.
-    Counters(String, String),
+    Counters(String, String, CounterStyle),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ListStyleType {
+    None,
+    String(String),
+    Counter(CounterStyle),
+}
+
+impl Default for ListStyleType {
+    fn default() -> ListStyleType {
+        ListStyleType::Counter(CounterStyle::Decimal)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CounterStyle {
+    Decimal,
+    LowerAlpha,
+    UpperAlpha,
+    LowerRoman,
+    UpperRoman,
+}
+
+impl CounterStyle {
+    fn parse(name: &str) -> Option<CounterStyle> {
+        Some(match name.to_ascii_lowercase().as_str() {
+            "decimal" => CounterStyle::Decimal,
+            "lower-alpha" | "lower-latin" => CounterStyle::LowerAlpha,
+            "upper-alpha" | "upper-latin" => CounterStyle::UpperAlpha,
+            "lower-roman" => CounterStyle::LowerRoman,
+            "upper-roman" => CounterStyle::UpperRoman,
+            _ => return None,
+        })
+    }
+
+    /// `n` in this style, or in decimal when it is out of the style's range.
+    fn format(self, n: i32) -> String {
+        let text = match self {
+            CounterStyle::Decimal => None,
+            CounterStyle::LowerAlpha | CounterStyle::UpperAlpha => alphabetic(n),
+            CounterStyle::LowerRoman | CounterStyle::UpperRoman => roman(n),
+        };
+        let text = text.unwrap_or_else(|| n.to_string());
+        match self {
+            CounterStyle::UpperAlpha | CounterStyle::UpperRoman => text.to_uppercase(),
+            _ => text,
+        }
+    }
+}
+
+/// a, b, ..., z, aa, ab, ...; from 1.
+fn alphabetic(n: i32) -> Option<String> {
+    let mut n = u32::try_from(n).ok().filter(|&n| n > 0)?;
+    let mut letters = Vec::new();
+    while n > 0 {
+        n -= 1;
+        letters.push(char::from(b'a' + (n % 26) as u8));
+        n /= 26;
+    }
+    Some(letters.iter().rev().collect())
+}
+
+/// i, ii, ..., mmmcmxcix; from 1 to 3999.
+fn roman(n: i32) -> Option<String> {
+    let mut n = u32::try_from(n).ok().filter(|n| (1..4000).contains(n))?;
+    let numerals = [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
+    let mut text = String::new();
+    for (value, numeral) in numerals {
+        while n >= value {
+            text += numeral;
+            n -= value;
+        }
+    }
+    Some(text)
 }
 
 impl Style {
@@ -137,6 +233,7 @@ impl Style {
         Style {
             text_indent: parent.text_indent,
             text_align: parent.text_align,
+            list_style_type: parent.list_style_type.clone(),
             ..Style::default()
         }
     }
@@ -155,6 +252,7 @@ enum Declaration {
     PageBreakAfter(bool),
     TextTransform(Vec<String>),
     Content(Content),
+    ListStyleType(ListStyleType),
     CounterReset(Vec<(String, i32)>),
     CounterIncrement(Vec<(String, i32)>),
 }
@@ -197,6 +295,16 @@ impl Declaration {
                 "none" => Content::None,
                 _ => Content::Items(content(value)?),
             }),
+            "list-style-type" => Declaration::ListStyleType(match value {
+                "none" => ListStyleType::None,
+                _ => match CounterStyle::parse(value) {
+                    Some(counter_style) => ListStyleType::Counter(counter_style),
+                    None => match content(value)?.as_slice() {
+                        [Item::String(s)] => ListStyleType::String(s.clone()),
+                        _ => return None,
+                    },
+                },
+            }),
             "counter-reset" => Declaration::CounterReset(counters(value, 0)?),
             "counter-increment" => Declaration::CounterIncrement(counters(value, 1)?),
             _ => return None,
@@ -216,6 +324,7 @@ impl Declaration {
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
             Declaration::TextTransform(v) => style.text_transform = v,
             Declaration::Content(v) => style.content = v,
+            Declaration::ListStyleType(v) => style.list_style_type = v,
             Declaration::CounterReset(v) => style.counter_reset = v,
             Declaration::CounterIncrement(v) => style.counter_increment = v,
         }
@@ -223,8 +332,8 @@ impl Declaration {
 }
 
 /// The parts of a `content` value: strings, `attr(name)`, `counter(name)` and
-/// `counters(name, "separator")`, with the decimal style; `None` if it has anything
-/// else.
+/// `counters(name, "separator")`, with an optional counter style; `None` if it has
+/// anything else.
 fn content(value: &str) -> Option<Vec<Item>> {
     use cssparser::{ParseError, Token};
     let mut input = cssparser::Parser::new(value);
@@ -240,22 +349,29 @@ fn content(value: &str) -> Option<Vec<Item>> {
         };
         let item = input.parse_nested_block(|input| -> Result<Item, ParseError<()>> {
             let name = input.expect_ident()?.to_string();
-            let item = match function.as_str() {
-                "attr" => Item::Attr(name),
-                "counter" => Item::Counter(name),
+            let separator = match function.as_str() {
                 "counters" => {
                     input.expect_comma()?;
-                    Item::Counters(name, input.expect_string()?.to_string())
+                    Some(input.expect_string()?.to_string())
                 }
+                "attr" | "counter" => None,
                 _ => return Err(ParseError::custom(())),
             };
-            if !matches!(item, Item::Attr(_)) && !input.is_exhausted() {
-                input.expect_comma()?;
-                if !input.expect_ident()?.eq_ignore_ascii_case("decimal") {
-                    return Err(ParseError::custom(()));
+            let style = match function.as_str() {
+                "attr" => CounterStyle::Decimal,
+                _ if input.is_exhausted() => CounterStyle::Decimal,
+                _ => {
+                    input.expect_comma()?;
+                    CounterStyle::parse(input.expect_ident()?)
+                        .ok_or_else(|| ParseError::custom(()))?
                 }
-            }
+            };
             input.expect_exhausted()?;
+            let item = match (function.as_str(), separator) {
+                ("attr", _) => Item::Attr(name),
+                (_, Some(separator)) => Item::Counters(name, separator, style),
+                _ => Item::Counter(name, style),
+            };
             Ok(item)
         });
         items.push(item.ok()?);
@@ -340,9 +456,13 @@ fn resolve(items: &[Item], element: Node, counters: &Counters) -> String {
                 .attribute(name.as_str())
                 .unwrap_or_default()
                 .to_string(),
-            Item::Counter(name) => counters.get(name).to_string(),
-            Item::Counters(name, separator) => {
-                let values: Vec<_> = counters.all(name).iter().map(i32::to_string).collect();
+            Item::Counter(name, style) => style.format(counters.get(name)),
+            Item::Counters(name, separator, style) => {
+                let values: Vec<_> = counters
+                    .all(name)
+                    .iter()
+                    .map(|&n| style.format(n))
+                    .collect();
                 values.join(separator)
             }
         })
@@ -465,10 +585,17 @@ impl Styles {
 
             fn pseudo(&mut self, node: Node, pseudo: PseudoElement, parent: &Style, depth: usize) {
                 let style = self.stylesheet.compute(node, Some(pseudo), parent);
-                let marker = [Item::Counter("list-item".into()), Item::String(". ".into())];
+                let marker = match &style.list_style_type {
+                    ListStyleType::None => vec![],
+                    ListStyleType::String(s) => vec![Item::String(s.clone())],
+                    ListStyleType::Counter(counter_style) => vec![
+                        Item::Counter("list-item".into(), *counter_style),
+                        Item::String(". ".into()),
+                    ],
+                };
                 let items = match (&style.content, pseudo) {
                     (Content::Items(items), _) => items.as_slice(),
-                    (Content::Normal, PseudoElement::Marker) => &marker,
+                    (Content::Normal, PseudoElement::Marker) if !marker.is_empty() => &marker,
                     _ => return,
                 };
                 if style.display != Display::None {

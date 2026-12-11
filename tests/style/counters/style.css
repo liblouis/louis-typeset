@@ -1,7 +1,7 @@
 /* h2 restarts after each h1, scoped to the following siblings; a display: none
    element is not counted; a nested ol starts a counter of its own, which ends
    with it; increment without reset starts at 0; counter() of an unknown counter
-   is 0; a counter style other than decimal drops the declaration */
+   is 0; an unknown counter style drops the declaration */
 doc { counter-reset: chapter }
 h1 { counter-increment: chapter; counter-reset: section }
 h1::before { content: counter(chapter) ". " }
@@ -11,5 +11,5 @@ pagenum { display: none; counter-increment: section 5 }
 ol { counter-reset: item }
 li { counter-increment: item 10 }
 li::before { content: counter(item) " " counter(nothing) }
-ol::after { content: counter(item, lower-roman) }
+ol::after { content: counter(item, disc) }
 ol::after { content: "/" counter(item) }
