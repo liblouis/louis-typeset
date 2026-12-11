@@ -1,5 +1,5 @@
 //! PEF (Portable Embosser Format, version 2008-1): the pages as one volume of one
-//! section, single-sided. Lines are Unicode braille already, as PEF rows are; a blank
+//! section, single- or double-sided as the page is. Lines are Unicode braille already, as PEF rows are; a blank
 //! line is an empty row.
 
 use crate::page::Page;
@@ -29,7 +29,7 @@ pub fn pef(pages: &[Vec<String>], page: &Page, identifier: &str) -> String {
     </meta>
   </head>
   <body>
-    <volume cols="{}" rows="{}" rowgap="0" duplex="false">
+    <volume cols="{}" rows="{}" rowgap="0" duplex="{}">
       <section>
 {pages}      </section>
     </volume>
@@ -39,6 +39,7 @@ pub fn pef(pages: &[Vec<String>], page: &Page, identifier: &str) -> String {
         escape(identifier),
         page.width(),
         page.height(),
+        page.duplex(),
     )
 }
 

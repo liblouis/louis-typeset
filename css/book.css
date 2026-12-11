@@ -9,7 +9,7 @@
 head, pagenum, noteref, note { display: none }
 pagenum { string-set: print-page content() }
 level1, level2, level3, h1, h2, h3, p, list, li, doctitle, docauthor { display: block }
-h1 { page-break-before: always; text-align: center; margin-bottom: 1 }
+h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3 { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 em { text-transform: italic }

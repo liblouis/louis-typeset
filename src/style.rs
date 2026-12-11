@@ -58,6 +58,10 @@ pub enum PageBreak {
     Auto,
     Always,
     Avoid,
+    /// Before a left page, with a blank page if need be.
+    Left,
+    /// Before a right page, with a blank page if need be.
+    Right,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -366,6 +370,8 @@ impl Declaration {
             "always" => Some(PageBreak::Always),
             "auto" => Some(PageBreak::Auto),
             "avoid" => Some(PageBreak::Avoid),
+            "left" => Some(PageBreak::Left),
+            "right" => Some(PageBreak::Right),
             _ => None,
         };
         let lines = |value: &str| value.parse::<u32>().ok().filter(|&n| n > 0);

@@ -2,3 +2,4 @@
 @page :left { size: 10 10 }
 @page { @bottom-right { content: counter(page) } }
 p { display: block }
+@page :first { @top-left { content: "x" } }

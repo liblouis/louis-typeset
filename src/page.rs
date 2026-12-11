@@ -4,7 +4,14 @@
 //! `margin-top` and `margin-bottom` in lines, and the margin boxes `@top-left`,
 //! `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`,
 //! in the first line of the top margin or the last line of the bottom margin. Their
-//! `content` is strings, `counter(page)` and `string(name)`, translated together.
+//! `content` is strings, `counter(page)` and `string(name)`, translated together, or
+//! `none`. `@page :left` and `@page :right` take margin boxes for left and right pages,
+//! over those of `@page`.
+//!
+//! Pages are double-sided if the embosser is asked to emboss both sides: then odd pages
+//! are right pages and even ones left pages, and a page break to a side starts a blank
+//! page first if need be. Single-sided, every page is a right page. A blank page has
+//! no margin boxes, but a page number.
 //!
 //! `string(name)` is a named string, as in CSS GCPM, with its policy: `first` (the
 //! default) is the first value set on the page, `start` the first one if it is set on
@@ -24,7 +31,7 @@
 use crate::boxes::Block;
 use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line, Mark, flow};
-use crate::style::Styles;
+use crate::style::{PageBreak, Styles};
 use crate::translate::translate;
 
 use louis::Translator;
@@ -42,7 +49,10 @@ pub struct Page {
     height: usize,
     margin_top: usize,
     margin_bottom: usize,
-    boxes: Vec<MarginBox>,
+    /// The margin boxes of left pages and of right pages.
+    left: Vec<MarginBox>,
+    right: Vec<MarginBox>,
+    duplex: bool,
 }
 
 /// A margin box: where it goes and what it holds.
@@ -83,7 +93,9 @@ impl Default for Page {
             height: 25,
             margin_top: 0,
             margin_bottom: 0,
-            boxes: Vec::new(),
+            left: Vec::new(),
+            right: Vec::new(),
+            duplex: false,
         }
     }
 }
@@ -99,26 +111,49 @@ impl Page {
         self.height
     }
 
-    /// The page the `@page` rules give, later declarations winning, with a warning for
-    /// everything not supported.
+    /// Whether pages are double-sided.
+    pub fn duplex(&self) -> bool {
+        self.duplex
+    }
+
+    /// The page, double-sided or not.
+    pub fn with_duplex(self, duplex: bool) -> Page {
+        Page { duplex, ..self }
+    }
+
+    /// The page the `@page` rules give, later declarations winning and those of
+    /// `:left` and `:right` over those of none, with a warning for everything not
+    /// supported.
     pub fn from_rules(rules: &[PageRule]) -> (Page, Vec<String>) {
         let mut page = Page::default();
         let mut warnings = Vec::new();
-        for rule in rules {
-            if !rule.prelude.is_empty() {
-                warnings.push(format!(
-                    "@page {}: page selectors are not supported",
-                    rule.prelude
-                ));
-                continue;
+        let cascade = ["", ":left", ":right"].into_iter().flat_map(|prelude| {
+            let rules = rules.iter().filter(move |rule| rule.prelude == prelude);
+            rules.map(move |rule| (prelude, rule))
+        });
+        for (prelude, rule) in cascade {
+            match prelude {
+                "" => page.read_declarations(&rule.declarations, &mut warnings),
+                _ => warnings.extend(rule.declarations.iter().map(|d| {
+                    format!(
+                        "@page {prelude}: unsupported declaration {}: {}",
+                        d.name, d.value
+                    )
+                })),
             }
-            page.read_declarations(&rule.declarations, &mut warnings);
             for (name, declarations) in &rule.margin_boxes {
-                page.read_margin_box(name, declarations, &mut warnings);
+                page.read_margin_box(prelude, name, declarations, &mut warnings);
             }
         }
+        for rule in rules_with_other_selectors(rules) {
+            warnings.push(format!(
+                "@page {}: page selectors other than :left and :right are not supported",
+                rule.prelude
+            ));
+        }
+        let boxes = || page.left.iter().chain(&page.right);
         for (margin, side) in [(page.margin_top, true), (page.margin_bottom, false)] {
-            if margin == 0 && page.boxes.iter().any(|b| b.top == side) {
+            if margin == 0 && boxes().any(|b| b.top == side) {
                 let name = if side { "margin-top" } else { "margin-bottom" };
                 warnings.push(format!("@page: the margin boxes have no room, {name} is 0"));
             }
@@ -148,6 +183,7 @@ impl Page {
 
     fn read_margin_box(
         &mut self,
+        prelude: &str,
         name: &str,
         declarations: &[Declaration],
         warnings: &mut Vec<String>,
@@ -167,12 +203,20 @@ impl Page {
         for d in declarations {
             match (d.name.as_str(), content(&d.value)) {
                 ("content", Some(content)) => {
-                    self.boxes.retain(|b| (b.top, b.align) != position);
-                    self.boxes.push(MarginBox {
+                    let margin_box = MarginBox {
                         top: position.0,
                         align: position.1,
                         content,
-                    })
+                    };
+                    let sides = match prelude {
+                        ":left" => vec![&mut self.left],
+                        ":right" => vec![&mut self.right],
+                        _ => vec![&mut self.left, &mut self.right],
+                    };
+                    for boxes in sides {
+                        boxes.retain(|b| (b.top, b.align) != position);
+                        boxes.push(margin_box.clone());
+                    }
                 }
                 _ => warnings.push(format!(
                     "@{name}: unsupported declaration {}: {}",
@@ -192,6 +236,9 @@ impl Page {
 /// The items of a margin box's `content`; `None` if it has anything else.
 fn content(value: &str) -> Option<Vec<Item>> {
     use cssparser::{ParseError, Token};
+    if value.trim().eq_ignore_ascii_case("none") {
+        return Some(Vec::new());
+    }
     let mut input = cssparser::Parser::new(value);
     let mut items = Vec::new();
     while let Ok(token) = input.next() {
@@ -239,11 +286,16 @@ struct Body<'l> {
 }
 
 /// The body of the page whose lines start at `start`, at most `height` of them, where
-/// the next page's start, and whether that one follows a forced page break.
-fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> (Body<'_>, usize, bool) {
+/// the next page's start, and the forced page break before that one, if any.
+fn body(
+    lines: &[Line],
+    start: usize,
+    forced: bool,
+    height: usize,
+) -> (Body<'_>, usize, Option<PageBreak>) {
     let text = |i: usize| match &lines[i] {
         Line::Text(text, strings, keep) => Some((text.as_str(), strings, *keep)),
-        Line::PageBreak => None,
+        Line::PageBreak(_) => None,
     };
     let blank = |i: usize| text(i).is_some_and(|(text, ..)| text.is_empty());
     let skip = match forced {
@@ -289,8 +341,8 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> (Body<'_>,
         targets,
     };
     match lines.get(end) {
-        Some(Line::PageBreak) => (body, end + 1, true),
-        _ => (body, end, false),
+        Some(Line::PageBreak(page_break)) => (body, end + 1, Some(*page_break)),
+        _ => (body, end, None),
     }
 }
 
@@ -339,36 +391,61 @@ pub fn paginate(
     translate: impl Fn(&str) -> String,
 ) -> (Vec<Vec<String>>, Facts) {
     let height = page.body_height();
-    let bodies: Vec<Body> =
-        std::iter::successors(Some(body(lines, 0, true, height)), |(_, next, forced)| {
-            (*next < lines.len()).then(|| body(lines, *next, *forced, height))
+    // Each body with the forced page break before it.
+    let first = (None, body(lines, 0, true, height));
+    let bodies = std::iter::successors(Some(first), |(_, (_, next, page_break))| {
+        let body = body(lines, *next, page_break.is_some(), height);
+        (*next < lines.len()).then_some((*page_break, body))
+    })
+    .map(|(page_break, (body, ..))| (page_break, body))
+    .filter(|(_, body)| !body.lines.is_empty());
+    // Odd pages are right pages, even ones left pages, single-sided all are right ones.
+    let right = |number: usize| !page.duplex || number % 2 == 1;
+    // The pages, `None` for a blank one, each body after a blank page if it must start
+    // on the other side.
+    let pages: Vec<Option<Body>> = bodies
+        .scan(0, |pages, (page_break, body)| {
+            let blank = match page_break {
+                Some(PageBreak::Right) => !right(*pages + 1),
+                Some(PageBreak::Left) => right(*pages + 1) && page.duplex,
+                _ => false,
+            };
+            *pages += 1 + usize::from(blank);
+            Some(blank.then_some(None).into_iter().chain([Some(body)]))
         })
-        .map(|(body, ..)| body)
-        .filter(|body| !body.lines.is_empty())
+        .flatten()
         .collect();
 
     let mut facts = Facts::new();
-    for (i, body) in bodies.iter().enumerate() {
-        for id in &body.targets {
+    for (i, body) in pages.iter().enumerate() {
+        for id in body.iter().flat_map(|body| &body.targets) {
             facts.entry(id.to_string()).or_insert(i + 1);
         }
     }
 
     // The value of each named string when each page starts.
-    let entries: Vec<BTreeMap<&str, &str>> = bodies
+    let entries: Vec<BTreeMap<&str, &str>> = pages
         .iter()
         .scan(BTreeMap::new(), |entry, body| {
             let current = entry.clone();
-            entry.extend(body.strings.iter().map(|&(_, name, value)| (name, value)));
+            let strings = body.iter().flat_map(|body| &body.strings);
+            entry.extend(strings.map(|&(_, name, value)| (name, value)));
             Some(current)
         })
         .collect();
 
-    let pages = bodies
+    let pages = pages
         .iter()
         .zip(entries)
         .enumerate()
         .map(|(i, (body, entry))| {
+            let Some(body) = body else {
+                return vec![String::new(); page.height];
+            };
+            let boxes = match right(i + 1) {
+                true => &page.right,
+                false => &page.left,
+            };
             let named = |name: &str, policy: Policy| -> &str {
                 let set: Vec<_> = body.strings.iter().filter(|s| s.1 == name).collect();
                 let entry = entry.get(name).copied().unwrap_or_default();
@@ -398,7 +475,7 @@ pub fn paginate(
             };
             let margin_line = |top: bool| -> String {
                 let mut cells: Vec<char> = Vec::new();
-                for margin_box in page.boxes.iter().filter(|b| b.top == top) {
+                for margin_box in boxes.iter().filter(|b| b.top == top) {
                     let placed: Vec<char> = place(&text(margin_box), margin_box.align, page.width)
                         .chars()
                         .collect();
@@ -443,6 +520,12 @@ fn place(cells: &str, align: Align, width: usize) -> String {
         .collect()
 }
 
+/// The `@page` rules whose selector is neither none, `:left` nor `:right`.
+fn rules_with_other_selectors(rules: &[PageRule]) -> impl Iterator<Item = &PageRule> {
+    let supported = |prelude: &str| matches!(prelude, "" | ":left" | ":right");
+    rules.iter().filter(move |rule| !supported(&rule.prelude))
+}
+
 /// The pages, each line as it is, pages separated by a form feed.
 pub fn dump(pages: &[Vec<String>]) -> String {
     let pages: Vec<String> = pages.iter().map(|page| page.join("\n") + "\n").collect();
@@ -462,7 +545,11 @@ mod tests {
         crate::fixtures::run("tests/page", |dir, document, styles| {
             let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
             let (stylesheet, _) = crate::style::Stylesheet::parse(&read("style.css"));
-            let page = stylesheet.page();
+            // Fixtures whose name starts with `duplex` are double-sided.
+            let duplex = dir
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("duplex"));
+            let page = &stylesheet.page().clone().with_duplex(duplex);
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
             let (pages, warnings) =

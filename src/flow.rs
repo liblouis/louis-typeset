@@ -50,7 +50,8 @@ pub enum Line {
     /// A line of cells, empty for a blank line, its marks, and whether a page may
     /// not end after it.
     Text(String, Marks, bool),
-    PageBreak,
+    /// A forced page break: `Always`, `Left` or `Right`.
+    PageBreak(PageBreak),
 }
 
 /// The fewest cells on either side of a hyphenation.
@@ -67,7 +68,7 @@ enum Event {
     Keep,
     Marks(Marks),
     Margin(u32),
-    PageBreak,
+    PageBreak(PageBreak),
 }
 
 /// `left` and `right` are the margins of the blocks around `block`.
@@ -148,8 +149,8 @@ fn layout(
     };
     let event = |page_break: PageBreak| match page_break {
         PageBreak::Auto => None,
-        PageBreak::Always => Some(Event::PageBreak),
         PageBreak::Avoid => Some(Event::Keep),
+        page_break => Some(Event::PageBreak(page_break)),
     };
     event(style.page_break_before())
         .into_iter()
@@ -162,25 +163,31 @@ fn layout(
 
 fn resolve(events: Vec<Event>) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
-    let (mut margin, mut page_break, mut strings) = (0, false, Vec::new());
+    let (mut margin, mut page_break, mut strings) = (0, None, Vec::new());
     // Whether the page may not end between the last line and the next.
     let mut keep = false;
     for event in events {
         match event {
             Event::Margin(m) => margin = margin.max(m),
-            Event::PageBreak => (margin, page_break, keep) = (0, true, false),
-            Event::Keep => keep = !page_break,
+            // A break to a side wins over a plain one at the same place.
+            Event::PageBreak(new) => {
+                let side = page_break.filter(|_| new == PageBreak::Always);
+                (margin, page_break, keep) = (0, side.or(Some(new)), false)
+            }
+            Event::Keep => keep = page_break.is_none(),
             Event::Marks(set) => strings.extend(set),
             Event::Line(text) => {
                 if let Some(Line::Text(_, _, last)) = lines.last_mut() {
                     *last = keep;
                 }
-                if page_break && !lines.is_empty() {
-                    lines.push(Line::PageBreak);
+                if let Some(page_break) = page_break
+                    && !lines.is_empty()
+                {
+                    lines.push(Line::PageBreak(page_break));
                 }
                 lines.extend((0..margin).map(|_| Line::Text(String::new(), Vec::new(), keep)));
                 lines.push(Line::Text(text, std::mem::take(&mut strings), false));
-                (margin, page_break, keep) = (0, false, false);
+                (margin, page_break, keep) = (0, None, false);
             }
         }
     }
@@ -349,7 +356,8 @@ pub fn dump(lines: &[Line]) -> String {
         .iter()
         .map(|line| match line {
             Line::Text(text, _, _) => format!("{text}\n"),
-            Line::PageBreak => "<page break>\n".to_string(),
+            Line::PageBreak(PageBreak::Always) => "<page break>\n".to_string(),
+            Line::PageBreak(side) => format!("<page break {side:?}>\n").to_lowercase(),
         })
         .collect()
 }

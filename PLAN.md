@@ -70,7 +70,7 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 |---------------------------------------------|--------------------------------------------------------|
 | volumes                                     | next: split the pages with a cost function, per ADR-0017 |
 | BRF                                         | someone needs it; louis-rs has `with_braille_encoding` |
-| tables, double-sided pages                  | the second document or a user needs them               |
+| tables                                      | the second document or a user needs them               |
 | translation table per element               | computer braille for URLs and code, uncontracted passages |
 
 Size: about 2.5-3k lines of Rust.
@@ -112,3 +112,8 @@ Size: about 2.5-3k lines of Rust.
   laid out again until every reference's page is the page it was laid out with, at
   most 5 times, else a warning; usually twice, which doubles the time. A missing
   target warns and gives no number.
+- Double-sided pages: `--duplex` makes odd pages right pages and even ones left
+  pages, and sets `duplex` in the PEF. `@page :left` and `@page :right` take margin
+  boxes, `content: none` removes one. `page-break-before`/`-after: left | right` start
+  a blank page first if need be; a blank page is numbered but has no margin boxes.
+  Single-sided, every page is a right page.

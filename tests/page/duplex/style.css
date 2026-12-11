@@ -1,0 +1,10 @@
+/* double-sided: the page number at the right on right pages, at the left on left
+   pages; a heading starts a right page, after a blank page if need be, and the last
+   one a left page; after a break to a side, a plain break adds nothing */
+@page { size: 10 3; margin-top: 1; @top-right { content: counter(page) } }
+@page :left { @top-left { content: counter(page) }; @top-right { content: none } }
+h, p { display: block }
+h { page-break-before: right }
+p + p { page-break-before: always }
+h:last-child { page-break-before: left }
+p:last-of-type { page-break-after: always }

@@ -32,6 +32,9 @@ struct Args {
     /// of PEF
     #[arg(long)]
     text: bool,
+    /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
+    #[arg(long)]
+    duplex: bool,
     /// XML document
     input: String,
 }
@@ -44,7 +47,7 @@ fn run(args: &Args) -> Result<(), String> {
 
     let css = read(&args.css)?;
     let (stylesheet, warnings) = Stylesheet::parse(&css);
-    let page = stylesheet.page();
+    let page = &stylesheet.page().clone().with_duplex(args.duplex);
     for warning in warnings {
         eprintln!("{}: {warning}", args.css);
     }
