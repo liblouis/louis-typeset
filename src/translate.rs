@@ -35,6 +35,10 @@ const SOFT_HYPHEN: char = '\u{AD}';
 /// The hyphenation dictionaries, by `xml:lang` value.
 type Dictionaries = BTreeMap<String, Standard>;
 
+/// A word: the braille of the space before it, its braille, where it may be
+/// hyphenated, and where it starts in the run's braille.
+pub type Word<'b> = (&'b [char], &'b [char], Vec<usize>, usize);
+
 /// A translated run: its braille, and which part of it each segment's text became.
 pub struct Braille<'a, 'input> {
     braille: Vec<char>,
@@ -46,6 +50,9 @@ pub struct Braille<'a, 'input> {
     breaks: Vec<Range<usize>>,
     /// The positions in `braille` where a word may be hyphenated, in order.
     hyphens: Vec<usize>,
+    /// The anchors of elements that set named strings, with their position in
+    /// `braille`, in order.
+    anchors: Vec<(usize, Node<'a, 'input>)>,
 }
 
 impl<'a, 'input> Braille<'a, 'input> {
@@ -59,9 +66,14 @@ impl<'a, 'input> Braille<'a, 'input> {
             .map(|(node, pseudo, range)| (*node, *pseudo, &self.braille[range.clone()]))
     }
 
+    pub fn anchors(&self) -> &[(usize, Node<'a, 'input>)] {
+        &self.anchors
+    }
+
     /// The braille cut at the break points: each word, with the braille of the space
-    /// before it (empty for the first) and where in the word it may be hyphenated.
-    pub fn words(&self) -> Vec<(&[char], &[char], Vec<usize>)> {
+    /// before it (empty for the first), where in the word it may be hyphenated, and
+    /// where it starts in the braille.
+    pub fn words(&self) -> Vec<Word<'_>> {
         let mut words = Vec::with_capacity(self.breaks.len() + 1);
         let mut gap = 0..0;
         for space in self
@@ -76,7 +88,13 @@ impl<'a, 'input> Braille<'a, 'input> {
                 .filter(|&&h| word.start < h && h < word.end)
                 .map(|h| h - word.start)
                 .collect();
-            words.push((&self.braille[gap.clone()], &self.braille[word], hyphens));
+            let start = word.start;
+            words.push((
+                &self.braille[gap.clone()],
+                &self.braille[word],
+                hyphens,
+                start,
+            ));
             gap = space.clone();
         }
         words
@@ -197,6 +215,10 @@ fn translate_run<'a, 'input>(
             }
         }
         let range = start..owners.len();
+        if range.is_empty() {
+            starts.push(start);
+            continue;
+        }
         spans.extend(
             style
                 .text_transform()
@@ -225,7 +247,9 @@ fn translate_run<'a, 'input>(
     for (k, &start) in starts.iter().enumerate() {
         let position = match k {
             0 => 0,
-            _ => positions[start].min(output_length),
+            _ => positions
+                .get(start)
+                .map_or(output_length, |&p| p.min(output_length)),
         };
         boundaries.push(position.max(boundaries.last().copied().unwrap_or(0)));
     }
@@ -249,10 +273,18 @@ fn translate_run<'a, 'input>(
         .collect();
     hyphens.dedup();
 
+    let anchors = run
+        .iter()
+        .zip(&boundaries)
+        .filter(|(segment, _)| segment.is_anchor())
+        .map(|(segment, &position)| (position, segment.node()))
+        .collect();
+
     Braille {
         braille,
         breaks,
         hyphens,
+        anchors,
         segments: run
             .iter()
             .zip(boundaries.windows(2))

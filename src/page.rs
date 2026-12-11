@@ -2,9 +2,14 @@
 //!
 //! `@page` supports `size: <width> <height>` in cells and lines (40 25 if not given),
 //! `margin-top` and `margin-bottom` in lines, and the margin boxes `@top-left`,
-//! `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`
-//! with `content: counter(page)`: the page number, in the first line of the top margin
-//! or the last line of the bottom margin.
+//! `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`,
+//! in the first line of the top margin or the last line of the bottom margin. Their
+//! `content` is strings, `counter(page)` and `string(name)`, translated together.
+//!
+//! `string(name)` is a named string, as in CSS GCPM, with its policy: `first` (the
+//! default) is the first value set on the page, `start` the first one if it is set on
+//! the page's first line, `last` the last one, and `first-except` nothing if the page
+//! sets one; otherwise each is the last value set on an earlier page, or nothing.
 //!
 //! A page ends when its body is full or at a forced page break. Blank lines at the top
 //! of a page are dropped after a page that ended full, and kept after a forced break,
@@ -13,20 +18,39 @@
 use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line};
 
+use std::collections::BTreeMap;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     width: usize,
     height: usize,
     margin_top: usize,
     margin_bottom: usize,
-    number: Option<NumberBox>,
+    boxes: Vec<MarginBox>,
 }
 
-/// Where the page number goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct NumberBox {
+/// A margin box: where it goes and what it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MarginBox {
     top: bool,
     align: Align,
+    content: Vec<Item>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Item {
+    String(String),
+    PageNumber,
+    /// A named string and its policy.
+    Named(String, Policy),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    First,
+    Start,
+    Last,
+    FirstExcept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +67,7 @@ impl Default for Page {
             height: 25,
             margin_top: 0,
             margin_bottom: 0,
-            number: None,
+            boxes: Vec::new(),
         }
     }
 }
@@ -78,9 +102,9 @@ impl Page {
             }
         }
         for (margin, side) in [(page.margin_top, true), (page.margin_bottom, false)] {
-            if margin == 0 && page.number.is_some_and(|n| n.top == side) {
+            if margin == 0 && page.boxes.iter().any(|b| b.top == side) {
                 let name = if side { "margin-top" } else { "margin-bottom" };
-                warnings.push(format!("@page: the page number has no room, {name} is 0"));
+                warnings.push(format!("@page: the margin boxes have no room, {name} is 0"));
             }
         }
         (page, warnings)
@@ -125,11 +149,13 @@ impl Page {
             }
         };
         for d in declarations {
-            match (d.name.as_str(), d.value.as_str()) {
-                ("content", "counter(page)") => {
-                    self.number = Some(NumberBox {
+            match (d.name.as_str(), content(&d.value)) {
+                ("content", Some(content)) => {
+                    self.boxes.retain(|b| (b.top, b.align) != position);
+                    self.boxes.push(MarginBox {
                         top: position.0,
                         align: position.1,
+                        content,
                     })
                 }
                 _ => warnings.push(format!(
@@ -147,54 +173,177 @@ impl Page {
     }
 }
 
-/// The lines cut into pages of `page.height` lines each, with the page number,
-/// translated by `number`, in its margin box.
-pub fn paginate(lines: &[Line], page: &Page, number: impl Fn(usize) -> String) -> Vec<Vec<String>> {
-    let mut bodies: Vec<Vec<&str>> = Vec::new();
-    let mut body: Vec<&str> = Vec::new();
+/// The items of a margin box's `content`; `None` if it has anything else.
+fn content(value: &str) -> Option<Vec<Item>> {
+    use cssparser::{ParseError, Token};
+    let mut input = cssparser::Parser::new(value);
+    let mut items = Vec::new();
+    while let Ok(token) = input.next() {
+        let function = match token {
+            Token::QuotedString(s) => {
+                items.push(Item::String(s.to_string()));
+                continue;
+            }
+            Token::Function(name) => name.to_ascii_lowercase(),
+            _ => return None,
+        };
+        let item = input.parse_nested_block(|input| -> Result<Item, ParseError<()>> {
+            let name = input.expect_ident()?.to_string();
+            let item = match function.as_str() {
+                "counter" if name == "page" => Item::PageNumber,
+                "string" => {
+                    let policy = match input.try_parse(|input| input.expect_comma()) {
+                        Err(_) => Policy::First,
+                        Ok(()) => match input.expect_ident()?.to_ascii_lowercase().as_str() {
+                            "first" => Policy::First,
+                            "start" => Policy::Start,
+                            "last" => Policy::Last,
+                            "first-except" => Policy::FirstExcept,
+                            _ => return Err(ParseError::custom(())),
+                        },
+                    };
+                    Item::Named(name, policy)
+                }
+                _ => return Err(ParseError::custom(())),
+            };
+            input.expect_exhausted()?;
+            Ok(item)
+        });
+        items.push(item.ok()?);
+    }
+    Some(items)
+}
+
+/// A page's body lines, and the named strings set on it with the line they are set on.
+struct Body<'l> {
+    lines: Vec<&'l str>,
+    strings: Vec<(usize, &'l str, &'l str)>,
+}
+
+/// The lines cut into pages of `page.height` lines each, with the margin boxes, their
+/// text translated by `translate`.
+pub fn paginate(
+    lines: &[Line],
+    page: &Page,
+    translate: impl Fn(&str) -> String,
+) -> Vec<Vec<String>> {
+    let mut bodies: Vec<Body> = Vec::new();
+    let mut body = Body {
+        lines: Vec::new(),
+        strings: Vec::new(),
+    };
     let mut forced = true;
     for line in lines {
         match line {
             Line::PageBreak => {
                 // Empty when blank lines after a full page were dropped.
-                if !body.is_empty() {
-                    bodies.push(std::mem::take(&mut body));
+                if !body.lines.is_empty() {
+                    bodies.push(std::mem::replace(
+                        &mut body,
+                        Body {
+                            lines: Vec::new(),
+                            strings: Vec::new(),
+                        },
+                    ));
                 }
                 forced = true;
             }
-            Line::Text(text) => {
-                if body.len() == page.body_height() {
-                    bodies.push(std::mem::take(&mut body));
+            Line::Text(text, strings) => {
+                if body.lines.len() == page.body_height() {
+                    bodies.push(std::mem::replace(
+                        &mut body,
+                        Body {
+                            lines: Vec::new(),
+                            strings: Vec::new(),
+                        },
+                    ));
                     forced = false;
                 }
-                if !(body.is_empty() && !forced && text.is_empty()) {
-                    body.push(text);
+                let row = body.lines.len();
+                body.strings.extend(
+                    strings
+                        .iter()
+                        .map(|(name, value)| (row, name.as_str(), value.as_str())),
+                );
+                if !(body.lines.is_empty() && !forced && text.is_empty()) {
+                    body.lines.push(text);
                 }
             }
         }
     }
-    if !body.is_empty() {
+    if !body.lines.is_empty() {
         bodies.push(body);
     }
 
+    // The value of each named string when each page starts.
+    let entries: Vec<BTreeMap<&str, &str>> = bodies
+        .iter()
+        .scan(BTreeMap::new(), |entry, body| {
+            let current = entry.clone();
+            entry.extend(body.strings.iter().map(|&(_, name, value)| (name, value)));
+            Some(current)
+        })
+        .collect();
+
     bodies
-        .into_iter()
+        .iter()
+        .zip(entries)
         .enumerate()
-        .map(|(i, body)| {
-            let number_line = |top: bool| match page.number {
-                Some(n) if n.top == top => place(&number(i + 1), n.align, page.width),
-                _ => String::new(),
+        .map(|(i, (body, entry))| {
+            let named = |name: &str, policy: Policy| -> &str {
+                let set: Vec<_> = body.strings.iter().filter(|s| s.1 == name).collect();
+                let entry = entry.get(name).copied().unwrap_or_default();
+                match policy {
+                    Policy::First => set.first().map_or(entry, |s| s.2),
+                    Policy::Start => set.first().filter(|s| s.0 == 0).map_or(entry, |s| s.2),
+                    Policy::Last => set.last().map_or(entry, |s| s.2),
+                    Policy::FirstExcept if set.is_empty() => entry,
+                    Policy::FirstExcept => "",
+                }
+            };
+            let text = |margin_box: &MarginBox| -> String {
+                let text: String = margin_box
+                    .content
+                    .iter()
+                    .map(|item| match item {
+                        Item::String(s) => s.clone(),
+                        Item::PageNumber => (i + 1).to_string(),
+                        Item::Named(name, policy) => named(name, *policy).to_string(),
+                    })
+                    .collect();
+                if text.is_empty() {
+                    text
+                } else {
+                    translate(&text)
+                }
+            };
+            let margin_line = |top: bool| -> String {
+                let mut cells: Vec<char> = Vec::new();
+                for margin_box in page.boxes.iter().filter(|b| b.top == top) {
+                    let placed: Vec<char> = place(&text(margin_box), margin_box.align, page.width)
+                        .chars()
+                        .collect();
+                    // Later boxes are drawn over earlier ones, blanks excepted.
+                    cells.resize(cells.len().max(placed.len()), BLANK);
+                    for (cell, c) in cells.iter_mut().zip(placed) {
+                        if c != BLANK {
+                            *cell = c;
+                        }
+                    }
+                }
+                let text: String = cells.into_iter().collect();
+                text.trim_end_matches(BLANK).to_string()
             };
             let top = (0..page.margin_top).map(|row| match row {
-                0 => number_line(true),
+                0 => margin_line(true),
                 _ => String::new(),
             });
             let bottom = (0..page.margin_bottom).map(|row| match row + 1 == page.margin_bottom {
-                true => number_line(false),
+                true => margin_line(false),
                 false => String::new(),
             });
-            let padding = page.body_height() - body.len();
-            top.chain(body.into_iter().map(String::from))
+            let padding = page.body_height() - body.lines.len();
+            top.chain(body.lines.iter().map(|line| line.to_string()))
                 .chain(std::iter::repeat_n(String::new(), padding))
                 .chain(bottom)
                 .collect()
@@ -241,7 +390,7 @@ mod tests {
             let (block, _) = translate(Block::build(document, styles), styles, &translator);
             let hyphen: Vec<char> = translator.translate("-").chars().collect();
             let lines = flow(&block, styles, page.width(), &hyphen);
-            let pages = paginate(&lines, page, |n| translator.translate(&n.to_string()));
+            let pages = paginate(&lines, page, |text| translator.translate(text));
             let pages: String = pages
                 .iter()
                 .map(|lines| {

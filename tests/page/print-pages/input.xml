@@ -1,0 +1,11 @@
+<doc>
+  <pagenum>1</pagenum>
+  <p>one two three four five six seven eight nine ten</p>
+  <p>eleven twelve <pagenum>2</pagenum> thirteen fourteen fifteen sixteen</p>
+  <p>seventeen eighteen nineteen twenty</p>
+  <pagenum class="shown">3</pagenum>
+  <p>twentyone twentytwo twentythree</p>
+  <pagenum>4</pagenum>
+  <pagenum>5</pagenum>
+  <p>end</p>
+</doc>

@@ -9,6 +9,10 @@
 //! start and end of the element; with `display: block`, a block holding only that
 //! segment; with `display: none`, nothing. A `::marker` is inline, before them.
 //!
+//! An element that sets named strings (`string-set`) leaves an anchor where it starts:
+//! a segment without text, kept even with `display: none`, so that later stages know
+//! the line the strings are set on.
+//!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
 //! starts nor ends with one. Runs and segments left empty are dropped.
@@ -38,11 +42,13 @@ pub enum Content<'a, 'input, R> {
 pub type Run<'a, 'input> = Vec<Segment<'a, 'input>>;
 
 /// A piece of text and the element it is in, or the pseudo-element of that element
-/// whose content it is: their style says how to translate it.
+/// whose content it is: their style says how to translate it. Or an anchor: where an
+/// element that sets named strings starts, without text.
 pub struct Segment<'a, 'input> {
     node: Node<'a, 'input>,
     pseudo: Option<PseudoElement>,
     text: String,
+    anchor: bool,
 }
 
 impl<'a, 'input> Segment<'a, 'input> {
@@ -56,6 +62,10 @@ impl<'a, 'input> Segment<'a, 'input> {
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    pub fn is_anchor(&self) -> bool {
+        self.anchor
     }
 }
 
@@ -212,6 +222,7 @@ fn flow<'a, 'input>(
             node,
             pseudo: Some(pseudo),
             text: text.to_string(),
+            anchor: false,
         };
         let display = match pseudo {
             PseudoElement::Marker => Display::Inline,
@@ -230,6 +241,15 @@ fn flow<'a, 'input>(
             }
         }
     };
+    let anchor = |node| Segment {
+        node,
+        pseudo: None,
+        text: String::new(),
+        anchor: true,
+    };
+    if !styles.strings(node).is_empty() {
+        push(children, anchor(node));
+    }
     generated(PseudoElement::Marker, children);
     generated(PseudoElement::Before, children);
     for child in node.children() {
@@ -240,10 +260,12 @@ fn flow<'a, 'input>(
                     node,
                     pseudo: None,
                     text: text.to_string(),
+                    anchor: false,
                 },
             );
         } else if child.is_element() {
             match styles.get(child).display() {
+                Display::None if !styles.strings(child).is_empty() => push(children, anchor(child)),
                 Display::None => {}
                 Display::Inline => flow(child, styles, children),
                 Display::Block | Display::ListItem => {
@@ -274,14 +296,14 @@ fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
             }
             Segment { text, ..segment }
         })
-        .filter(|segment| !segment.text.is_empty())
+        .filter(|segment| segment.anchor || !segment.text.is_empty())
         .collect();
-    if let Some(last) = run.last_mut()
-        && last.text.ends_with(' ')
+    if let Some(k) = run.iter().rposition(|segment| !segment.anchor)
+        && run[k].text.ends_with(' ')
     {
-        last.text.pop();
-        if last.text.is_empty() {
-            run.pop();
+        run[k].text.pop();
+        if run[k].text.is_empty() {
+            run.remove(k);
         }
     }
     run

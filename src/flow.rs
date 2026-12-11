@@ -11,19 +11,25 @@
 //! with at least two cells on either side; a word longer than the line that cannot be
 //! hyphenated is cut at the line's end. A block's left and right margins add to those of the
 //! blocks around it; `text-indent` moves the first line of each run, `text-align:
-//! center` centers each line between the margins.
+//! center` centers each line between the margins, `right` puts it at the right one.
+//!
+//! A line carries the named strings set on it: those of the anchors in its braille, or
+//! before it since the previous line.
 
 use crate::boxes::{Block, Content};
 use crate::style::{Styles, TextAlign};
-use crate::translate::Braille;
+use crate::translate::{Braille, Word};
 
 /// The blank braille cell.
 pub const BLANK: char = '⠀';
 
+/// Named strings and their values, in the order they are set.
+pub type Strings = Vec<(String, String)>;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Line {
-    /// A line of cells, empty for a blank line.
-    Text(String),
+    /// A line of cells, empty for a blank line, and the named strings set on it.
+    Text(String, Strings),
     PageBreak,
 }
 
@@ -37,6 +43,7 @@ pub fn flow(block: &Block<Braille>, styles: &Styles, width: usize, hyphen: &[cha
 
 enum Event {
     Line(String),
+    Strings(Strings),
     Margin(u32),
     PageBreak,
 }
@@ -65,7 +72,23 @@ fn layout(
                 style.text_indent(),
                 style.text_align(),
             );
-            lines.into_iter().map(Event::Line).collect()
+            // Each line takes the anchors from its start to the next line's.
+            let starts: Vec<usize> = lines.iter().skip(1).map(|(_, start)| *start).collect();
+            let line = |p: usize| starts.partition_point(|&start| start <= p);
+            let strings = |k: usize| -> Strings {
+                let anchors = run.anchors().iter().filter(|(p, _)| line(*p) == k);
+                anchors
+                    .flat_map(|(_, node)| styles.strings(*node).iter().cloned())
+                    .collect()
+            };
+            match lines.is_empty() {
+                true => vec![Event::Strings(strings(0))],
+                false => lines
+                    .into_iter()
+                    .enumerate()
+                    .flat_map(|(k, (text, _))| [Event::Strings(strings(k)), Event::Line(text)])
+                    .collect(),
+            }
         }
     });
     let before = style.page_break_before().then_some(Event::PageBreak);
@@ -81,26 +104,32 @@ fn layout(
 
 fn resolve(events: Vec<Event>) -> Vec<Line> {
     let mut lines = Vec::new();
-    let (mut margin, mut page_break) = (0, false);
+    let (mut margin, mut page_break, mut strings) = (0, false, Vec::new());
     for event in events {
         match event {
             Event::Margin(m) => margin = margin.max(m),
             Event::PageBreak => (margin, page_break) = (0, true),
+            Event::Strings(set) => strings.extend(set),
             Event::Line(text) => {
                 if page_break && !lines.is_empty() {
                     lines.push(Line::PageBreak);
                 }
-                lines.extend((0..margin).map(|_| Line::Text(String::new())));
-                lines.push(Line::Text(text));
+                lines.extend((0..margin).map(|_| Line::Text(String::new(), Vec::new())));
+                lines.push(Line::Text(text, std::mem::take(&mut strings)));
                 (margin, page_break) = (0, false);
             }
         }
+    }
+    // Strings set after the last line belong to it.
+    if let Some(Line::Text(_, last)) = lines.iter_mut().rev().find(|l| matches!(l, Line::Text(..)))
+    {
+        last.extend(strings);
     }
     lines
 }
 
 /// The lines of a run between margins `left` and `right`, each starting with the blank
-/// cells that place it.
+/// cells that place it, and where in the run's braille each starts.
 fn break_lines(
     run: &Braille,
     width: usize,
@@ -109,7 +138,7 @@ fn break_lines(
     right: usize,
     indent: i32,
     align: TextAlign,
-) -> Vec<String> {
+) -> Vec<(String, usize)> {
     let start = |first: bool| match first {
         true => (left as i64 + indent as i64).max(0) as usize,
         false => left,
@@ -120,26 +149,27 @@ fn break_lines(
         let pad = match align {
             TextAlign::Left => 0,
             TextAlign::Center => room(first).saturating_sub(cells.len()) / 2,
+            TextAlign::Right => room(first).saturating_sub(cells.len()),
         };
         let blanks = std::iter::repeat_n(BLANK, start(first) + pad);
         blanks.chain(cells.iter().copied()).collect::<String>()
     };
 
     let words = run.words();
-    if words.iter().all(|(_, word, _)| word.is_empty()) {
+    if words.iter().all(|(_, word, ..)| word.is_empty()) {
         return Vec::new();
     }
     let first = fill(&words, Position::default(), room(true), hyphen);
     std::iter::successors(Some((first, true)), |((_, at), _)| {
         (at.word < words.len()).then(|| (fill(&words, *at, room(false), hyphen), false))
     })
-    .map(|((cells, _), first)| place(&cells, first))
+    .scan(Position::default(), |at, ((cells, next), first)| {
+        let start = words[at.word].3 + at.offset;
+        *at = next;
+        Some((place(&cells, first), start))
+    })
     .collect()
 }
-
-/// A word: the braille of the space before it, its braille, and where it may be
-/// hyphenated.
-type Word<'b> = (&'b [char], &'b [char], Vec<usize>);
 
 /// Where a line starts: a word, and how many of its cells are on earlier lines.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -155,7 +185,7 @@ struct Position {
 fn fill(words: &[Word], at: Position, room: usize, hyphen: &[char]) -> (Vec<char>, Position) {
     // What each word adds to the line: the first one without the space before it.
     let piece = |k: usize| -> (&[char], &[char]) {
-        let (gap, word, _) = &words[k];
+        let (gap, word, ..) = &words[k];
         match k == at.word {
             true => (&[], &word[at.offset..]),
             false => (gap, word),
@@ -229,7 +259,7 @@ pub fn dump(lines: &[Line]) -> String {
     lines
         .iter()
         .map(|line| match line {
-            Line::Text(text) => format!("{text}\n"),
+            Line::Text(text, _) => format!("{text}\n"),
             Line::PageBreak => "<page break>\n".to_string(),
         })
         .collect()

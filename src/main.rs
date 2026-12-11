@@ -65,7 +65,7 @@ fn run(args: &Args) -> Result<(), String> {
     }
     let hyphen: Vec<char> = translator.translate("-").chars().collect();
     let lines = flow::flow(&block, &styles, page.width(), &hyphen);
-    let pages = page::paginate(&lines, page, |n| translator.translate(&n.to_string()));
+    let pages = page::paginate(&lines, page, |text| translator.translate(text));
     if args.text {
         print!("{}", page::dump(&pages));
     } else {

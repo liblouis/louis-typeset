@@ -69,13 +69,19 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 | Left out                                    | Add when                                               |
 |---------------------------------------------|--------------------------------------------------------|
 | keeps, widows, orphans                      | the stylesheet for the book needs them                 |
-| running headers, `string-set`               | after M6                                               |
-| print page numbers (`pagenum`)              | after M6, needs inline-to-margin placement             |
 | table of contents, page references, volumes | next phase: the fixpoint of ADR-0017                   |
 | BRF                                         | someone needs it; louis-rs has `with_braille_encoding` |
 | tables, double-sided pages                  | the second document or a user needs them               |
+| translation table per element               | computer braille for URLs and code, uncontracted passages |
 
 Size: about 2.5-3k lines of Rust.
+
+## Out of scope
+
+- A library API: louis-typeset is a command-line tool.
+- Mathematics, chemistry and music. For mathematics, MathCAT (MathML to braille, in
+  Rust) would be the way, if it is ever wanted.
+- Back-translation: louis-typeset typesets braille, it does not read it back.
 
 ## After the MVP
 
@@ -93,3 +99,9 @@ Size: about 2.5-3k lines of Rust.
   braille of the word is not retranslated around the break. Embedding all languages
   doubles the binary (about 3 MB more). Not yet: a language from the command line,
   breaking after an existing hyphen without adding one.
+- Print page numbers and running headers with `string-set` (CSS GCPM): strings,
+  `attr()`, counters and `content()`, also on elements with `display: none`; margin
+  boxes with `content: <string> | counter(page) | string(name, first | start | last |
+  first-except)`; `text-align: right`. Not yet: page ranges that collapse equal ends
+  ("12" for "12-12"), separator lines with leaders, `string-set` values with commas
+  inside strings.

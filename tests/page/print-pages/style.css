@@ -1,0 +1,16 @@
+/* string-set works on elements with display: none, and on shown ones; the top-left
+   box shows the first print page set on the page, or the last one before it; the
+   bottom ones show the other policies: start, last, first-except */
+@page {
+  size: 30 5;
+  margin-top: 1;
+  margin-bottom: 1;
+  @top-left { content: string(print-page) }
+  @top-right { content: counter(page) }
+  @bottom-left { content: string(print-page, start) }
+  @bottom-center { content: string(print-page, last) }
+  @bottom-right { content: string(print-page, first-except) }
+}
+p { display: block }
+pagenum { display: none; string-set: print-page content() }
+pagenum.shown { display: block; text-align: right }

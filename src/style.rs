@@ -21,6 +21,11 @@
 //! `upper-latin`, `lower-roman` and `upper-roman`; a value out of a style's range is
 //! written in decimal.
 //!
+//! `string-set` gives named strings, as in CSS GCPM, for the margin boxes of the page
+//! the element lands on: strings, `attr()`, counters and `content()`, the element's
+//! text with white space collapsed. Unlike in GCPM, it also applies to elements with
+//! `display: none`, so that print page numbers can set a string without showing.
+//!
 //! Counters follow CSS: `counter-reset` starts one on an element, in scope for the
 //! element, its descendants and its following siblings; `counter-increment` adds to
 //! the one in scope, or starts one at 0 there. Elements are counted in document
@@ -59,6 +64,7 @@ pub enum TextAlign {
     #[default]
     Left,
     Center,
+    Right,
 }
 
 /// The computed style of an element. Lengths are in cells horizontally and lines
@@ -88,6 +94,8 @@ pub struct Style {
     text_transform: Vec<String>,
     /// What a `::marker`, `::before` or `::after` holds.
     content: Content,
+    /// Named strings and what they are set to.
+    string_set: Vec<(String, Vec<Item>)>,
     counter_reset: Vec<(String, i32)>,
     counter_increment: Vec<(String, i32)>,
 }
@@ -106,6 +114,8 @@ enum Content {
 enum Item {
     String(String),
     Attr(String),
+    /// `content()`: the element's text, in `string-set` only.
+    Contents,
     Counter(String, CounterStyle),
     /// A counter's name and the separator between its levels.
     Counters(String, String, CounterStyle),
@@ -276,6 +286,7 @@ enum Declaration {
     PageBreakAfter(bool),
     TextTransform(Vec<String>),
     Content(Content),
+    StringSet(Vec<(String, Vec<Item>)>),
     ListStyleType(ListStyleType),
     Hyphens(Hyphens),
     CounterReset(Vec<(String, i32)>),
@@ -304,6 +315,7 @@ impl Declaration {
             "text-indent" => Declaration::TextIndent(value.parse().ok()?),
             "text-align" => Declaration::TextAlign(match value {
                 "left" => TextAlign::Left,
+                "right" => TextAlign::Right,
                 "center" => TextAlign::Center,
                 _ => return None,
             }),
@@ -318,7 +330,11 @@ impl Declaration {
             "content" => Declaration::Content(match value {
                 "normal" => Content::Normal,
                 "none" => Content::None,
-                _ => Content::Items(content(value)?),
+                _ => Content::Items(content(value, false)?),
+            }),
+            "string-set" => Declaration::StringSet(match value {
+                "none" => Vec::new(),
+                _ => string_set(value)?,
             }),
             "hyphens" => Declaration::Hyphens(match value {
                 "none" => Hyphens::None,
@@ -330,7 +346,7 @@ impl Declaration {
                 "none" => ListStyleType::None,
                 _ => match CounterStyle::parse(value) {
                     Some(counter_style) => ListStyleType::Counter(counter_style),
-                    None => match content(value)?.as_slice() {
+                    None => match content(value, false)?.as_slice() {
                         [Item::String(s)] => ListStyleType::String(s.clone()),
                         _ => return None,
                     },
@@ -355,6 +371,7 @@ impl Declaration {
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
             Declaration::TextTransform(v) => style.text_transform = v,
             Declaration::Content(v) => style.content = v,
+            Declaration::StringSet(v) => style.string_set = v,
             Declaration::ListStyleType(v) => style.list_style_type = v,
             Declaration::Hyphens(v) => style.hyphens = v,
             Declaration::CounterReset(v) => style.counter_reset = v,
@@ -363,10 +380,23 @@ impl Declaration {
     }
 }
 
+/// The named strings of a `string-set` value: `name <content>, ...`.
+// ponytail: splits at every comma, also in quoted strings; parse with cssparser when
+// a string needs one.
+fn string_set(value: &str) -> Option<Vec<(String, Vec<Item>)>> {
+    value
+        .split(',')
+        .map(|part| {
+            let (name, items) = part.trim().split_once(char::is_whitespace)?;
+            Some((name.to_string(), content(items, true)?))
+        })
+        .collect()
+}
+
 /// The parts of a `content` value: strings, `attr(name)`, `counter(name)` and
-/// `counters(name, "separator")`, with an optional counter style; `None` if it has
-/// anything else.
-fn content(value: &str) -> Option<Vec<Item>> {
+/// `counters(name, "separator")`, with an optional counter style, and `content()` if
+/// `contents` allows it; `None` if it has anything else.
+fn content(value: &str, contents: bool) -> Option<Vec<Item>> {
     use cssparser::{ParseError, Token};
     let mut input = cssparser::Parser::new(value);
     let mut items = Vec::new();
@@ -380,6 +410,10 @@ fn content(value: &str) -> Option<Vec<Item>> {
             _ => return None,
         };
         let item = input.parse_nested_block(|input| -> Result<Item, ParseError<()>> {
+            if function == "content" && contents {
+                input.expect_exhausted()?;
+                return Ok(Item::Contents);
+            }
             let name = input.expect_ident()?.to_string();
             let separator = match function.as_str() {
                 "counters" => {
@@ -488,6 +522,13 @@ fn resolve(items: &[Item], element: Node, counters: &Counters) -> String {
                 .attribute(name.as_str())
                 .unwrap_or_default()
                 .to_string(),
+            Item::Contents => {
+                let text = element
+                    .descendants()
+                    .filter_map(|n| n.text().filter(|_| n.is_text()));
+                let text: String = text.collect();
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
             Item::Counter(name, style) => style.format(counters.get(name)),
             Item::Counters(name, separator, style) => {
                 let values: Vec<_> = counters
@@ -583,6 +624,8 @@ impl Stylesheet {
 pub struct Styles {
     elements: HashMap<NodeId, Style>,
     pseudo_elements: HashMap<(NodeId, PseudoElement), (Style, String)>,
+    /// The named strings each element sets.
+    strings: HashMap<NodeId, Vec<(String, String)>>,
 }
 
 impl Styles {
@@ -597,12 +640,14 @@ impl Styles {
             fn element(&mut self, node: Node, parent: &Style, depth: usize) {
                 let style = self.stylesheet.compute(node, None, parent);
                 if style.display == Display::None {
+                    self.strings(node, &style);
                     // not counted: count the subtree on a copy that is dropped
                     let counters = self.counters.clone();
                     self.children(node, &style, depth);
                     self.counters = counters;
                 } else {
                     self.counters.apply(&style, depth);
+                    self.strings(node, &style);
                     if style.display == Display::ListItem {
                         self.pseudo(node, PseudoElement::Marker, &style, depth);
                     }
@@ -612,6 +657,17 @@ impl Styles {
                     self.counters.end(depth);
                 }
                 self.styles.elements.insert(node.id(), style);
+            }
+
+            fn strings(&mut self, node: Node, style: &Style) {
+                if style.string_set.is_empty() {
+                    return;
+                }
+                let strings = style
+                    .string_set
+                    .iter()
+                    .map(|(name, items)| (name.clone(), resolve(items, node, &self.counters)));
+                self.styles.strings.insert(node.id(), strings.collect());
             }
 
             fn children(&mut self, node: Node, style: &Style, depth: usize) {
@@ -650,11 +706,17 @@ impl Styles {
             styles: Styles {
                 elements: HashMap::new(),
                 pseudo_elements: HashMap::new(),
+                strings: HashMap::new(),
             },
             counters: Counters::default(),
         };
         walk.element(document.root_element(), &Style::default(), 0);
         walk.styles
+    }
+
+    /// The named strings `element` sets, in order.
+    pub fn strings(&self, element: Node) -> &[(String, String)] {
+        self.strings.get(&element.id()).map_or(&[], Vec::as_slice)
     }
 
     pub fn get(&self, element: Node) -> &Style {
