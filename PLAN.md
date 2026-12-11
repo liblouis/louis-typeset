@@ -82,6 +82,8 @@ Size: about 2.5-3k lines of Rust.
 
 - `cssparser` + `selectors` instead of `simplecss`: Selectors Level 4 and nested
   at-rules.
-- `::before`/`::after` with `content: <string> | attr() | counter()...`, inline or as
-  a block; `counter-reset`, `counter-increment`. Not yet: `counters()`, counter styles
-  other than decimal, `::marker`.
+- `::before`/`::after` with `content: <string> | attr() | counter() | counters()...`,
+  inline or as a block; `counter-reset`, `counter-increment`.
+- `display: list-item` with the `list-item` counter and an inline `::marker`, by
+  default `counter(list-item) ". "`. Not yet: `list-style-type`, counter styles other
+  than decimal.

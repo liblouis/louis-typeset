@@ -1,0 +1,36 @@
+doc
+  list {display: block; counter-reset: list-item 0}
+    li {display: list-item}
+      li::marker "1. "
+      li::before "*"
+      "a"
+    li {display: list-item}
+      li::marker "2. "
+      li::before "*"
+      "b"
+      list {display: block; counter-reset: list-item 0}
+        li {display: list-item}
+          li::marker "2.1 0"
+          li::before "*"
+          "c"
+        li {display: list-item}
+          li::marker "2.2 0"
+          li::before "*"
+          "d"
+    li.skip {display: list-item; counter-increment: list-item 0}
+      li.skip::marker "2. "
+      li.skip::before "*"
+      "e"
+  list.plain {display: block; counter-reset: list-item 0}
+    li {display: list-item}
+      li::before "*"
+      "f"
+  list.custom {display: block; counter-reset: list-item 0}
+    li {display: list-item; counter-increment: list-item 2}
+      li::marker "(2) "
+      li::before "*"
+      "g"
+    li {display: list-item; counter-increment: list-item 2}
+      li::marker "(4) "
+      li::before "*"
+      "h"

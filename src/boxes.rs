@@ -7,7 +7,7 @@
 //!
 //! The content of an element's `::before` and `::after` is a segment of its own at the
 //! start and end of the element; with `display: block`, a block holding only that
-//! segment; with `display: none`, nothing.
+//! segment; with `display: none`, nothing. A `::marker` is inline, before them.
 //!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
@@ -213,10 +213,14 @@ fn flow<'a, 'input>(
             pseudo: Some(pseudo),
             text: text.to_string(),
         };
-        match style.display() {
+        let display = match pseudo {
+            PseudoElement::Marker => Display::Inline,
+            _ => style.display(),
+        };
+        match display {
             Display::None => {}
             Display::Inline => push(children, segment),
-            Display::Block => {
+            Display::Block | Display::ListItem => {
                 let run = vec![Content::Run(vec![segment])];
                 children.push(Content::Block(Block::with_children(
                     node,
@@ -226,6 +230,7 @@ fn flow<'a, 'input>(
             }
         }
     };
+    generated(PseudoElement::Marker, children);
     generated(PseudoElement::Before, children);
     for child in node.children() {
         if let Some(text) = child.text().filter(|_| child.is_text()) {
@@ -241,7 +246,9 @@ fn flow<'a, 'input>(
             match styles.get(child).display() {
                 Display::None => {}
                 Display::Inline => flow(child, styles, children),
-                Display::Block => children.push(Content::Block(Block::new(child, styles))),
+                Display::Block | Display::ListItem => {
+                    children.push(Content::Block(Block::new(child, styles)))
+                }
             }
         }
     }

@@ -1,0 +1,5 @@
+<doc>
+  <list><li>a</li><li>b<list><li>c</li><li>d</li></list></li><li class="skip">e</li></list>
+  <list class="plain"><li>f</li></list>
+  <list class="custom"><li>g</li><li>h</li></list>
+</doc>

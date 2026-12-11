@@ -7,7 +7,7 @@
 //! Selectors are those of Selectors Level 4 that need no document state: types,
 //! classes, ids, attributes, combinators, `:first-child`, `:last-child`,
 //! `:nth-child()`, `:not()`, `:root`, `:empty`, and `:lang()` from `xml:lang`; and
-//! the pseudo-elements `::before` and `::after`.
+//! the pseudo-elements `::marker`, `::before` and `::after`.
 
 use std::borrow::Borrow;
 use std::fmt;
@@ -337,6 +337,7 @@ impl ToCss for PseudoClass {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PseudoElement {
+    Marker,
     Before,
     After,
 }
@@ -346,6 +347,7 @@ impl selectors::parser::PseudoElement for PseudoElement {}
 impl ToCss for PseudoElement {
     fn to_css<W: fmt::Write>(&self, dest: &mut W) -> fmt::Result {
         dest.write_str(match self {
+            PseudoElement::Marker => "::marker",
             PseudoElement::Before => "::before",
             PseudoElement::After => "::after",
         })
@@ -360,6 +362,7 @@ impl<'i> selectors::Parser<'i> for SelectorParser {
 
     fn parse_pseudo_element(&self, name: &str) -> Result<PseudoElement, Error> {
         match name.to_ascii_lowercase().as_str() {
+            "marker" => Ok(PseudoElement::Marker),
             "before" => Ok(PseudoElement::Before),
             "after" => Ok(PseudoElement::After),
             _ => Err(ParseError::custom(

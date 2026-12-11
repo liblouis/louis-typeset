@@ -8,7 +8,13 @@
 //!
 //! `::before` and `::after` have a style of their own when their rules give them
 //! `content`. It inherits from the element's style. Their text is the content's
-//! strings, `attr()` values and `counter()` values, joined.
+//! strings, `attr()` values, and `counter()` and `counters()` values, joined.
+//!
+//! An element with `display: list-item` is a block that increments the `list-item`
+//! counter, unless its `counter-increment` names that counter, and has a `::marker`,
+//! inline before its `::before`. The marker's text is its `content`, by default
+//! `counter(list-item) ". "`; `content: none` leaves it out. `list-style-type` is
+//! not supported.
 //!
 //! Counters follow CSS: `counter-reset` starts one on an element, in scope for the
 //! element, its descendants and its following siblings; `counter-increment` adds to
@@ -29,6 +35,7 @@ pub enum Display {
     #[default]
     Inline,
     Block,
+    ListItem,
     None,
 }
 
@@ -58,10 +65,19 @@ pub struct Style {
     /// empty for `auto`. Inherited cumulatively, as braille CSS specifies: an element's
     /// own keywords, then its parent's, without duplicates.
     text_transform: Vec<String>,
-    /// What a `::before` or `::after` holds; `None` for `none` and `normal`.
-    content: Option<Vec<Item>>,
+    /// What a `::marker`, `::before` or `::after` holds.
+    content: Content,
     counter_reset: Vec<(String, i32)>,
     counter_increment: Vec<(String, i32)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum Content {
+    /// Nothing for `::before` and `::after`, the default marker for `::marker`.
+    #[default]
+    Normal,
+    None,
+    Items(Vec<Item>),
 }
 
 /// A part of `content`.
@@ -70,6 +86,8 @@ enum Item {
     String(String),
     Attr(String),
     Counter(String),
+    /// A counter's name and the separator between its levels.
+    Counters(String, String),
 }
 
 impl Style {
@@ -136,7 +154,7 @@ enum Declaration {
     PageBreakBefore(bool),
     PageBreakAfter(bool),
     TextTransform(Vec<String>),
-    Content(Option<Vec<Item>>),
+    Content(Content),
     CounterReset(Vec<(String, i32)>),
     CounterIncrement(Vec<(String, i32)>),
 }
@@ -152,6 +170,7 @@ impl Declaration {
             "display" => Declaration::Display(match value {
                 "inline" => Display::Inline,
                 "block" => Display::Block,
+                "list-item" => Display::ListItem,
                 "none" => Display::None,
                 _ => return None,
             }),
@@ -174,8 +193,9 @@ impl Declaration {
                 _ => value.split_whitespace().map(String::from).collect(),
             }),
             "content" => Declaration::Content(match value {
-                "none" | "normal" => None,
-                _ => Some(content(value)?),
+                "normal" => Content::Normal,
+                "none" => Content::None,
+                _ => Content::Items(content(value)?),
             }),
             "counter-reset" => Declaration::CounterReset(counters(value, 0)?),
             "counter-increment" => Declaration::CounterIncrement(counters(value, 1)?),
@@ -202,8 +222,9 @@ impl Declaration {
     }
 }
 
-/// The parts of a `content` value: strings, `attr(name)` and `counter(name)` with
-/// the decimal style; `None` if it has anything else.
+/// The parts of a `content` value: strings, `attr(name)`, `counter(name)` and
+/// `counters(name, "separator")`, with the decimal style; `None` if it has anything
+/// else.
 fn content(value: &str) -> Option<Vec<Item>> {
     use cssparser::{ParseError, Token};
     let mut input = cssparser::Parser::new(value);
@@ -221,18 +242,19 @@ fn content(value: &str) -> Option<Vec<Item>> {
             let name = input.expect_ident()?.to_string();
             let item = match function.as_str() {
                 "attr" => Item::Attr(name),
-                "counter" => {
-                    if !input.is_exhausted() {
-                        input.expect_comma()?;
-                        let style = input.expect_ident()?;
-                        if !style.eq_ignore_ascii_case("decimal") {
-                            return Err(ParseError::custom(()));
-                        }
-                    }
-                    Item::Counter(name)
+                "counter" => Item::Counter(name),
+                "counters" => {
+                    input.expect_comma()?;
+                    Item::Counters(name, input.expect_string()?.to_string())
                 }
                 _ => return Err(ParseError::custom(())),
             };
+            if !matches!(item, Item::Attr(_)) && !input.is_exhausted() {
+                input.expect_comma()?;
+                if !input.expect_ident()?.eq_ignore_ascii_case("decimal") {
+                    return Err(ParseError::custom(()));
+                }
+            }
             input.expect_exhausted()?;
             Ok(item)
         });
@@ -272,15 +294,34 @@ impl Counters {
             }
         }
         for (name, value) in &style.counter_increment {
-            match self.0.iter_mut().rev().find(|c| &c.0 == name) {
-                Some(counter) => counter.1 += value,
-                None => self.0.push((name.clone(), *value, depth)),
-            }
+            self.increment(name, *value, depth);
+        }
+        let list_item = "list-item";
+        if style.display == Display::ListItem
+            && !style
+                .counter_increment
+                .iter()
+                .any(|(name, _)| name == list_item)
+        {
+            self.increment(list_item, 1, depth);
+        }
+    }
+
+    fn increment(&mut self, name: &str, value: i32, depth: usize) {
+        match self.0.iter_mut().rev().find(|c| c.0 == name) {
+            Some(counter) => counter.1 += value,
+            None => self.0.push((name.to_string(), value, depth)),
         }
     }
 
     fn get(&self, name: &str) -> i32 {
         self.0.iter().rev().find(|c| c.0 == name).map_or(0, |c| c.1)
+    }
+
+    /// The values of the nested counters `name`, outermost first.
+    fn all(&self, name: &str) -> Vec<i32> {
+        let values: Vec<_> = self.0.iter().filter(|c| c.0 == name).map(|c| c.1).collect();
+        if values.is_empty() { vec![0] } else { values }
     }
 
     /// Drop the counters started below `depth`.
@@ -300,6 +341,10 @@ fn resolve(items: &[Item], element: Node, counters: &Counters) -> String {
                 .unwrap_or_default()
                 .to_string(),
             Item::Counter(name) => counters.get(name).to_string(),
+            Item::Counters(name, separator) => {
+                let values: Vec<_> = counters.all(name).iter().map(i32::to_string).collect();
+                values.join(separator)
+            }
         })
         .collect()
 }
@@ -401,6 +446,9 @@ impl Styles {
                     self.counters = counters;
                 } else {
                     self.counters.apply(&style, depth);
+                    if style.display == Display::ListItem {
+                        self.pseudo(node, PseudoElement::Marker, &style, depth);
+                    }
                     self.pseudo(node, PseudoElement::Before, &style, depth);
                     self.children(node, &style, depth);
                     self.pseudo(node, PseudoElement::After, &style, depth);
@@ -417,8 +465,11 @@ impl Styles {
 
             fn pseudo(&mut self, node: Node, pseudo: PseudoElement, parent: &Style, depth: usize) {
                 let style = self.stylesheet.compute(node, Some(pseudo), parent);
-                let Some(items) = &style.content else {
-                    return;
+                let marker = [Item::Counter("list-item".into()), Item::String(". ".into())];
+                let items = match (&style.content, pseudo) {
+                    (Content::Items(items), _) => items.as_slice(),
+                    (Content::Normal, PseudoElement::Marker) => &marker,
+                    _ => return,
                 };
                 if style.display != Display::None {
                     self.counters.apply(&style, depth + 1);
@@ -490,6 +541,7 @@ impl Styles {
                 None => String::new(),
             };
             format!("{indent}{}{}\n", label(node), describe(style))
+                + &pseudo(PseudoElement::Marker)
                 + &pseudo(PseudoElement::Before)
                 + &children
                 + &pseudo(PseudoElement::After)
@@ -511,6 +563,7 @@ impl Styles {
 /// `::before` or `::after`.
 pub fn name(pseudo: PseudoElement) -> &'static str {
     match pseudo {
+        PseudoElement::Marker => "::marker",
         PseudoElement::Before => "::before",
         PseudoElement::After => "::after",
     }
@@ -533,7 +586,11 @@ fn describe(style: &Style) -> String {
     let initial = Style::default();
     let mut parts = Vec::new();
     if style.display != initial.display {
-        parts.push(format!("display: {:?}", style.display).to_lowercase());
+        let display = match style.display {
+            Display::ListItem => "list-item".to_string(),
+            display => format!("{display:?}").to_lowercase(),
+        };
+        parts.push(format!("display: {display}"));
     }
     for (name, value) in [
         ("margin-top", style.margin_top),

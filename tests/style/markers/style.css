@@ -1,0 +1,11 @@
+/* list-item increments list-item unless counter-increment names it; the default
+   marker is counter(list-item) ". "; counters() joins the nested counters, and
+   without one in scope is 0; content: none drops the marker */
+list { display: block; counter-reset: list-item }
+li { display: list-item }
+li.skip { counter-increment: list-item 0 }
+list.plain li::marker { content: none }
+list.custom li { counter-increment: list-item 2 }
+list.custom li::marker { content: "(" counters(list-item, ".") ") " }
+list list li::marker { content: counters(list-item, ".") " " counters(nothing, "-") }
+li::before { content: "*" }

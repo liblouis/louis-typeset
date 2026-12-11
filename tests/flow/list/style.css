@@ -1,0 +1,4 @@
+/* a hanging marker: the first line starts at the margin, the others are indented */
+list { display: block; counter-reset: list-item }
+li { display: list-item; margin-left: 3; text-indent: -3 }
+li::marker { content: counter(list-item) " " }
