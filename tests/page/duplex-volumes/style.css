@@ -1,0 +1,8 @@
+/* volumes of at most 4 pages, double-sided: each starts on a right page, at a
+   chapter where it can; page numbers and references run through the volumes */
+@page { size: 10 3; margin-top: 1; @top-right { content: counter(page) } }
+@volume { max-length: 4 }
+h, p, ref { display: block }
+h { page-break-before: right }
+p + p { page-break-before: always }
+ref::before { content: "three " target-counter("#c3", page) }

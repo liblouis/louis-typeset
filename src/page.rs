@@ -33,12 +33,16 @@ use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line, Mark, flow};
 use crate::style::{PageBreak, Styles};
 use crate::translate::translate;
+use crate::volume::Volumes;
 
 use louis::Translator;
 use std::collections::{BTreeMap, HashMap};
 
 /// What layout found out: the number of the page each target is on, by id.
 pub type Facts = HashMap<String, usize>;
+
+/// The pages of a volume, each its lines.
+pub type Volume = Vec<Vec<String>>;
 
 /// The most layouts of the book before typesetting gives up on settling the pages.
 const PASSES: usize = 5;
@@ -127,6 +131,7 @@ impl Page {
     pub fn from_rules(rules: &[PageRule]) -> (Page, Vec<String>) {
         let mut page = Page::default();
         let mut warnings = Vec::new();
+        let rules: Vec<&PageRule> = rules.iter().filter(|rule| rule.name == "page").collect();
         let cascade = ["", ":left", ":right"].into_iter().flat_map(|prelude| {
             let rules = rules.iter().filter(move |rule| rule.prelude == prelude);
             rules.map(move |rule| (prelude, rule))
@@ -145,7 +150,7 @@ impl Page {
                 page.read_margin_box(prelude, name, declarations, &mut warnings);
             }
         }
-        for rule in rules_with_other_selectors(rules) {
+        for rule in rules_with_other_selectors(&rules) {
             warnings.push(format!(
                 "@page {}: page selectors other than :left and :right are not supported",
                 rule.prelude
@@ -346,20 +351,21 @@ fn body(
     }
 }
 
-/// The book typeset into pages, with the warnings: translated, laid out and
-/// paginated until the pages of the targets settle.
+/// The book typeset into volumes of pages, with the warnings: translated, laid out and
+/// paginated until the pages of the targets settle, then split into volumes.
 pub fn typeset(
     block: &Block,
     styles: &Styles,
     translator: &Translator,
     page: &Page,
-) -> (Vec<Vec<String>>, Vec<String>) {
+    volumes: &Volumes,
+) -> (Vec<Volume>, Vec<String>) {
     let hyphen: Vec<char> = translator.translate("-").chars().collect();
     let pass = |facts: &Facts| {
         let (braille, warnings) = translate(block, styles, translator, facts);
         let lines = flow(&braille, styles, page.width(), &hyphen);
-        let (pages, found) = paginate(&lines, page, |text| translator.translate(text));
-        (pages, found, warnings)
+        let (pages, forced, found) = paginate(&lines, page, |text| translator.translate(text));
+        ((pages, forced), found, warnings)
     };
     let mut warnings: Vec<String> = styles
         .missing_targets()
@@ -373,23 +379,29 @@ pub fn typeset(
     )
     .take(PASSES);
     let last = passes.last().expect("one pass");
-    let (facts, (pages, found, translation_warnings)) = last;
+    let (facts, ((pages, forced), found, translation_warnings)) = last;
     warnings.extend(translation_warnings);
     if found != facts {
         warnings.push(format!(
             "page references did not settle after {PASSES} layouts"
         ));
     }
-    (pages, warnings)
+    let volumes = volumes
+        .split(&forced, page.duplex)
+        .into_iter()
+        .map(|range| pages[range].to_vec())
+        .collect();
+    (volumes, warnings)
 }
 
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
-/// text translated by `translate`, and the page each target is on.
+/// text translated by `translate`, whether each starts after a forced page break, and
+/// the page each target is on.
 pub fn paginate(
     lines: &[Line],
     page: &Page,
     translate: impl Fn(&str) -> String,
-) -> (Vec<Vec<String>>, Facts) {
+) -> (Vec<Vec<String>>, Vec<bool>, Facts) {
     let height = page.body_height();
     // Each body with the forced page break before it.
     let first = (None, body(lines, 0, true, height));
@@ -403,7 +415,7 @@ pub fn paginate(
     let right = |number: usize| !page.duplex || number % 2 == 1;
     // The pages, `None` for a blank one, each body after a blank page if it must start
     // on the other side.
-    let pages: Vec<Option<Body>> = bodies
+    let pages: Vec<(Option<Body>, bool)> = bodies
         .scan(0, |pages, (page_break, body)| {
             let blank = match page_break {
                 Some(PageBreak::Right) => !right(*pages + 1),
@@ -411,10 +423,16 @@ pub fn paginate(
                 _ => false,
             };
             *pages += 1 + usize::from(blank);
-            Some(blank.then_some(None).into_iter().chain([Some(body)]))
+            let blank = blank.then_some((None, false));
+            Some(
+                blank
+                    .into_iter()
+                    .chain([(Some(body), page_break.is_some())]),
+            )
         })
         .flatten()
         .collect();
+    let (pages, forced): (Vec<Option<Body>>, Vec<bool>) = pages.into_iter().unzip();
 
     let mut facts = Facts::new();
     for (i, body) in pages.iter().enumerate() {
@@ -505,7 +523,7 @@ pub fn paginate(
                 .collect()
         })
         .collect();
-    (pages, facts)
+    (pages, forced, facts)
 }
 
 fn place(cells: &str, align: Align, width: usize) -> String {
@@ -521,15 +539,24 @@ fn place(cells: &str, align: Align, width: usize) -> String {
 }
 
 /// The `@page` rules whose selector is neither none, `:left` nor `:right`.
-fn rules_with_other_selectors(rules: &[PageRule]) -> impl Iterator<Item = &PageRule> {
+fn rules_with_other_selectors<'r>(rules: &[&'r PageRule]) -> impl Iterator<Item = &'r PageRule> {
     let supported = |prelude: &str| matches!(prelude, "" | ":left" | ":right");
-    rules.iter().filter(move |rule| !supported(&rule.prelude))
+    rules
+        .iter()
+        .copied()
+        .filter(move |rule| !supported(&rule.prelude))
 }
 
-/// The pages, each line as it is, pages separated by a form feed.
-pub fn dump(pages: &[Vec<String>]) -> String {
-    let pages: Vec<String> = pages.iter().map(|page| page.join("\n") + "\n").collect();
-    pages.join("\u{c}")
+/// The pages, each line as it is, pages separated by a form feed and volumes by two.
+pub fn dump(volumes: &[Volume]) -> String {
+    let volumes: Vec<String> = volumes
+        .iter()
+        .map(|pages| {
+            let pages: Vec<String> = pages.iter().map(|page| page.join("\n") + "\n").collect();
+            pages.join("\u{c}")
+        })
+        .collect();
+    volumes.join("\u{c}\u{c}")
 }
 
 #[cfg(test)]
@@ -552,14 +579,29 @@ mod tests {
             let page = &stylesheet.page().clone().with_duplex(duplex);
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
-            let (pages, warnings) =
-                typeset(&Block::build(document, styles), styles, &translator, page);
+            let volumes = stylesheet.volumes();
+            let (volumes, warnings) = typeset(
+                &Block::build(document, styles),
+                styles,
+                &translator,
+                page,
+                volumes,
+            );
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
-            let pages: String = pages
+            // Volumes are shown only if there is more than one.
+            let volume = |k: usize| match volumes.len() {
+                1 => String::new(),
+                _ => format!("=== volume {}\n", k + 1),
+            };
+            let pages: String = volumes
                 .iter()
-                .map(|lines| {
-                    let lines: String = lines.iter().map(|line| format!("{line}\n")).collect();
-                    "--- page\n".to_string() + &crate::fixtures::ascii(&lines)
+                .enumerate()
+                .flat_map(|(k, pages)| {
+                    let pages = pages.iter().map(|lines| {
+                        let lines: String = lines.iter().map(|line| format!("{line}\n")).collect();
+                        "--- page\n".to_string() + &crate::fixtures::ascii(&lines)
+                    });
+                    std::iter::once(volume(k)).chain(pages)
                 })
                 .collect();
             warnings + &pages

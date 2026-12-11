@@ -42,6 +42,7 @@ use selectors::parser::Selector;
 
 use crate::css::{self, Impl, PseudoElement};
 use crate::page::Page;
+use crate::volume::Volumes;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Display {
@@ -682,6 +683,7 @@ struct Rule {
 pub struct Stylesheet {
     rules: Vec<Rule>,
     page: Page,
+    volumes: Volumes,
 }
 
 impl Stylesheet {
@@ -712,11 +714,22 @@ impl Stylesheet {
         rules.sort_by_key(|rule| rule.selector.specificity());
         let (page, page_warnings) = Page::from_rules(&page_rules);
         warnings.extend(page_warnings);
-        (Stylesheet { rules, page }, warnings)
+        let (volumes, volume_warnings) = Volumes::from_rules(&page_rules);
+        warnings.extend(volume_warnings);
+        let stylesheet = Stylesheet {
+            rules,
+            page,
+            volumes,
+        };
+        (stylesheet, warnings)
     }
 
     pub fn page(&self) -> &Page {
         &self.page
+    }
+
+    pub fn volumes(&self) -> &Volumes {
+        &self.volumes
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`, inheriting from

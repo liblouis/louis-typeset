@@ -10,6 +10,7 @@ mod page;
 mod pef;
 mod style;
 mod translate;
+mod volume;
 
 use std::process::ExitCode;
 
@@ -62,7 +63,7 @@ fn run(args: &Args) -> Result<(), String> {
 
     let styles = Styles::compute(&document, &stylesheet);
     let block = Block::build(&document, &styles);
-    let (pages, warnings) = page::typeset(&block, &styles, &translator, page);
+    let (pages, warnings) = page::typeset(&block, &styles, &translator, page, stylesheet.volumes());
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }

@@ -1,22 +1,31 @@
-//! PEF (Portable Embosser Format, version 2008-1): the pages as one volume of one
-//! section, single- or double-sided as the page is. Lines are Unicode braille already, as PEF rows are; a blank
+//! PEF (Portable Embosser Format, version 2008-1): each volume of pages as a volume
+//! of one section, single- or double-sided as the page is. Lines are Unicode braille already, as PEF rows are; a blank
 //! line is an empty row.
 
-use crate::page::Page;
+use crate::page::{Page, Volume};
 
 /// The PEF document of `pages`, identified by `identifier`.
-pub fn pef(pages: &[Vec<String>], page: &Page, identifier: &str) -> String {
-    let pages: String = pages
+pub fn pef(volumes: &[Volume], page: &Page, identifier: &str) -> String {
+    let page_xml = |lines: &Vec<String>| {
+        let rows: String = lines
+            .iter()
+            .map(|line| match line.is_empty() {
+                true => "          <row/>\n".to_string(),
+                false => format!("          <row>{line}</row>\n"),
+            })
+            .collect();
+        format!("        <page>\n{rows}        </page>\n")
+    };
+    let volumes: String = volumes
         .iter()
-        .map(|lines| {
-            let rows: String = lines
-                .iter()
-                .map(|line| match line.is_empty() {
-                    true => "          <row/>\n".to_string(),
-                    false => format!("          <row>{line}</row>\n"),
-                })
-                .collect();
-            format!("        <page>\n{rows}        </page>\n")
+        .map(|pages| {
+            let pages: String = pages.iter().map(page_xml).collect();
+            format!(
+                "    <volume cols=\"{}\" rows=\"{}\" rowgap=\"0\" duplex=\"{}\">\n      <section>\n{pages}      </section>\n    </volume>\n",
+                page.width(),
+                page.height(),
+                page.duplex(),
+            )
         })
         .collect();
     format!(
@@ -29,17 +38,10 @@ pub fn pef(pages: &[Vec<String>], page: &Page, identifier: &str) -> String {
     </meta>
   </head>
   <body>
-    <volume cols="{}" rows="{}" rowgap="0" duplex="{}">
-      <section>
-{pages}      </section>
-    </volume>
-  </body>
+{volumes}  </body>
 </pef>
 "#,
         escape(identifier),
-        page.width(),
-        page.height(),
-        page.duplex(),
     )
 }
 
@@ -85,6 +87,6 @@ mod tests {
   </body>
 </pef>
 "#;
-        assert_eq!(pef(&pages, page, "a<b&c"), expected);
+        assert_eq!(pef(&[pages], page, "a<b&c"), expected);
     }
 }

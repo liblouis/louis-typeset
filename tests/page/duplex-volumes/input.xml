@@ -1,0 +1,6 @@
+<doc>
+  <h>one</h><p>a</p><p>b</p>
+  <h>two</h><p>c</p>
+  <h id="c3">three</h><p>d</p><p>e</p><p>f</p>
+  <ref/>
+</doc>

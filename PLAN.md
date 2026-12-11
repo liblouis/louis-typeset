@@ -66,12 +66,12 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 
 ## Not in the MVP
 
-| Left out                                    | Add when                                               |
-|---------------------------------------------|--------------------------------------------------------|
-| volumes                                     | next: split the pages with a cost function, per ADR-0017 |
-| BRF                                         | someone needs it; louis-rs has `with_braille_encoding` |
-| tables                                      | the second document or a user needs them               |
-| translation table per element               | computer braille for URLs and code, uncontracted passages |
+| Left out                                | Add when                                                  |
+|-----------------------------------------|-----------------------------------------------------------|
+| a volume's front matter and contents    | next: per ADR-0017, inside the fixpoint                   |
+| BRF                                     | someone needs it; louis-rs has `with_braille_encoding`    |
+| tables                                  | the second document or a user needs them                  |
+| translation table per element           | computer braille for URLs and code, uncontracted passages |
 
 Size: about 2.5-3k lines of Rust.
 
@@ -117,3 +117,9 @@ Size: about 2.5-3k lines of Rust.
   boxes, `content: none` removes one. `page-break-before`/`-after: left | right` start
   a blank page first if need be; a blank page is numbered but has no margin boxes.
   Single-sided, every page is a right page.
+- Volumes: `@volume { max-length; min-length }` in pages. The fewest volumes of at
+  most `max-length` pages, at least `min-length` each if possible; of those, the
+  split that starts the fewest volumes after no forced page break (mid-chapter),
+  then the most even. Double-sided, a volume starts on a right page. Page numbers run
+  through the book. Each volume is a PEF `<volume>`; `--text` separates volumes by
+  two form feeds.

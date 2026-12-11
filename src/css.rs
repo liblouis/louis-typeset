@@ -1,4 +1,5 @@
-//! CSS syntax: the stylesheet into style rules and `@page` rules, with `cssparser`;
+//! CSS syntax: the stylesheet into style rules and `@page` and `@volume` rules, with
+//! `cssparser`;
 //! selectors parsed and matched against roxmltree elements, with `selectors`.
 //!
 //! Declarations are kept as their name and the text of their value, which `style` and
@@ -44,9 +45,10 @@ pub struct StyleRule {
     pub declarations: Vec<Declaration>,
 }
 
-/// An `@page` rule: its page selector as written (empty for none), its declarations
-/// and its margin boxes, each by name.
+/// An `@page` or `@volume` rule: its name, its selector as written (empty for none),
+/// its declarations and the at-rules in it, such as margin boxes, each by name.
 pub struct PageRule {
+    pub name: String,
     pub prelude: String,
     pub declarations: Vec<Declaration>,
     pub margin_boxes: Vec<(String, Vec<Declaration>)>,
@@ -117,7 +119,8 @@ impl<'i> QualifiedRuleParser<'i> for TopLevel {
 }
 
 impl<'i> AtRuleParser<'i> for TopLevel {
-    type Prelude = String;
+    /// The rule's name and its selector.
+    type Prelude = (String, String);
     type AtRule = Rule;
     type Error = SelectorParseErrorKind;
 
@@ -125,23 +128,25 @@ impl<'i> AtRuleParser<'i> for TopLevel {
         &mut self,
         name: CowRcStr<'i>,
         input: &mut Parser<'i>,
-    ) -> Result<String, Error> {
-        if !name.eq_ignore_ascii_case("page") {
+    ) -> Result<(String, String), Error> {
+        let name = name.to_ascii_lowercase();
+        if name != "page" && name != "volume" {
             return Err(input.new_error_for_next_token());
         }
         let start = input.position();
         while input.next().is_ok() {}
-        Ok(input.slice_from(start).trim().to_string())
+        Ok((name, input.slice_from(start).trim().to_string()))
     }
 
     fn parse_block(
         &mut self,
-        prelude: String,
+        (name, prelude): (String, String),
         _: &ParserState,
         input: &mut Parser<'i>,
     ) -> Result<Rule, Error> {
         let (declarations, margin_boxes) = body(input);
         Ok(Rule::Page(PageRule {
+            name,
             prelude,
             declarations,
             margin_boxes,
