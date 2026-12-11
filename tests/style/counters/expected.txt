@@ -1,0 +1,37 @@
+warning: ol::after: unsupported declaration content: counter(item, lower-roman)
+doc {counter-reset: chapter 0}
+  h1 {counter-reset: section 0; counter-increment: chapter 1}
+    h1::before "1. "
+    "A"
+  h2 {counter-increment: section 1}
+    h2::before "1.1 "
+    "a"
+  h2 {counter-increment: section 1}
+    h2::before "1.2 "
+    "b"
+  h1 {counter-reset: section 0; counter-increment: chapter 1}
+    h1::before "2. "
+    "B"
+  h2 {counter-increment: section 1}
+    h2::before "2.1 "
+    "c"
+  pagenum {display: none; counter-increment: section 5}
+  h2 {counter-increment: section 1}
+    h2::before "2.2 "
+    "d"
+  ol {counter-reset: item 0}
+    li {counter-increment: item 10}
+      li::before "10 0"
+      "x"
+    li {counter-increment: item 10}
+      li::before "20 0"
+      "y"
+      ol {counter-reset: item 0}
+        li {counter-increment: item 10}
+          li::before "10 0"
+          "z"
+        ol::after "/10"
+    li {counter-increment: item 10}
+      li::before "30 0"
+      "w"
+    ol::after "/30"

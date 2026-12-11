@@ -205,13 +205,13 @@ fn flow<'a, 'input>(
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
 ) {
     let generated = |pseudo, children: &mut Vec<_>| {
-        let Some(style) = styles.pseudo(node, pseudo) else {
+        let Some((style, text)) = styles.pseudo(node, pseudo) else {
             return;
         };
         let segment = Segment {
             node,
             pseudo: Some(pseudo),
-            text: style.content().unwrap_or_default().to_string(),
+            text: text.to_string(),
         };
         match style.display() {
             Display::None => {}

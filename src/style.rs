@@ -7,7 +7,14 @@
 //! before `!important` ones, so the last one applied wins.
 //!
 //! `::before` and `::after` have a style of their own when their rules give them
-//! `content`: the strings it lists, joined. It inherits from the element's style.
+//! `content`. It inherits from the element's style. Their text is the content's
+//! strings, `attr()` values and `counter()` values, joined.
+//!
+//! Counters follow CSS: `counter-reset` starts one on an element, in scope for the
+//! element, its descendants and its following siblings; `counter-increment` adds to
+//! the one in scope, or starts one at 0 there. Elements are counted in document
+//! order, the element first, then its `::before`, its children and its `::after`;
+//! elements with `display: none` and their descendants are not counted.
 
 use std::collections::HashMap;
 
@@ -51,8 +58,18 @@ pub struct Style {
     /// empty for `auto`. Inherited cumulatively, as braille CSS specifies: an element's
     /// own keywords, then its parent's, without duplicates.
     text_transform: Vec<String>,
-    /// The text of a `::before` or `::after`; `None` for `none` and `normal`.
-    content: Option<String>,
+    /// What a `::before` or `::after` holds; `None` for `none` and `normal`.
+    content: Option<Vec<Item>>,
+    counter_reset: Vec<(String, i32)>,
+    counter_increment: Vec<(String, i32)>,
+}
+
+/// A part of `content`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Item {
+    String(String),
+    Attr(String),
+    Counter(String),
 }
 
 impl Style {
@@ -96,10 +113,6 @@ impl Style {
         &self.text_transform
     }
 
-    pub fn content(&self) -> Option<&str> {
-        self.content.as_deref()
-    }
-
     /// The style an element starts from: the inherited properties of its parent, the
     /// initial values of the others.
     fn inherit(parent: &Style) -> Style {
@@ -123,7 +136,9 @@ enum Declaration {
     PageBreakBefore(bool),
     PageBreakAfter(bool),
     TextTransform(Vec<String>),
-    Content(Option<String>),
+    Content(Option<Vec<Item>>),
+    CounterReset(Vec<(String, i32)>),
+    CounterIncrement(Vec<(String, i32)>),
 }
 
 impl Declaration {
@@ -160,8 +175,10 @@ impl Declaration {
             }),
             "content" => Declaration::Content(match value {
                 "none" | "normal" => None,
-                _ => Some(strings(value)?),
+                _ => Some(content(value)?),
             }),
+            "counter-reset" => Declaration::CounterReset(counters(value, 0)?),
+            "counter-increment" => Declaration::CounterIncrement(counters(value, 1)?),
             _ => return None,
         })
     }
@@ -179,21 +196,112 @@ impl Declaration {
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
             Declaration::TextTransform(v) => style.text_transform = v,
             Declaration::Content(v) => style.content = v,
+            Declaration::CounterReset(v) => style.counter_reset = v,
+            Declaration::CounterIncrement(v) => style.counter_increment = v,
         }
     }
 }
 
-/// The strings of `value`, joined; `None` if it has anything else.
-fn strings(value: &str) -> Option<String> {
+/// The parts of a `content` value: strings, `attr(name)` and `counter(name)` with
+/// the decimal style; `None` if it has anything else.
+fn content(value: &str) -> Option<Vec<Item>> {
+    use cssparser::{ParseError, Token};
     let mut input = cssparser::Parser::new(value);
-    let mut text = String::new();
+    let mut items = Vec::new();
     while let Ok(token) = input.next() {
-        match token {
-            cssparser::Token::QuotedString(s) => text += s,
+        let function = match token {
+            Token::QuotedString(s) => {
+                items.push(Item::String(s.to_string()));
+                continue;
+            }
+            Token::Function(name) => name.to_ascii_lowercase(),
             _ => return None,
+        };
+        let item = input.parse_nested_block(|input| -> Result<Item, ParseError<()>> {
+            let name = input.expect_ident()?.to_string();
+            let item = match function.as_str() {
+                "attr" => Item::Attr(name),
+                "counter" => {
+                    if !input.is_exhausted() {
+                        input.expect_comma()?;
+                        let style = input.expect_ident()?;
+                        if !style.eq_ignore_ascii_case("decimal") {
+                            return Err(ParseError::custom(()));
+                        }
+                    }
+                    Item::Counter(name)
+                }
+                _ => return Err(ParseError::custom(())),
+            };
+            input.expect_exhausted()?;
+            Ok(item)
+        });
+        items.push(item.ok()?);
+    }
+    Some(items)
+}
+
+/// The counters of a `counter-reset` or `counter-increment` value: names, each with
+/// an optional integer, `default` without; none for `none`.
+fn counters(value: &str, default: i32) -> Option<Vec<(String, i32)>> {
+    if value == "none" {
+        return Some(Vec::new());
+    }
+    let mut counters: Vec<(String, i32)> = Vec::new();
+    for word in value.split_whitespace() {
+        match (word.parse::<i32>(), counters.last_mut()) {
+            (Ok(n), Some(last)) if last.1 == default => last.1 = n,
+            (Ok(_), _) => return None,
+            (Err(_), _) => counters.push((word.to_string(), default)),
         }
     }
-    Some(text)
+    Some(counters)
+}
+
+/// The counters in scope during the walk: name, value, and the depth of the element
+/// that started it, so they can be dropped when its parent ends.
+#[derive(Clone, Default)]
+struct Counters(Vec<(String, i32, usize)>);
+
+impl Counters {
+    fn apply(&mut self, style: &Style, depth: usize) {
+        for (name, value) in &style.counter_reset {
+            match self.0.iter_mut().rev().find(|c| &c.0 == name) {
+                Some(counter) if counter.2 == depth => counter.1 = *value,
+                _ => self.0.push((name.clone(), *value, depth)),
+            }
+        }
+        for (name, value) in &style.counter_increment {
+            match self.0.iter_mut().rev().find(|c| &c.0 == name) {
+                Some(counter) => counter.1 += value,
+                None => self.0.push((name.clone(), *value, depth)),
+            }
+        }
+    }
+
+    fn get(&self, name: &str) -> i32 {
+        self.0.iter().rev().find(|c| c.0 == name).map_or(0, |c| c.1)
+    }
+
+    /// Drop the counters started below `depth`.
+    fn end(&mut self, depth: usize) {
+        self.0.retain(|c| c.2 <= depth);
+    }
+}
+
+/// The text of `items` for a pseudo-element of `element`.
+fn resolve(items: &[Item], element: Node, counters: &Counters) -> String {
+    items
+        .iter()
+        .map(|item| match item {
+            Item::String(s) => s.clone(),
+            Item::Attr(name) => element
+                .attribute(name.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            Item::Counter(name) => counters.get(name).to_string(),
+        })
+        .collect()
 }
 
 struct Rule {
@@ -272,52 +380,82 @@ impl Stylesheet {
 /// that have content.
 pub struct Styles {
     elements: HashMap<NodeId, Style>,
-    pseudo_elements: HashMap<(NodeId, PseudoElement), Style>,
+    pseudo_elements: HashMap<(NodeId, PseudoElement), (Style, String)>,
 }
 
 impl Styles {
     pub fn compute(document: &Document, stylesheet: &Stylesheet) -> Styles {
-        fn walk(node: Node, parent: &Style, stylesheet: &Stylesheet, styles: &mut Styles) {
-            let style = stylesheet.compute(node, None, parent);
-            for pseudo in [PseudoElement::Before, PseudoElement::After] {
-                let pseudo_style = stylesheet.compute(node, Some(pseudo), &style);
-                if pseudo_style.content.is_some() {
-                    styles
-                        .pseudo_elements
-                        .insert((node.id(), pseudo), pseudo_style);
+        struct Walk<'s> {
+            stylesheet: &'s Stylesheet,
+            styles: Styles,
+            counters: Counters,
+        }
+
+        impl Walk<'_> {
+            fn element(&mut self, node: Node, parent: &Style, depth: usize) {
+                let style = self.stylesheet.compute(node, None, parent);
+                if style.display == Display::None {
+                    // not counted: count the subtree on a copy that is dropped
+                    let counters = self.counters.clone();
+                    self.children(node, &style, depth);
+                    self.counters = counters;
+                } else {
+                    self.counters.apply(&style, depth);
+                    self.pseudo(node, PseudoElement::Before, &style, depth);
+                    self.children(node, &style, depth);
+                    self.pseudo(node, PseudoElement::After, &style, depth);
+                    self.counters.end(depth);
+                }
+                self.styles.elements.insert(node.id(), style);
+            }
+
+            fn children(&mut self, node: Node, style: &Style, depth: usize) {
+                for child in node.children().filter(Node::is_element) {
+                    self.element(child, style, depth + 1);
                 }
             }
-            for child in node.children().filter(Node::is_element) {
-                walk(child, &style, stylesheet, styles);
+
+            fn pseudo(&mut self, node: Node, pseudo: PseudoElement, parent: &Style, depth: usize) {
+                let style = self.stylesheet.compute(node, Some(pseudo), parent);
+                let Some(items) = &style.content else {
+                    return;
+                };
+                if style.display != Display::None {
+                    self.counters.apply(&style, depth + 1);
+                }
+                let text = resolve(items, node, &self.counters);
+                self.styles
+                    .pseudo_elements
+                    .insert((node.id(), pseudo), (style, text));
             }
-            styles.elements.insert(node.id(), style);
         }
-        let mut styles = Styles {
-            elements: HashMap::new(),
-            pseudo_elements: HashMap::new(),
-        };
-        walk(
-            document.root_element(),
-            &Style::default(),
+
+        let mut walk = Walk {
             stylesheet,
-            &mut styles,
-        );
-        styles
+            styles: Styles {
+                elements: HashMap::new(),
+                pseudo_elements: HashMap::new(),
+            },
+            counters: Counters::default(),
+        };
+        walk.element(document.root_element(), &Style::default(), 0);
+        walk.styles
     }
 
     pub fn get(&self, element: Node) -> &Style {
         &self.elements[&element.id()]
     }
 
-    /// The style of a pseudo-element of `element`, if it has content.
-    pub fn pseudo(&self, element: Node, pseudo: PseudoElement) -> Option<&Style> {
-        self.pseudo_elements.get(&(element.id(), pseudo))
+    /// The style and text of a pseudo-element of `element`, if it has content.
+    pub fn pseudo(&self, element: Node, pseudo: PseudoElement) -> Option<(&Style, &str)> {
+        let (style, text) = self.pseudo_elements.get(&(element.id(), pseudo))?;
+        Some((style, text))
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`.
     pub fn of(&self, element: Node, pseudo: Option<PseudoElement>) -> &Style {
         match pseudo {
-            Some(pseudo) => &self.pseudo_elements[&(element.id(), pseudo)],
+            Some(pseudo) => &self.pseudo_elements[&(element.id(), pseudo)].0,
             None => self.get(element),
         }
     }
@@ -343,8 +481,8 @@ impl Styles {
                     .collect(),
             };
             let pseudo = |pseudo: PseudoElement| match self.pseudo(node, pseudo) {
-                Some(style) => format!(
-                    "{indent}  {}{}{}\n",
+                Some((style, text)) => format!(
+                    "{indent}  {}{}{} {text:?}\n",
                     label(node),
                     name(pseudo),
                     describe(style)
@@ -425,8 +563,14 @@ fn describe(style: &Style) -> String {
             style.text_transform.join(" ")
         ));
     }
-    if let Some(content) = &style.content {
-        parts.push(format!("content: {content:?}"));
+    for (name, counters) in [
+        ("counter-reset", &style.counter_reset),
+        ("counter-increment", &style.counter_increment),
+    ] {
+        if !counters.is_empty() {
+            let values: Vec<_> = counters.iter().map(|(n, v)| format!("{n} {v}")).collect();
+            parts.push(format!("{name}: {}", values.join(" ")));
+        }
     }
     if parts.is_empty() {
         String::new()

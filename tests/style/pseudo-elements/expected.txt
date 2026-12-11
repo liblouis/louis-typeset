@@ -1,10 +1,10 @@
 doc
   p.x {display: block; text-indent: 2; text-transform: bold}
-    p.x::before {text-indent: 2; text-transform: bold; content: "→"}
+    p.x::before {text-indent: 2; text-transform: bold} "→"
     "a"
   p {display: block; text-indent: 2; text-transform: bold}
-    p::before {text-indent: 2; text-transform: bold; content: "- x"}
+    p::before {text-indent: 2; text-transform: bold} "- x"
     "b"
   em
     "c"
-    em::after {text-transform: italic; content: "!"}
+    em::after {text-transform: italic} "!"

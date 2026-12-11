@@ -1,0 +1,4 @@
+/* attr() of a missing attribute is empty */
+a::after { content: " (" attr(href) ")" }
+noteref::before { content: "[" attr(idref) "]" }
+img::before { content: "<" attr(alt) ">" }

@@ -1,0 +1,5 @@
+<doc>
+  <h1>A</h1><h2>a</h2><h2>b</h2>
+  <h1>B</h1><h2>c</h2><pagenum>9</pagenum><h2>d</h2>
+  <ol><li>x</li><li>y<ol><li>z</li></ol></li><li>w</li></ol>
+</doc>

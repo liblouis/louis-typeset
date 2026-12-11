@@ -1,0 +1,9 @@
+doc
+  a
+    "link"
+    a::after " (x.html)"
+  noteref
+    noteref::before "[n1]"
+    "1"
+  img
+    img::before "<>"
