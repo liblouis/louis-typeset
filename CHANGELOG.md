@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+## [0.1.0] - 2026-12-11
+
 ### Added
 - First release: lays out XML documents into paged braille according to a
   braille CSS stylesheet, with louis-rs for translation, as PEF, BRF or
@@ -18,4 +20,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   with front and back matter; the README lists the CSS it takes.
 
 <!-- next-url -->
-[Unreleased]: https://github.com/liblouis/louis-typeset/compare/0c2b693...HEAD
+[Unreleased]: https://github.com/liblouis/louis-typeset/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/liblouis/louis-typeset/compare/0c2b693...v0.1.0
