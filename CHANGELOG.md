@@ -1,0 +1,21 @@
+# Changelog
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/)
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+<!-- next-header -->
+
+## [Unreleased] - ReleaseDate
+
+### Added
+- First release: lays out XML documents into paged braille according to a
+  braille CSS stylesheet, with louis-rs for translation, as PEF, BRF or
+  Unicode braille text. Contractions work across inline element
+  boundaries. It supports generated content and counters, hyphenation,
+  emphasis and computer braille, print page numbers and running headers,
+  keeps, page references with leaders, double-sided pages, and volumes
+  with front and back matter; the README lists the CSS it takes.
+
+<!-- next-url -->
+[Unreleased]: https://github.com/liblouis/louis-typeset/compare/0c2b693...HEAD
