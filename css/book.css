@@ -25,4 +25,4 @@ lic.entry a::after { content: " " leader("⠄") " " target-counter(attr(href), p
 /* each volume starts with the title page and the volume's own contents */
 frontmatter { flow: front }
 docauthor::after { display: block; content: "Band " counter(volume) " von " counter(volumes) }
-level1.print_toc list { -louis-references: volume }
+frontmatter, level1.print_toc list { -louis-references: volume }

@@ -1,0 +1,43 @@
+=== volume 1
+--- page
+          #A|
+BOOK #A|
+CONTENTS|
+ONE #A|
+--- page
+          #A|
+ONE|
+A|
+|
+=== volume 2
+--- page
+          #A|
+BOOK #B|
+|
+|
+--- page
+          #B|
+B|
+|
+|
+--- page
+          #C|
+C|
+|
+|
+=== volume 3
+--- page
+          #A|
+BOOK #C|
+CONTENTS|
+TWO #D|
+--- page
+          #D|
+D|
+TWO|
+E|
+--- page
+          #E|
+F|
+|
+|

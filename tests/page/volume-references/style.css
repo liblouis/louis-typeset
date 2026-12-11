@@ -1,0 +1,11 @@
+/* -louis-references: volume on the front matter as well as on the list leaves out
+   the whole contents, heading included, of a volume in which no chapter starts:
+   volume 2 lies within chapter one */
+@page { size: 12 4; margin-top: 1; @top-right { content: counter(page) } }
+@volume { max-length: 2; @begin { content: flow(front) } }
+front { flow: front }
+front, title, contents, heading, list, a, h, p { display: block }
+title::after { content: " " counter(volume) }
+front, list { -louis-references: volume }
+a::after { content: " " target-counter(attr(href), page) }
+p + p { page-break-before: always }

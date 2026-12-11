@@ -1,0 +1,14 @@
+<doc>
+  <front>
+    <title>book</title>
+    <contents>
+      <heading>contents</heading>
+      <list>
+        <a href="#c1">one</a>
+        <a href="#c2">two</a>
+      </list>
+    </contents>
+  </front>
+  <h id="c1">one</h><p>a</p><p>b</p><p>c</p><p>d</p>
+  <h id="c2">two</h><p>e</p><p>f</p>
+</doc>

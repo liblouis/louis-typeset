@@ -67,8 +67,9 @@ document state.
 - **Named strings:** `string-set` (print page numbers in the margin)
 - **Volumes:** `@volume` and `@volume:first` with `max-length`, `min-length`,
   `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
-  `@end` places in each volume; `-louis-references: volume` keeps only the entries
-  of a contents list that point into the volume
+  `@end` places in each volume; `-louis-references: volume` on an element leaves
+  out its child blocks whose references all point outside the volume: on a list,
+  the entries; on the front matter, a whole contents list with its heading
 
 ## Tests
 
