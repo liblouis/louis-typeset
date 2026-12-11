@@ -1,0 +1,11 @@
+/* the title page in the first volume only, by @volume:first; the volume number in
+   the margin of the book's pages and of the title page; a selector other than :first
+   warns */
+@page { size: 14 3; margin-top: 1; @top-left { content: "v" counter(volume) " of " counter(volumes) } @top-right { content: counter(page) } }
+@volume { max-length: 3 }
+@volume:first { @begin { content: flow(title) } }
+@volume:nth(2) { max-length: 1 }
+title { flow: title }
+title, h, p { display: block }
+h { page-break-before: always }
+p + p { page-break-before: always }

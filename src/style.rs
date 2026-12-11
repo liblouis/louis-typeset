@@ -42,7 +42,7 @@
 //! order, the element first, then its `::before`, its children and its `::after`;
 //! elements with `display: none` and their descendants are not counted.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use roxmltree::{Document, Node, NodeId};
 use selectors::parser::Selector;
@@ -738,9 +738,8 @@ struct Rule {
 pub struct Stylesheet {
     rules: Vec<Rule>,
     page: Page,
-    /// The pages of volumes' front and back matter.
-    begin_page: Page,
-    end_page: Page,
+    /// The pages that volumes' areas name, by name.
+    named: BTreeMap<String, Page>,
     volumes: Volumes,
 }
 
@@ -777,13 +776,19 @@ impl Stylesheet {
         let (volumes, volume_warnings) = Volumes::from_rules(&page_rules);
         warnings.extend(volume_warnings);
         // Their warnings are those of `page`'s rules and of their own.
-        let (begin_page, _) = Page::from_rules(&page_rules, volumes.begin().page());
-        let (end_page, _) = Page::from_rules(&page_rules, volumes.end().page());
+        let named = volumes
+            .page_names()
+            .map(|name| {
+                (
+                    name.to_string(),
+                    Page::from_rules(&page_rules, Some(name)).0,
+                )
+            })
+            .collect();
         let stylesheet = Stylesheet {
             rules,
             page,
-            begin_page,
-            end_page,
+            named,
             volumes,
         };
         (stylesheet, warnings)
@@ -793,14 +798,10 @@ impl Stylesheet {
         &self.page
     }
 
-    /// The page of volumes' front matter.
-    pub fn begin_page(&self) -> &Page {
-        &self.begin_page
-    }
-
-    /// The page of volumes' back matter.
-    pub fn end_page(&self) -> &Page {
-        &self.end_page
+    /// The page named `name`, the page of `@page` for none.
+    pub fn page_named(&self, name: Option<&str>) -> &Page {
+        name.and_then(|name| self.named.get(name))
+            .unwrap_or(&self.page)
     }
 
     pub fn volumes(&self) -> &Volumes {

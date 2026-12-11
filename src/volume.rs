@@ -18,13 +18,24 @@
 //! pages are numbered from 1 in each volume, each area by itself, and are not counted
 //! in `max-length`. Double-sided, a blank page follows an odd number of front matter
 //! pages.
+//!
+//! `@volume:first` applies to the first volume, over `@volume`: its lengths and its
+//! areas, for a title page or a full contents list in the first volume only.
 
 use std::ops::Range;
 
 use crate::css::PageRule;
 
+/// The settings of the first volume and of the others.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Volumes {
+    first: Settings,
+    rest: Settings,
+}
+
+/// What `@volume` rules say about a volume.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Settings {
     max_length: Option<usize>,
     min_length: usize,
     /// The front matter and the back matter.
@@ -52,68 +63,109 @@ impl Area {
     }
 }
 
-impl Volumes {
-    /// The volume settings the `@volume` rules give, later declarations winning, with a
-    /// warning for everything not supported.
-    pub fn from_rules(rules: &[PageRule]) -> (Volumes, Vec<String>) {
-        let mut volumes = Volumes::default();
-        let mut warnings = Vec::new();
-        for rule in rules.iter().filter(|rule| rule.name() == "volume") {
-            if !rule.prelude().is_empty() {
-                warnings.push(format!(
-                    "@volume {}: volume selectors are not supported",
-                    rule.prelude()
-                ));
-                continue;
+impl Settings {
+    /// These settings with the declarations of `rule`, with a warning for each one not
+    /// supported.
+    fn read(mut self, rule: &PageRule, warnings: &mut Vec<String>) -> Settings {
+        for d in rule.declarations() {
+            let pages = d.value().parse::<usize>().ok().filter(|&n| n > 0);
+            match (d.name(), pages) {
+                ("max-length", Some(n)) => self.max_length = Some(n),
+                ("min-length", Some(n)) => self.min_length = n,
+                _ => warnings.push(format!(
+                    "@volume: unsupported declaration {}: {}",
+                    d.name(),
+                    d.value()
+                )),
             }
-            for d in rule.declarations() {
-                let pages = d.value().parse::<usize>().ok().filter(|&n| n > 0);
-                match (d.name(), pages) {
-                    ("max-length", Some(n)) => volumes.max_length = Some(n),
-                    ("min-length", Some(n)) => volumes.min_length = n,
+        }
+        for (name, declarations) in rule.at_rules() {
+            let area = match name.as_str() {
+                "begin" => &mut self.begin,
+                "end" => &mut self.end,
+                _ => {
+                    warnings.push(format!("@volume: @{name} is not supported"));
+                    continue;
+                }
+            };
+            for d in declarations {
+                match (d.name(), flows(d.value()), d.value().trim()) {
+                    ("content", Some(flows), _) => area.flows = flows,
+                    ("page", _, "auto") => area.page = None,
+                    ("page", _, page) if !page.contains(char::is_whitespace) => {
+                        area.page = Some(page.to_string())
+                    }
                     _ => warnings.push(format!(
-                        "@volume: unsupported declaration {}: {}",
+                        "@{name}: unsupported declaration {}: {}",
                         d.name(),
                         d.value()
                     )),
                 }
             }
-            for (name, declarations) in rule.at_rules() {
-                let area = match name.as_str() {
-                    "begin" => &mut volumes.begin,
-                    "end" => &mut volumes.end,
-                    _ => {
-                        warnings.push(format!("@volume: @{name} is not supported"));
-                        continue;
-                    }
-                };
-                for d in declarations {
-                    match (d.name(), flows(d.value()), d.value().trim()) {
-                        ("content", Some(flows), _) => area.flows = flows,
-                        ("page", _, "auto") => area.page = None,
-                        ("page", _, page) if !page.contains(char::is_whitespace) => {
-                            area.page = Some(page.to_string())
-                        }
-                        _ => warnings.push(format!(
-                            "@{name}: unsupported declaration {}: {}",
-                            d.name(),
-                            d.value()
-                        )),
-                    }
-                }
-            }
         }
-        (volumes, warnings)
+        self
+    }
+}
+
+impl Volumes {
+    /// The volume settings the `@volume` rules give, later declarations winning and
+    /// those of `@volume:first` over the others for the first volume, with a warning
+    /// for everything not supported.
+    pub fn from_rules(rules: &[PageRule]) -> (Volumes, Vec<String>) {
+        let mut warnings = Vec::new();
+        let rules: Vec<(String, &PageRule)> = rules
+            .iter()
+            .filter(|rule| rule.name() == "volume")
+            .map(|rule| (rule.prelude().split_whitespace().collect(), rule))
+            .collect();
+        let selected = |prelude: &'static str| {
+            rules
+                .iter()
+                .filter(move |(p, _)| p == prelude)
+                .map(|(_, rule)| *rule)
+        };
+        let rest = selected("").fold(Settings::default(), |settings, rule| {
+            settings.read(rule, &mut warnings)
+        });
+        let first = selected(":first").fold(rest.clone(), |settings, rule| {
+            settings.read(rule, &mut warnings)
+        });
+        for (prelude, _) in rules
+            .iter()
+            .filter(|(p, _)| !matches!(p.as_str(), "" | ":first"))
+        {
+            warnings.push(format!(
+                "@volume {prelude}: volume selectors other than :first are not supported"
+            ));
+        }
+        (Volumes { first, rest }, warnings)
     }
 
-    /// Each volume's front matter.
-    pub fn begin(&self) -> &Area {
-        &self.begin
+    /// The settings of volume `k`, from 0.
+    fn settings(&self, k: usize) -> &Settings {
+        match k {
+            0 => &self.first,
+            _ => &self.rest,
+        }
     }
 
-    /// Each volume's back matter.
-    pub fn end(&self) -> &Area {
-        &self.end
+    /// The front matter of volume `k`, from 0.
+    pub fn begin(&self, k: usize) -> &Area {
+        &self.settings(k).begin
+    }
+
+    /// The back matter of volume `k`, from 0.
+    pub fn end(&self, k: usize) -> &Area {
+        &self.settings(k).end
+    }
+
+    /// The names of the pages of all areas.
+    pub fn page_names(&self) -> impl Iterator<Item = &str> {
+        let settings = [&self.first, &self.rest];
+        settings
+            .into_iter()
+            .flat_map(|s| [s.begin.page(), s.end.page()])
+            .flatten()
     }
 
     /// The pages of each volume, for a book whose pages each start after a forced page
@@ -121,8 +173,19 @@ impl Volumes {
     /// `duplex`.
     pub fn split(&self, forced: &[bool], duplex: bool) -> Vec<Range<usize>> {
         let pages = forced.len();
-        let Some(max) = self.max_length.filter(|&max| pages > max) else {
-            return std::iter::once(0..pages).collect();
+        let one = || std::iter::once(0..pages).collect();
+        if self.first.max_length.is_none_or(|max| pages <= max) {
+            return one();
+        }
+        // The fewest and most pages of volume `k`, from 0.
+        let limits = |k: usize, with_min: bool| {
+            let settings = self.settings(k);
+            let max = settings.max_length.unwrap_or(pages);
+            let min = match with_min {
+                true => settings.min_length.clamp(1, max),
+                false => 1,
+            };
+            (min, max)
         };
         // Where a volume may start, and how much it costs to start one there.
         let cost = |page: usize| match (duplex && page % 2 == 1, forced[page]) {
@@ -130,12 +193,12 @@ impl Volumes {
             (false, true) => Some(0),
             (false, false) => Some(1),
         };
-        let min = self.min_length.clamp(1, max);
-        (pages.div_ceil(max)..=pages)
+        (2..=pages)
             .find_map(|count| {
-                split(pages, count, min, max, cost).or_else(|| split(pages, count, 1, max, cost))
+                split(pages, count, |k| limits(k, true), cost)
+                    .or_else(|| split(pages, count, |k| limits(k, false), cost))
             })
-            .unwrap_or_else(|| std::iter::once(0..pages).collect())
+            .unwrap_or_else(one)
     }
 }
 
@@ -153,14 +216,14 @@ fn flows(value: &str) -> Option<Vec<String>> {
         .collect()
 }
 
-/// The cheapest split of `pages` pages into `count` volumes of `min` to `max` pages, if
-/// there is one: the fewest volumes started where `cost` is 1, then the most even
-/// volumes; no volume starts where it is `None`.
+/// The cheapest split of `pages` pages into `count` volumes, volume `k` (from 0) of
+/// `limits(k)` pages at the fewest and most, if there is one: the fewest volumes
+/// started where `cost` is 1, then the most even volumes; no volume starts where it is
+/// `None`.
 fn split(
     pages: usize,
     count: usize,
-    min: usize,
-    max: usize,
+    limits: impl Fn(usize) -> (usize, usize),
     cost: impl Fn(usize) -> Option<usize>,
 ) -> Option<Vec<Range<usize>>> {
     // best[k][end]: the cost of the first `end` pages as `k` volumes, and where the
@@ -170,6 +233,7 @@ fn split(
     let mut best: Vec<Vec<Best>> = vec![vec![None; pages + 1]; count + 1];
     best[0][0] = Some(((0, 0), 0));
     for k in 1..=count {
+        let (min, max) = limits(k - 1);
         for end in 1..=pages {
             let Some(latest) = end.checked_sub(min) else {
                 continue;
@@ -204,10 +268,14 @@ mod tests {
     use super::*;
 
     fn volumes(max: usize, min: usize) -> Volumes {
-        Volumes {
+        let settings = Settings {
             max_length: Some(max),
             min_length: min,
-            ..Volumes::default()
+            ..Settings::default()
+        };
+        Volumes {
+            first: settings.clone(),
+            rest: settings,
         }
     }
 
@@ -253,6 +321,19 @@ mod tests {
         assert_eq!(
             volumes(12, 15).split(&chapters(20, &[9]), false),
             vec![0..9, 9..20]
+        );
+    }
+
+    #[test]
+    fn first_volume_lengths() {
+        let (volumes, warnings) = Volumes::from_rules(
+            &crate::css::parse("@volume { max-length: 10 } @volume:first { max-length: 4 }").1,
+        );
+        assert!(warnings.is_empty());
+        // a first volume of 4 pages at most, the others of 10
+        assert_eq!(
+            volumes.split(&chapters(20, &[]), false),
+            vec![0..4, 4..12, 12..20]
         );
     }
 

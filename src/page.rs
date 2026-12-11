@@ -4,7 +4,8 @@
 //! `margin-top` and `margin-bottom` in lines, and the margin boxes `@top-left`,
 //! `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`,
 //! in the first line of the top margin or the last line of the bottom margin. Their
-//! `content` is strings, `counter(page)` and `string(name)`, translated together, or
+//! `content` is strings, `counter(page)`, `counter(volume)`, `counter(volumes)` and
+//! `string(name)`, translated together, or
 //! `none`. `@page :left` and `@page :right` take margin boxes for left and right pages,
 //! over those of `@page`. A named page, such as `@page front` and `@page front:left`
 //! for the pages `@volume`'s `@begin` or `@end` names, takes those of the rules without a name
@@ -74,6 +75,9 @@ struct MarginBox {
 enum Item {
     String(String),
     PageNumber,
+    /// `counter(volume)` and `counter(volumes)`.
+    Volume,
+    Volumes,
     /// A named string and its policy.
     Named(String, Policy),
 }
@@ -273,6 +277,8 @@ fn content(value: &str) -> Option<Vec<Item>> {
             let name = input.expect_ident()?.to_string();
             let item = match function.as_str() {
                 "counter" if name == "page" => Item::PageNumber,
+                "counter" if name == "volume" => Item::Volume,
+                "counter" if name == "volumes" => Item::Volumes,
                 "string" => {
                     let policy = match input.try_parse(|input| input.expect_comma()) {
                         Err(_) => Policy::First,
@@ -388,8 +394,9 @@ pub fn typeset(
             Reference::Page(id) => facts.get(id).copied(),
             Reference::Volume | Reference::Volumes => None,
         });
-        let (pages, forced, found) = paginate(&lines, page, |text| translator.translate(text));
-        ((pages, forced), found, warnings)
+        let (_, forced, found) =
+            paginate(&lines, page, |text| translator.translate(text), &|_| None);
+        ((lines, forced), found, warnings)
     };
     let mut warnings: Vec<String> = styles
         .missing_targets()
@@ -403,7 +410,7 @@ pub fn typeset(
     )
     .take(PASSES);
     let last = passes.last().expect("one pass");
-    let (facts, ((pages, forced), found, translation_warnings)) = last;
+    let (facts, ((lines, forced), found, translation_warnings)) = last;
     warnings.extend(translation_warnings);
     if found != facts {
         warnings.push(format!(
@@ -413,6 +420,12 @@ pub fn typeset(
 
     let volumes = stylesheet.volumes();
     let ranges = volumes.split(&forced, duplex);
+    // The book's pages, with the volume of each.
+    let volume_of = |i: usize| {
+        let k = ranges.iter().position(|range| range.contains(&i))?;
+        Some((k + 1, ranges.len()))
+    };
+    let (pages, ..) = paginate(&lines, page, |text| translator.translate(text), &volume_of);
     // An area of a volume: its flows, each starting a page.
     let area = |k: usize, area: &Area, page: &Page| {
         let range = &ranges[k];
@@ -433,20 +446,23 @@ pub fn typeset(
         });
         let (lines, warnings): (Vec<Vec<Line>>, Vec<Vec<String>>) = flows.unzip();
         let lines = lines.join(&Line::PageBreak(PageBreak::Always));
-        let (pages, ..) = paginate(&lines, page, |text| translator.translate(text));
+        let volume = |_| Some((k + 1, ranges.len()));
+        let (pages, ..) = paginate(&lines, page, |text| translator.translate(text), &volume);
         (pages, warnings.concat())
     };
     let volumes = (0..ranges.len())
         .map(|k| {
-            let (front, front_warnings) = area(k, volumes.begin(), stylesheet.begin_page());
-            let (back, back_warnings) = area(k, volumes.end(), stylesheet.end_page());
+            let begin_page = stylesheet.page_named(volumes.begin(k).page());
+            let end_page = stylesheet.page_named(volumes.end(k).page());
+            let (front, front_warnings) = area(k, volumes.begin(k), begin_page);
+            let (back, back_warnings) = area(k, volumes.end(k), end_page);
             for warning in front_warnings.into_iter().chain(back_warnings) {
                 if !warnings.contains(&warning) {
                     warnings.push(warning);
                 }
             }
             // Double-sided, the book's pages go on starting on a right page.
-            let height = stylesheet.begin_page().height;
+            let height = begin_page.height;
             let blank = (duplex && front.len() % 2 == 1).then(|| vec![String::new(); height]);
             front
                 .into_iter()
@@ -460,12 +476,14 @@ pub fn typeset(
 }
 
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
-/// text translated by `translate`, whether each starts after a forced page break, and
-/// the page each target is on.
+/// text translated by `translate` and the volume of each page and the count of volumes
+/// as `volume` says, whether each starts after a forced page break, and the page each
+/// target is on.
 pub fn paginate(
     lines: &[Line],
     page: &Page,
     translate: impl Fn(&str) -> String,
+    volume: &dyn Fn(usize) -> Option<(usize, usize)>,
 ) -> (Vec<Vec<String>>, Vec<bool>, Facts) {
     let height = page.body_height();
     // Each body with the forced page break before it.
@@ -547,6 +565,8 @@ pub fn paginate(
                     .map(|item| match item {
                         Item::String(s) => s.clone(),
                         Item::PageNumber => (i + 1).to_string(),
+                        Item::Volume => volume(i).map_or(String::new(), |(k, _)| k.to_string()),
+                        Item::Volumes => volume(i).map_or(String::new(), |(_, n)| n.to_string()),
                         Item::Named(name, policy) => named(name, *policy).to_string(),
                     })
                     .collect();

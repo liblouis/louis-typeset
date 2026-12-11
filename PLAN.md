@@ -129,7 +129,8 @@ Size: about 2.5-3k lines of Rust.
   `-louis-references: volume` leaves out the child blocks that refer to no page of
   the volume. Their pages are numbered from 1 in each volume, each area by itself,
   and do not count for `max-length`, so they do not move the book's pages and need no
-  fixpoint.
+  fixpoint. `@volume:first` overrides lengths and areas for the first volume; margin
+  boxes take `counter(volume)` and `counter(volumes)`.
 - Computer braille: `text-transform: computer_braille`, with the main table's `comp6`
   rules between `begcomp` and `endcomp`; no table change. It needs louis-rs 1935b53
   and 64e950f: the louis-rs dependency is a path until a release has them, and
