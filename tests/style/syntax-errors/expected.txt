@@ -1,0 +1,7 @@
+warning: line 2: cannot parse p::before {
+warning: line 3: cannot parse p:hover-ish {
+warning: line 4: cannot parse @media embossed
+warning: p: unsupported declaration color: red
+doc
+  p {display: block; margin-left: 1; margin-right: 2}
+    "a"

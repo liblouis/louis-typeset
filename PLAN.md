@@ -28,7 +28,8 @@ same repository (English, also published by DAISY). It adds `imggroup`, `caption
     louis-typeset --table de-g2.ctb --css book.css in.xml > out.pef
     louis-typeset --table de-g2.ctb --css book.css --text in.xml   # pages as text, form feed between pages
 
-Dependencies: `louis-rs` 0.4 (crates.io), `roxmltree`, `simplecss`.
+Dependencies: `louis-rs` 0.4 (crates.io), `roxmltree`, `cssparser` and `selectors`
+(`simplecss` until after the MVP).
 
 ## Stylesheet subset
 
@@ -69,8 +70,7 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 |---------------------------------------------|--------------------------------------------------------|
 | hyphenation                                 | ragged lines become a problem                          |
 | keeps, widows, orphans                      | the stylesheet for the book needs them                 |
-| `::before`/`::after` content                | lists or headings need generated text; switch to `cssparser` + `selectors` first |
-| `cssparser` + `selectors` instead of `simplecss` | the first feature simplecss cannot parse: `::before`/`::after`, `:last-child`, `:nth-child()`, `:not()`, `@media`; keeps the cascade and value parsing, replaces the `@page` scanner and the `Element` adapter |
+| `::before`/`::after` content                | lists or headings need generated text |
 | running headers, `string-set`               | after M6                                               |
 | print page numbers (`pagenum`)              | after M6, needs inline-to-margin placement             |
 | table of contents, page references, volumes | next phase: the fixpoint of ADR-0017                   |

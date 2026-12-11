@@ -2,14 +2,17 @@
 //!
 //! The stylesheet is parsed once into typed declarations; a declaration with an unknown
 //! property or a value out of the supported subset gives a warning and is dropped, as
-//! CSS drops invalid declarations. Rules apply in the order simplecss leaves them, by
-//! specificity and then source order, normal declarations before `!important` ones, so
-//! the last one applied wins.
+//! CSS drops invalid declarations. A rule with several selectors counts once per
+//! selector. Rules apply by specificity and then source order, normal declarations
+//! before `!important` ones, so the last one applied wins.
 
 use std::collections::HashMap;
 
 use roxmltree::{Document, Node, NodeId};
-use simplecss::{AttributeOperator, Element, PseudoClass, Selector};
+use selectors::parser::Selector;
+
+use crate::css::{self, Impl};
+use crate::page::Page;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Display {
@@ -165,52 +168,58 @@ impl Declaration {
     }
 }
 
-struct Rule<'a> {
-    selector: Selector<'a>,
+struct Rule {
+    selector: Selector<Impl>,
     declarations: Vec<(Declaration, bool)>,
 }
 
-/// A parsed stylesheet, its rules ordered by specificity and then source order.
-pub struct Stylesheet<'a> {
-    rules: Vec<Rule<'a>>,
+/// A parsed stylesheet: its style rules ordered by specificity and then source order,
+/// and its page.
+pub struct Stylesheet {
+    rules: Vec<Rule>,
+    page: Page,
 }
 
-impl<'a> Stylesheet<'a> {
-    /// Parse `css`, with a warning for every declaration that is dropped.
-    pub fn parse(css: &'a str) -> (Stylesheet<'a>, Vec<String>) {
-        let mut warnings = Vec::new();
-        let rules = simplecss::StyleSheet::parse(css)
-            .rules
-            .into_iter()
-            .map(|rule| {
-                let declarations = rule
-                    .declarations
-                    .iter()
-                    .filter_map(|d| match Declaration::parse(d.name, d.value) {
-                        Some(declaration) => Some((declaration, d.important)),
-                        None => {
-                            warnings.push(format!(
-                                "{}: unsupported declaration {}: {}",
-                                rule.selector, d.name, d.value
-                            ));
-                            None
-                        }
-                    })
-                    .collect();
-                Rule {
-                    selector: rule.selector,
-                    declarations,
-                }
-            })
-            .collect();
-        (Stylesheet { rules }, warnings)
+impl Stylesheet {
+    /// Parse `css`, with a warning for everything that is dropped.
+    pub fn parse(css: &str) -> (Stylesheet, Vec<String>) {
+        let (style_rules, page_rules, mut warnings) = css::parse(css);
+        let mut rules = Vec::new();
+        for rule in style_rules {
+            let declarations: Vec<_> = rule
+                .declarations
+                .iter()
+                .filter_map(|d| match Declaration::parse(&d.name, &d.value) {
+                    Some(declaration) => Some((declaration, d.important)),
+                    None => {
+                        warnings.push(format!(
+                            "{}: unsupported declaration {}: {}",
+                            rule.source, d.name, d.value
+                        ));
+                        None
+                    }
+                })
+                .collect();
+            rules.extend(rule.selectors.into_iter().map(|selector| Rule {
+                selector,
+                declarations: declarations.clone(),
+            }));
+        }
+        rules.sort_by_key(|rule| rule.selector.specificity());
+        let (page, page_warnings) = Page::from_rules(&page_rules);
+        warnings.extend(page_warnings);
+        (Stylesheet { rules, page }, warnings)
+    }
+
+    pub fn page(&self) -> &Page {
+        &self.page
     }
 
     fn compute(&self, element: Node, parent: &Style) -> Style {
         let matching: Vec<_> = self
             .rules
             .iter()
-            .filter(|rule| rule.selector.matches(&XmlElement(element)))
+            .filter(|rule| css::matches(&rule.selector, element))
             .flat_map(|rule| &rule.declarations)
             .collect();
         let mut style = Style::inherit(parent);
@@ -341,41 +350,6 @@ fn describe(style: &Style) -> String {
         String::new()
     } else {
         format!(" {{{}}}", parts.join("; "))
-    }
-}
-
-/// A roxmltree element as simplecss matches it.
-struct XmlElement<'a, 'input>(Node<'a, 'input>);
-
-impl Element for XmlElement<'_, '_> {
-    fn parent_element(&self) -> Option<Self> {
-        self.0.parent_element().map(XmlElement)
-    }
-
-    fn prev_sibling_element(&self) -> Option<Self> {
-        self.0.prev_sibling_element().map(XmlElement)
-    }
-
-    fn has_local_name(&self, name: &str) -> bool {
-        self.0.tag_name().name() == name
-    }
-
-    fn attribute_matches(&self, local_name: &str, operator: AttributeOperator<'_>) -> bool {
-        self.0
-            .attribute(local_name)
-            .is_some_and(|v| operator.matches(v))
-    }
-
-    fn pseudo_class_matches(&self, class: PseudoClass<'_>) -> bool {
-        match class {
-            PseudoClass::FirstChild => self.0.prev_sibling_element().is_none(),
-            PseudoClass::Lang(lang) => self
-                .0
-                .ancestors()
-                .find_map(|n| n.attribute((roxmltree::NS_XML_URI, "lang")))
-                .is_some_and(|v| AttributeOperator::StartsWith(lang).matches(v)),
-            _ => false,
-        }
     }
 }
 

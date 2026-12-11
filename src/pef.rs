@@ -54,7 +54,8 @@ mod tests {
 
     #[test]
     fn two_pages() {
-        let (page, _) = Page::parse("@page { size: 3 2 }");
+        let (stylesheet, _) = crate::style::Stylesheet::parse("@page { size: 3 2 }");
+        let page = stylesheet.page();
         let pages = vec![
             vec!["⠁⠀⠃".to_string(), String::new()],
             vec!["⠉".to_string(), String::new()],
@@ -83,6 +84,6 @@ mod tests {
   </body>
 </pef>
 "#;
-        assert_eq!(pef(&pages, &page, "a<b&c"), expected);
+        assert_eq!(pef(&pages, page, "a<b&c"), expected);
     }
 }

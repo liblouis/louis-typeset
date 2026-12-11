@@ -2,6 +2,7 @@
 //! See PLAN.md.
 
 mod boxes;
+mod css;
 #[cfg(test)]
 mod fixtures;
 mod flow;
@@ -42,9 +43,8 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
 
     let css = read(&args.css)?;
-    let (stylesheet, mut warnings) = Stylesheet::parse(&css);
-    let (page, page_warnings) = page::Page::parse(&css);
-    warnings.extend(page_warnings);
+    let (stylesheet, warnings) = Stylesheet::parse(&css);
+    let page = stylesheet.page();
     for warning in warnings {
         eprintln!("{}: {warning}", args.css);
     }
@@ -64,7 +64,7 @@ fn run(args: &Args) -> Result<(), String> {
         eprintln!("{}: {warning}", args.input);
     }
     let lines = flow::flow(&block, &styles, page.width());
-    let pages = page::paginate(&lines, &page, |n| translator.translate(&n.to_string()));
+    let pages = page::paginate(&lines, page, |n| translator.translate(&n.to_string()));
     if args.text {
         print!("{}", page::dump(&pages));
     } else {
@@ -73,7 +73,7 @@ fn run(args: &Args) -> Result<(), String> {
             .map_or(args.input.clone(), |name| {
                 name.to_string_lossy().into_owned()
             });
-        print!("{}", pef::pef(&pages, &page, &identifier));
+        print!("{}", pef::pef(&pages, page, &identifier));
     }
     Ok(())
 }

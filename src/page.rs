@@ -4,15 +4,13 @@
 //! `margin-top` and `margin-bottom` in lines, and the margin boxes `@top-left`,
 //! `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`
 //! with `content: counter(page)`: the page number, in the first line of the top margin
-//! or the last line of the bottom margin. simplecss skips at-rules, so `@page` is
-//! read here from the stylesheet's text.
+//! or the last line of the bottom margin.
 //!
 //! A page ends when its body is full or at a forced page break. Blank lines at the top
 //! of a page are dropped after a page that ended full, and kept after a forced break,
 //! as CSS keeps margins at forced breaks only.
 
-use simplecss::DeclarationTokenizer;
-
+use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,28 +59,23 @@ impl Page {
         self.height
     }
 
-    /// The `@page` rules of `css`, later declarations winning, with a warning for
+    /// The page the `@page` rules give, later declarations winning, with a warning for
     /// everything not supported.
-    pub fn parse(css: &str) -> (Page, Vec<String>) {
-        let css = strip_comments(css);
+    pub fn from_rules(rules: &[PageRule]) -> (Page, Vec<String>) {
         let mut page = Page::default();
         let mut warnings = Vec::new();
-        let mut rest = css.as_str();
-        while let Some(at) = rest.find("@page") {
-            rest = &rest[at + "@page".len()..];
-            let Some((prelude, body, after)) = block(rest) else {
-                warnings.push("@page: no { } block".to_string());
-                break;
-            };
-            rest = after;
-            if !prelude.trim().is_empty() {
+        for rule in rules {
+            if !rule.prelude.is_empty() {
                 warnings.push(format!(
                     "@page {}: page selectors are not supported",
-                    prelude.trim()
+                    rule.prelude
                 ));
                 continue;
             }
-            page.read_body(body, &mut warnings);
+            page.read_declarations(&rule.declarations, &mut warnings);
+            for (name, declarations) in &rule.margin_boxes {
+                page.read_margin_box(name, declarations, &mut warnings);
+            }
         }
         for (margin, side) in [(page.margin_top, true), (page.margin_bottom, false)] {
             if margin == 0 && page.number.is_some_and(|n| n.top == side) {
@@ -93,33 +86,16 @@ impl Page {
         (page, warnings)
     }
 
-    fn read_body(&mut self, body: &str, warnings: &mut Vec<String>) {
-        // Margin boxes, then the declarations around them.
-        let mut declarations = String::new();
-        let mut rest = body;
-        while let Some(at) = rest.find('@') {
-            declarations += &rest[..at];
-            let Some((name, inner, after)) = block(&rest[at + 1..]) else {
-                warnings.push("@page: margin box without { } block".to_string());
-                return;
-            };
-            rest = after;
-            self.read_margin_box(name.trim(), inner, warnings);
-        }
-        declarations += rest;
-
-        for d in DeclarationTokenizer::from(declarations.as_str()) {
+    fn read_declarations(&mut self, declarations: &[Declaration], warnings: &mut Vec<String>) {
+        for d in declarations {
             let lines = || d.value.parse::<usize>().ok();
-            match (
-                d.name,
-                d.value.split_whitespace().collect::<Vec<_>>().as_slice(),
-            ) {
-                ("size", [width, height])
-                    if width.parse::<usize>().is_ok() && height.parse::<usize>().is_ok() =>
-                {
-                    self.width = width.parse().unwrap();
-                    self.height = height.parse().unwrap();
-                }
+            let size: Vec<_> = d
+                .value
+                .split_whitespace()
+                .map(str::parse::<usize>)
+                .collect();
+            match (d.name.as_str(), size.as_slice()) {
+                ("size", [Ok(width), Ok(height)]) => (self.width, self.height) = (*width, *height),
                 ("margin-top", _) if lines().is_some() => self.margin_top = lines().unwrap(),
                 ("margin-bottom", _) if lines().is_some() => self.margin_bottom = lines().unwrap(),
                 _ => warnings.push(format!(
@@ -130,7 +106,12 @@ impl Page {
         }
     }
 
-    fn read_margin_box(&mut self, name: &str, body: &str, warnings: &mut Vec<String>) {
+    fn read_margin_box(
+        &mut self,
+        name: &str,
+        declarations: &[Declaration],
+        warnings: &mut Vec<String>,
+    ) {
         let position = match name {
             "top-left" => (true, Align::Left),
             "top-center" => (true, Align::Center),
@@ -143,8 +124,8 @@ impl Page {
                 return;
             }
         };
-        for d in DeclarationTokenizer::from(body) {
-            match (d.name, d.value) {
+        for d in declarations {
+            match (d.name.as_str(), d.value.as_str()) {
                 ("content", "counter(page)") => {
                     self.number = Some(NumberBox {
                         top: position.0,
@@ -164,38 +145,6 @@ impl Page {
             .saturating_sub(self.margin_top + self.margin_bottom)
             .max(1)
     }
-}
-
-/// `text` without its `/* */` comments.
-fn strip_comments(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("/*") {
-        out += &rest[..start];
-        rest = rest[start + 2..]
-            .find("*/")
-            .map_or("", |end| &rest[start + 2 + end + 2..]);
-    }
-    out + rest
-}
-
-/// `text` as what comes before its first `{`, what is inside the matching `}`, and
-/// what follows it.
-fn block(text: &str) -> Option<(&str, &str, &str)> {
-    let open = text.find('{')?;
-    let mut depth = 0;
-    for (i, c) in text[open..].char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => depth -= 1,
-            _ => continue,
-        }
-        if depth == 0 {
-            let close = open + i;
-            return Some((&text[..open], &text[open + 1..close], &text[close + 1..]));
-        }
-    }
-    None
 }
 
 /// The lines cut into pages of `page.height` lines each, with the page number,
@@ -279,19 +228,19 @@ mod tests {
     use crate::translate::translate;
     use louis::{Direction, Translator};
 
-    /// The `@page` warnings, then each page after a `--- page` line, in braille ASCII
+    /// Each page after a `--- page` line, in braille ASCII
     /// with each line ending in `|`. Each fixture also holds `table.utb`.
     #[test]
     fn fixtures() {
         crate::fixtures::run("tests/page", |dir, document, styles| {
             let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
-            let (page, warnings) = Page::parse(&read("style.css"));
+            let (stylesheet, _) = crate::style::Stylesheet::parse(&read("style.css"));
+            let page = stylesheet.page();
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
             let (block, _) = translate(Block::build(document, styles), styles, &translator);
             let lines = flow(&block, styles, page.width());
-            let pages = paginate(&lines, &page, |n| translator.translate(&n.to_string()));
-            let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
+            let pages = paginate(&lines, page, |n| translator.translate(&n.to_string()));
             let pages: String = pages
                 .iter()
                 .map(|lines| {
@@ -299,7 +248,7 @@ mod tests {
                     "--- page\n".to_string() + &crate::fixtures::ascii(&lines)
                 })
                 .collect();
-            warnings + &pages
+            pages
         });
     }
 }

@@ -1,0 +1,512 @@
+//! CSS syntax: the stylesheet into style rules and `@page` rules, with `cssparser`;
+//! selectors parsed and matched against roxmltree elements, with `selectors`.
+//!
+//! Declarations are kept as their name and the text of their value, which `style` and
+//! `page` read: braille CSS values are not those of print CSS.
+//!
+//! Selectors are those of Selectors Level 4 that need no document state: types,
+//! classes, ids, attributes, combinators, `:first-child`, `:last-child`,
+//! `:nth-child()`, `:not()`, `:root`, `:empty`, and `:lang()` from `xml:lang`. No
+//! pseudo-elements yet.
+
+use std::borrow::Borrow;
+use std::fmt;
+use std::ptr::NonNull;
+
+use cssparser::{
+    AtRuleParser, CowRcStr, DeclarationParser, ParseError, Parser, ParserState,
+    QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, StyleSheetParser, ToCss, Token,
+};
+use precomputed_hash::PrecomputedHash;
+use roxmltree::Node;
+use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
+use selectors::bloom::BloomFilter;
+use selectors::context::{
+    MatchingContext, MatchingForInvalidation, MatchingMode, NeedsSelectorFlags, QuirksMode,
+    SelectorCaches,
+};
+use selectors::matching::{ElementSelectorFlags, matches_selector};
+use selectors::parser::{ParseRelative, Selector, SelectorParseErrorKind};
+use selectors::{OpaqueElement, SelectorImpl, SelectorList};
+
+/// A declaration as written: `name: value`, possibly `!important`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declaration {
+    pub name: String,
+    pub value: String,
+    pub important: bool,
+}
+
+/// A style rule: its selectors, as written and parsed, and its declarations.
+pub struct StyleRule {
+    pub source: String,
+    pub selectors: Vec<Selector<Impl>>,
+    pub declarations: Vec<Declaration>,
+}
+
+/// An `@page` rule: its page selector as written (empty for none), its declarations
+/// and its margin boxes, each by name.
+pub struct PageRule {
+    pub prelude: String,
+    pub declarations: Vec<Declaration>,
+    pub margin_boxes: Vec<(String, Vec<Declaration>)>,
+}
+
+/// The rules of `css` in source order, with a warning for each part that cannot be
+/// parsed and is dropped.
+pub fn parse(css: &str) -> (Vec<StyleRule>, Vec<PageRule>, Vec<String>) {
+    let mut input = Parser::new(css);
+    let (mut style_rules, mut page_rules, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
+    for rule in StyleSheetParser::new(&mut input, &mut TopLevel) {
+        match rule {
+            Ok(Rule::Style(rule, nested)) => {
+                for name in nested {
+                    warnings.push(format!("{}: nested @{name} is not supported", rule.source));
+                }
+                style_rules.push(rule);
+            }
+            Ok(Rule::Page(rule)) => page_rules.push(rule),
+            Err((_, source, location)) => warnings.push(format!(
+                "line {}: cannot parse {}",
+                location.line + 1,
+                source.trim()
+            )),
+        }
+    }
+    (style_rules, page_rules, warnings)
+}
+
+enum Rule {
+    /// With the names of the at-rules nested in it, which are dropped.
+    Style(StyleRule, Vec<String>),
+    Page(PageRule),
+}
+
+type Error = ParseError<SelectorParseErrorKind>;
+
+struct TopLevel;
+
+impl<'i> QualifiedRuleParser<'i> for TopLevel {
+    type Prelude = (String, SelectorList<Impl>);
+    type QualifiedRule = Rule;
+    type Error = SelectorParseErrorKind;
+
+    fn parse_prelude(&mut self, input: &mut Parser<'i>) -> Result<Self::Prelude, Error> {
+        let start = input.position();
+        let selectors = SelectorList::parse(&SelectorParser, input, ParseRelative::No)?;
+        Ok((input.slice_from(start).trim().to_string(), selectors))
+    }
+
+    fn parse_block(
+        &mut self,
+        (source, selectors): Self::Prelude,
+        _: &ParserState,
+        input: &mut Parser<'i>,
+    ) -> Result<Rule, Error> {
+        let (declarations, nested) = body(input);
+        let rule = StyleRule {
+            source,
+            selectors: selectors.slice().to_vec(),
+            declarations,
+        };
+        Ok(Rule::Style(
+            rule,
+            nested.into_iter().map(|(name, _)| name).collect(),
+        ))
+    }
+}
+
+impl<'i> AtRuleParser<'i> for TopLevel {
+    type Prelude = String;
+    type AtRule = Rule;
+    type Error = SelectorParseErrorKind;
+
+    fn parse_prelude(
+        &mut self,
+        name: CowRcStr<'i>,
+        input: &mut Parser<'i>,
+    ) -> Result<String, Error> {
+        if !name.eq_ignore_ascii_case("page") {
+            return Err(input.new_error_for_next_token());
+        }
+        let start = input.position();
+        while input.next().is_ok() {}
+        Ok(input.slice_from(start).trim().to_string())
+    }
+
+    fn parse_block(
+        &mut self,
+        prelude: String,
+        _: &ParserState,
+        input: &mut Parser<'i>,
+    ) -> Result<Rule, Error> {
+        let (declarations, margin_boxes) = body(input);
+        Ok(Rule::Page(PageRule {
+            prelude,
+            declarations,
+            margin_boxes,
+        }))
+    }
+}
+
+/// The declarations of a block, and the at-rules nested in it with their declarations.
+/// Declarations that cannot be parsed are dropped.
+fn body(input: &mut Parser) -> (Vec<Declaration>, Vec<(String, Vec<Declaration>)>) {
+    let mut declarations = Vec::new();
+    let mut nested = Vec::new();
+    for item in RuleBodyParser::new(input, &mut Body).flatten() {
+        match item {
+            Item::Declaration(declaration) => declarations.push(declaration),
+            Item::AtRule(name, inner) => nested.push((name, inner)),
+        }
+    }
+    (declarations, nested)
+}
+
+enum Item {
+    Declaration(Declaration),
+    AtRule(String, Vec<Declaration>),
+}
+
+struct Body;
+
+impl<'i> DeclarationParser<'i> for Body {
+    type Declaration = Item;
+    type Error = SelectorParseErrorKind;
+
+    fn parse_value(
+        &mut self,
+        name: CowRcStr<'i>,
+        input: &mut Parser<'i>,
+        _: &ParserState,
+    ) -> Result<Item, Error> {
+        // The value runs up to `!important` or the end.
+        let start = input.position();
+        loop {
+            let state = input.state();
+            match input.next() {
+                Ok(Token::Delim('!')) => {
+                    input.reset(&state);
+                    break;
+                }
+                Ok(_) => continue,
+                Err(_) => break,
+            }
+        }
+        let value = input.slice_from(start).trim().to_string();
+        let important = input.try_parse(cssparser::parse_important).is_ok();
+        input.expect_exhausted()?;
+        Ok(Item::Declaration(Declaration {
+            name: name.to_string(),
+            value,
+            important,
+        }))
+    }
+}
+
+impl<'i> AtRuleParser<'i> for Body {
+    type Prelude = String;
+    type AtRule = Item;
+    type Error = SelectorParseErrorKind;
+
+    fn parse_prelude(&mut self, name: CowRcStr<'i>, _: &mut Parser<'i>) -> Result<String, Error> {
+        Ok(name.to_string())
+    }
+
+    fn parse_block(
+        &mut self,
+        name: String,
+        _: &ParserState,
+        input: &mut Parser<'i>,
+    ) -> Result<Item, Error> {
+        Ok(Item::AtRule(name, body(input).0))
+    }
+}
+
+impl<'i> QualifiedRuleParser<'i> for Body {
+    type Prelude = ();
+    type QualifiedRule = Item;
+    type Error = SelectorParseErrorKind;
+}
+
+impl<'i> RuleBodyItemParser<'i, Item, SelectorParseErrorKind> for Body {
+    fn parse_declarations(&self) -> bool {
+        true
+    }
+
+    fn parse_qualified(&self) -> bool {
+        false
+    }
+}
+
+/// Whether `selector` matches `element`.
+pub fn matches(selector: &Selector<Impl>, element: Node) -> bool {
+    let mut caches = SelectorCaches::default();
+    let mut context = MatchingContext::new(
+        MatchingMode::Normal,
+        None,
+        &mut caches,
+        QuirksMode::NoQuirks,
+        NeedsSelectorFlags::No,
+        MatchingForInvalidation::No,
+    );
+    matches_selector(selector, 0, None, XmlElement(element), &mut context)
+}
+
+/// The selector types of this crate: strings for names and values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Impl;
+
+impl SelectorImpl for Impl {
+    type ExtraMatchingData<'a> = ();
+    type AttrValue = CssString;
+    type Identifier = CssString;
+    type LocalName = CssString;
+    type NamespaceUrl = CssString;
+    type NamespacePrefix = CssString;
+    type BorrowedNamespaceUrl = str;
+    type BorrowedLocalName = str;
+    type NonTSPseudoClass = PseudoClass;
+    type PseudoElement = PseudoElement;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CssString(String);
+
+impl From<&str> for CssString {
+    fn from(s: &str) -> Self {
+        CssString(s.to_string())
+    }
+}
+
+impl Borrow<str> for CssString {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl AsRef<str> for CssString {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ToCss for CssString {
+    fn to_css<W: fmt::Write>(&self, dest: &mut W) -> fmt::Result {
+        cssparser::serialize_identifier(&self.0, dest)
+    }
+}
+
+impl PrecomputedHash for CssString {
+    // Only for selectors' Bloom filters, which this crate does not use.
+    fn precomputed_hash(&self) -> u32 {
+        self.0
+            .bytes()
+            .fold(0u32, |hash, b| hash.wrapping_mul(31).wrapping_add(b as u32))
+    }
+}
+
+/// The pseudo-classes selectors leaves to the implementation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PseudoClass {
+    Lang(String),
+}
+
+impl selectors::parser::NonTSPseudoClass for PseudoClass {
+    fn is_active_or_hover(&self) -> bool {
+        false
+    }
+
+    fn is_user_action_state(&self) -> bool {
+        false
+    }
+}
+
+impl ToCss for PseudoClass {
+    fn to_css<W: fmt::Write>(&self, dest: &mut W) -> fmt::Result {
+        match self {
+            PseudoClass::Lang(lang) => write!(dest, ":lang({lang})"),
+        }
+    }
+}
+
+/// No pseudo-elements yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PseudoElement {}
+
+impl selectors::parser::PseudoElement for PseudoElement {}
+
+impl ToCss for PseudoElement {
+    fn to_css<W: fmt::Write>(&self, _: &mut W) -> fmt::Result {
+        match *self {}
+    }
+}
+
+struct SelectorParser;
+
+impl<'i> selectors::Parser<'i> for SelectorParser {
+    type Impl = Impl;
+    type Error = SelectorParseErrorKind;
+
+    fn parse_non_ts_functional_pseudo_class(
+        &self,
+        name: &str,
+        parser: &mut Parser<'i>,
+        _after_part: bool,
+    ) -> Result<PseudoClass, Error> {
+        if name.eq_ignore_ascii_case("lang") {
+            Ok(PseudoClass::Lang(
+                parser.expect_ident_or_string()?.to_string(),
+            ))
+        } else {
+            Err(ParseError::custom(
+                SelectorParseErrorKind::UnsupportedPseudoClassOrElement,
+            ))
+        }
+    }
+}
+
+/// A roxmltree element as selectors matches it.
+#[derive(Debug, Clone, Copy)]
+struct XmlElement<'a, 'input>(Node<'a, 'input>);
+
+impl selectors::Element for XmlElement<'_, '_> {
+    type Impl = Impl;
+
+    fn opaque(&self) -> OpaqueElement {
+        // A token for the node, unique within its document, never dereferenced.
+        let token = std::ptr::without_provenance_mut::<()>(self.0.id().get_usize() + 1);
+        OpaqueElement::from_ptr(NonNull::new(token).unwrap())
+    }
+
+    fn parent_element(&self) -> Option<Self> {
+        self.0.parent_element().map(XmlElement)
+    }
+
+    fn parent_node_is_shadow_root(&self) -> bool {
+        false
+    }
+
+    fn containing_shadow_host(&self) -> Option<Self> {
+        None
+    }
+
+    fn is_pseudo_element(&self) -> bool {
+        false
+    }
+
+    fn prev_sibling_element(&self) -> Option<Self> {
+        self.0.prev_sibling_element().map(XmlElement)
+    }
+
+    fn next_sibling_element(&self) -> Option<Self> {
+        self.0.next_sibling_element().map(XmlElement)
+    }
+
+    fn first_element_child(&self) -> Option<Self> {
+        self.0.first_element_child().map(XmlElement)
+    }
+
+    fn is_html_element_in_html_document(&self) -> bool {
+        false
+    }
+
+    fn has_local_name(&self, name: &str) -> bool {
+        self.0.tag_name().name() == name
+    }
+
+    fn has_namespace(&self, ns: &str) -> bool {
+        self.0.tag_name().namespace().unwrap_or("") == ns
+    }
+
+    fn is_same_type(&self, other: &Self) -> bool {
+        self.0.tag_name() == other.0.tag_name()
+    }
+
+    fn attr_matches(
+        &self,
+        ns: &NamespaceConstraint<&CssString>,
+        local_name: &CssString,
+        operation: &AttrSelectorOperation<&CssString>,
+    ) -> bool {
+        self.0.attributes().any(|attribute| {
+            let in_namespace = match ns {
+                NamespaceConstraint::Any => true,
+                NamespaceConstraint::Specific(ns) => attribute.namespace().unwrap_or("") == ns.0,
+            };
+            in_namespace
+                && attribute.name() == local_name.0
+                && operation.eval_str(attribute.value())
+        })
+    }
+
+    fn match_non_ts_pseudo_class(&self, pc: &PseudoClass, _: &mut MatchingContext<Impl>) -> bool {
+        match pc {
+            PseudoClass::Lang(lang) => self
+                .0
+                .ancestors()
+                .find_map(|n| n.attribute((roxmltree::NS_XML_URI, "lang")))
+                .is_some_and(|value| {
+                    value.eq_ignore_ascii_case(lang)
+                        || value.len() > lang.len()
+                            && value[..lang.len()].eq_ignore_ascii_case(lang)
+                            && value.as_bytes()[lang.len()] == b'-'
+                }),
+        }
+    }
+
+    fn match_pseudo_element(&self, pe: &PseudoElement, _: &mut MatchingContext<Impl>) -> bool {
+        match *pe {}
+    }
+
+    fn apply_selector_flags(&self, _: ElementSelectorFlags) {}
+
+    fn is_link(&self) -> bool {
+        false
+    }
+
+    fn is_html_slot_element(&self) -> bool {
+        false
+    }
+
+    fn has_id(&self, id: &CssString, case_sensitivity: CaseSensitivity) -> bool {
+        self.0
+            .attribute("id")
+            .is_some_and(|value| case_sensitivity.eq(value.as_bytes(), id.0.as_bytes()))
+    }
+
+    fn has_class(&self, name: &CssString, case_sensitivity: CaseSensitivity) -> bool {
+        self.0.attribute("class").is_some_and(|classes| {
+            classes
+                .split_whitespace()
+                .any(|class| case_sensitivity.eq(class.as_bytes(), name.0.as_bytes()))
+        })
+    }
+
+    fn has_custom_state(&self, _: &CssString) -> bool {
+        false
+    }
+
+    fn imported_part(&self, _: &CssString) -> Option<CssString> {
+        None
+    }
+
+    fn is_part(&self, _: &CssString) -> bool {
+        false
+    }
+
+    fn is_empty(&self) -> bool {
+        !self
+            .0
+            .children()
+            .any(|child| child.is_element() || child.text().is_some_and(|t| !t.is_empty()))
+    }
+
+    fn is_root(&self) -> bool {
+        self.0.parent().is_some_and(|parent| parent.is_root())
+    }
+
+    fn add_element_unique_hashes(&self, _: &mut BloomFilter) -> bool {
+        false
+    }
+}

@@ -8,6 +8,8 @@ publish = false
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+cssparser = "0.38"
 louis-rs = "0.4"
+precomputed-hash = "0.1"
 roxmltree = "0.21"
-simplecss = "0.2"
+selectors = "0.43"
