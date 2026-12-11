@@ -14,3 +14,4 @@
 p { display: block }
 pagenum { display: none; string-set: print-page content() }
 pagenum.shown { display: block; text-align: right }
+p { orphans: 1; widows: 1 }

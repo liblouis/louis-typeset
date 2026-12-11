@@ -11,9 +11,11 @@
 //! the page's first line, `last` the last one, and `first-except` nothing if the page
 //! sets one; otherwise each is the last value set on an earlier page, or nothing.
 //!
-//! A page ends when its body is full or at a forced page break. Blank lines at the top
-//! of a page are dropped after a page that ended full, and kept after a forced break,
-//! as CSS keeps margins at forced breaks only.
+//! A page ends when its body is full or at a forced page break. A full page ends
+//! earlier, at its last line a page may end after, if the line that fills it may not
+//! end a page; if it has no such line, it ends full. Blank lines at the top of a page
+//! are dropped after a page that ended without a forced break, and kept after one, as
+//! CSS keeps margins at forced breaks only.
 
 use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line};
@@ -220,6 +222,53 @@ struct Body<'l> {
     strings: Vec<(usize, &'l str, &'l str)>,
 }
 
+/// The body of the page whose lines start at `start`, at most `height` of them, where
+/// the next page's start, and whether that one follows a forced page break.
+fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> (Body<'_>, usize, bool) {
+    let text = |i: usize| match &lines[i] {
+        Line::Text(text, strings, keep) => Some((text.as_str(), strings, *keep)),
+        Line::PageBreak => None,
+    };
+    let blank = |i: usize| text(i).is_some_and(|(text, ..)| text.is_empty());
+    let skip = match forced {
+        true => 0,
+        false => (start..lines.len()).take_while(|&i| blank(i)).count(),
+    };
+    let first = start + skip;
+    let end = first
+        + (first..lines.len())
+            .take_while(|&i| text(i).is_some())
+            .take(height)
+            .count();
+    // Full, with more lines to come: end after the last line a page may end after.
+    let full = end - first == height && end < lines.len() && text(end).is_some();
+    let may_end = |e: usize| text(e - 1).is_some_and(|(_, _, keep)| !keep);
+    let end = match full {
+        true => (first + 1..=end).rev().find(|&e| may_end(e)).unwrap_or(end),
+        false => end,
+    };
+    // The strings of dropped blank lines go to the first line.
+    let strings = (start..end)
+        .filter_map(|i| text(i).map(|(_, strings, _)| (i.saturating_sub(first), strings)))
+        .flat_map(|(row, strings)| {
+            strings
+                .iter()
+                .map(move |(name, value)| (row, name.as_str(), value.as_str()))
+        })
+        .collect();
+    let body = Body {
+        lines: (first..end)
+            .filter_map(text)
+            .map(|(text, ..)| text)
+            .collect(),
+        strings,
+    };
+    match lines.get(end) {
+        Some(Line::PageBreak) => (body, end + 1, true),
+        _ => (body, end, false),
+    }
+}
+
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
 /// text translated by `translate`.
 pub fn paginate(
@@ -227,53 +276,14 @@ pub fn paginate(
     page: &Page,
     translate: impl Fn(&str) -> String,
 ) -> Vec<Vec<String>> {
-    let mut bodies: Vec<Body> = Vec::new();
-    let mut body = Body {
-        lines: Vec::new(),
-        strings: Vec::new(),
-    };
-    let mut forced = true;
-    for line in lines {
-        match line {
-            Line::PageBreak => {
-                // Empty when blank lines after a full page were dropped.
-                if !body.lines.is_empty() {
-                    bodies.push(std::mem::replace(
-                        &mut body,
-                        Body {
-                            lines: Vec::new(),
-                            strings: Vec::new(),
-                        },
-                    ));
-                }
-                forced = true;
-            }
-            Line::Text(text, strings) => {
-                if body.lines.len() == page.body_height() {
-                    bodies.push(std::mem::replace(
-                        &mut body,
-                        Body {
-                            lines: Vec::new(),
-                            strings: Vec::new(),
-                        },
-                    ));
-                    forced = false;
-                }
-                let row = body.lines.len();
-                body.strings.extend(
-                    strings
-                        .iter()
-                        .map(|(name, value)| (row, name.as_str(), value.as_str())),
-                );
-                if !(body.lines.is_empty() && !forced && text.is_empty()) {
-                    body.lines.push(text);
-                }
-            }
-        }
-    }
-    if !body.lines.is_empty() {
-        bodies.push(body);
-    }
+    let height = page.body_height();
+    let bodies: Vec<Body> =
+        std::iter::successors(Some(body(lines, 0, true, height)), |(_, next, forced)| {
+            (*next < lines.len()).then(|| body(lines, *next, *forced, height))
+        })
+        .map(|(body, ..)| body)
+        .filter(|body| !body.lines.is_empty())
+        .collect();
 
     // The value of each named string when each page starts.
     let entries: Vec<BTreeMap<&str, &str>> = bodies

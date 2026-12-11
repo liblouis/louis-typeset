@@ -1,0 +1,10 @@
+/* pages of 4 lines, 10 cells; widows and orphans 2 by default: a run of three lines
+   does not break after its first or second; a heading stays with what follows,
+   its margin too; page-break-inside: avoid keeps a block whole; a block taller than
+   the page is broken where it fills it; a forced break wins over a keep */
+@page { size: 10 4 }
+p, h { display: block }
+h { margin-top: 1; page-break-after: avoid }
+p.whole { page-break-inside: avoid }
+p.big { orphans: 1; widows: 1; page-break-before: avoid }
+h:last-child { page-break-before: always }

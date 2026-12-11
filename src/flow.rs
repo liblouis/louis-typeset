@@ -13,11 +13,17 @@
 //! blocks around it; `text-indent` moves the first line of each run, `text-align:
 //! center` centers each line between the margins, `right` puts it at the right one.
 //!
+//! A line also says whether a page may end after it. It may not inside a run where
+//! that leaves fewer than `orphans` lines of it before the break or fewer than `widows`
+//! after; inside a block with `page-break-inside: avoid`; and between a block with
+//! `page-break-after: avoid` or one before a block with `page-break-before: avoid` and
+//! the line that follows, the blank lines between them included.
+//!
 //! A line carries the named strings set on it: those of the anchors in its braille, or
 //! before it since the previous line.
 
 use crate::boxes::{Block, Content};
-use crate::style::{Styles, TextAlign};
+use crate::style::{PageBreak, Styles, TextAlign};
 use crate::translate::{Braille, Word};
 
 /// The blank braille cell.
@@ -28,8 +34,9 @@ pub type Strings = Vec<(String, String)>;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Line {
-    /// A line of cells, empty for a blank line, and the named strings set on it.
-    Text(String, Strings),
+    /// A line of cells, empty for a blank line, the named strings set on it, and
+    /// whether a page may not end after it.
+    Text(String, Strings, bool),
     PageBreak,
 }
 
@@ -43,6 +50,8 @@ pub fn flow(block: &Block<Braille>, styles: &Styles, width: usize, hyphen: &[cha
 
 enum Event {
     Line(String),
+    /// No page break between the line before and the line after.
+    Keep,
     Strings(Strings),
     Margin(u32),
     PageBreak,
@@ -81,47 +90,85 @@ fn layout(
                     .flat_map(|(_, node)| styles.strings(*node).iter().cloned())
                     .collect()
             };
+            // A break after line k leaves k + 1 lines before it and n - k - 1 after.
+            let n = lines.len();
+            let keep = |k: usize| {
+                k + 1 < n
+                    && (k + 1 < style.orphans() as usize || n - k - 1 < style.widows() as usize)
+            };
             match lines.is_empty() {
                 true => vec![Event::Strings(strings(0))],
                 false => lines
                     .into_iter()
                     .enumerate()
-                    .flat_map(|(k, (text, _))| [Event::Strings(strings(k)), Event::Line(text)])
+                    .flat_map(|(k, (text, _))| {
+                        let keep = keep(k).then_some(Event::Keep);
+                        [Event::Strings(strings(k)), Event::Line(text)]
+                            .into_iter()
+                            .chain(keep)
+                    })
                     .collect(),
             }
         }
     });
-    let before = style.page_break_before().then_some(Event::PageBreak);
-    let after = style.page_break_after().then_some(Event::PageBreak);
-    before
+    let content: Vec<Event> = content.collect();
+    let content = match style.avoid_break_inside() {
+        false => content,
+        true => {
+            // A keep after every line but the last.
+            let last = content.iter().rposition(|e| matches!(e, Event::Line(_)));
+            content
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, event)| {
+                    let keep =
+                        (matches!(event, Event::Line(_)) && Some(i) != last).then_some(Event::Keep);
+                    [event].into_iter().chain(keep)
+                })
+                .collect()
+        }
+    };
+    let event = |page_break: PageBreak| match page_break {
+        PageBreak::Auto => None,
+        PageBreak::Always => Some(Event::PageBreak),
+        PageBreak::Avoid => Some(Event::Keep),
+    };
+    event(style.page_break_before())
         .into_iter()
         .chain([Event::Margin(style.margin_top())])
         .chain(content)
+        .chain(event(style.page_break_after()))
         .chain([Event::Margin(style.margin_bottom())])
-        .chain(after)
         .collect()
 }
 
 fn resolve(events: Vec<Event>) -> Vec<Line> {
-    let mut lines = Vec::new();
+    let mut lines: Vec<Line> = Vec::new();
     let (mut margin, mut page_break, mut strings) = (0, false, Vec::new());
+    // Whether the page may not end between the last line and the next.
+    let mut keep = false;
     for event in events {
         match event {
             Event::Margin(m) => margin = margin.max(m),
-            Event::PageBreak => (margin, page_break) = (0, true),
+            Event::PageBreak => (margin, page_break, keep) = (0, true, false),
+            Event::Keep => keep = !page_break,
             Event::Strings(set) => strings.extend(set),
             Event::Line(text) => {
+                if let Some(Line::Text(_, _, last)) = lines.last_mut() {
+                    *last = keep;
+                }
                 if page_break && !lines.is_empty() {
                     lines.push(Line::PageBreak);
                 }
-                lines.extend((0..margin).map(|_| Line::Text(String::new(), Vec::new())));
-                lines.push(Line::Text(text, std::mem::take(&mut strings)));
-                (margin, page_break) = (0, false);
+                lines.extend((0..margin).map(|_| Line::Text(String::new(), Vec::new(), keep)));
+                lines.push(Line::Text(text, std::mem::take(&mut strings), false));
+                (margin, page_break, keep) = (0, false, false);
             }
         }
     }
     // Strings set after the last line belong to it.
-    if let Some(Line::Text(_, last)) = lines.iter_mut().rev().find(|l| matches!(l, Line::Text(..)))
+    if let Some(Line::Text(_, last, _)) =
+        lines.iter_mut().rev().find(|l| matches!(l, Line::Text(..)))
     {
         last.extend(strings);
     }
@@ -259,7 +306,7 @@ pub fn dump(lines: &[Line]) -> String {
     lines
         .iter()
         .map(|line| match line {
-            Line::Text(text, _) => format!("{text}\n"),
+            Line::Text(text, _, _) => format!("{text}\n"),
             Line::PageBreak => "<page break>\n".to_string(),
         })
         .collect()

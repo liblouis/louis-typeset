@@ -50,6 +50,14 @@ pub enum Display {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PageBreak {
+    #[default]
+    Auto,
+    Always,
+    Avoid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Hyphens {
     None,
     /// At soft hyphens only.
@@ -86,8 +94,14 @@ pub struct Style {
     hyphens: Hyphens,
     /// From `xml:lang`, inherited.
     lang: Option<String>,
-    page_break_before: bool,
-    page_break_after: bool,
+    page_break_before: PageBreak,
+    page_break_after: PageBreak,
+    /// `page-break-inside: avoid`.
+    avoid_break_inside: bool,
+    /// Inherited; 2 if `None`.
+    orphans: Option<u32>,
+    /// Inherited; 2 if `None`.
+    widows: Option<u32>,
     /// Emphasis classes of the table, such as `italic`, as written in the stylesheet;
     /// empty for `auto`. Inherited cumulatively, as braille CSS specifies: an element's
     /// own keywords, then its parent's, without duplicates.
@@ -239,12 +253,26 @@ impl Style {
         self.text_align
     }
 
-    pub fn page_break_before(&self) -> bool {
+    pub fn page_break_before(&self) -> PageBreak {
         self.page_break_before
     }
 
-    pub fn page_break_after(&self) -> bool {
+    pub fn page_break_after(&self) -> PageBreak {
         self.page_break_after
+    }
+
+    pub fn avoid_break_inside(&self) -> bool {
+        self.avoid_break_inside
+    }
+
+    /// The fewest lines of a block left at the bottom of a page.
+    pub fn orphans(&self) -> u32 {
+        self.orphans.unwrap_or(2)
+    }
+
+    /// The fewest lines of a block carried to the top of a page.
+    pub fn widows(&self) -> u32 {
+        self.widows.unwrap_or(2)
     }
 
     pub fn hyphens(&self) -> Hyphens {
@@ -264,6 +292,8 @@ impl Style {
     fn inherit(parent: &Style) -> Style {
         Style {
             text_indent: parent.text_indent,
+            orphans: parent.orphans,
+            widows: parent.widows,
             text_align: parent.text_align,
             list_style_type: parent.list_style_type.clone(),
             hyphens: parent.hyphens,
@@ -282,8 +312,11 @@ enum Declaration {
     MarginRight(u32),
     TextIndent(i32),
     TextAlign(TextAlign),
-    PageBreakBefore(bool),
-    PageBreakAfter(bool),
+    PageBreakBefore(PageBreak),
+    PageBreakAfter(PageBreak),
+    AvoidBreakInside(bool),
+    Orphans(u32),
+    Widows(u32),
     TextTransform(Vec<String>),
     Content(Content),
     StringSet(Vec<(String, Vec<Item>)>),
@@ -296,10 +329,12 @@ enum Declaration {
 impl Declaration {
     fn parse(name: &str, value: &str) -> Option<Declaration> {
         let page_break = |value| match value {
-            "always" => Some(true),
-            "auto" => Some(false),
+            "always" => Some(PageBreak::Always),
+            "auto" => Some(PageBreak::Auto),
+            "avoid" => Some(PageBreak::Avoid),
             _ => None,
         };
+        let lines = |value: &str| value.parse::<u32>().ok().filter(|&n| n > 0);
         Some(match name {
             "display" => Declaration::Display(match value {
                 "inline" => Display::Inline,
@@ -321,6 +356,13 @@ impl Declaration {
             }),
             "page-break-before" => Declaration::PageBreakBefore(page_break(value)?),
             "page-break-after" => Declaration::PageBreakAfter(page_break(value)?),
+            "page-break-inside" => Declaration::AvoidBreakInside(match value {
+                "avoid" => true,
+                "auto" => false,
+                _ => return None,
+            }),
+            "orphans" => Declaration::Orphans(lines(value)?),
+            "widows" => Declaration::Widows(lines(value)?),
             // `none` (the text is braille already) is not supported
             "text-transform" => Declaration::TextTransform(match value {
                 "auto" => Vec::new(),
@@ -369,6 +411,9 @@ impl Declaration {
             Declaration::TextAlign(v) => style.text_align = v,
             Declaration::PageBreakBefore(v) => style.page_break_before = v,
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
+            Declaration::AvoidBreakInside(v) => style.avoid_break_inside = v,
+            Declaration::Orphans(v) => style.orphans = Some(v),
+            Declaration::Widows(v) => style.widows = Some(v),
             Declaration::TextTransform(v) => style.text_transform = v,
             Declaration::Content(v) => style.content = v,
             Declaration::StringSet(v) => style.string_set = v,
@@ -837,11 +882,21 @@ fn describe(style: &Style) -> String {
     if style.text_align != initial.text_align {
         parts.push(format!("text-align: {:?}", style.text_align).to_lowercase());
     }
-    if style.page_break_before {
-        parts.push("page-break-before: always".into());
+    for (name, value) in [
+        ("page-break-before", style.page_break_before),
+        ("page-break-after", style.page_break_after),
+    ] {
+        if value != PageBreak::Auto {
+            parts.push(format!("{name}: {value:?}").to_lowercase());
+        }
     }
-    if style.page_break_after {
-        parts.push("page-break-after: always".into());
+    if style.avoid_break_inside {
+        parts.push("page-break-inside: avoid".into());
+    }
+    for (name, value) in [("orphans", style.orphans), ("widows", style.widows)] {
+        if let Some(value) = value {
+            parts.push(format!("{name}: {value}"));
+        }
     }
     if !style.text_transform.is_empty() {
         parts.push(format!(

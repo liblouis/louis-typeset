@@ -68,7 +68,6 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 
 | Left out                                    | Add when                                               |
 |---------------------------------------------|--------------------------------------------------------|
-| keeps, widows, orphans                      | the stylesheet for the book needs them                 |
 | table of contents, page references, volumes | next phase: the fixpoint of ADR-0017                   |
 | BRF                                         | someone needs it; louis-rs has `with_braille_encoding` |
 | tables, double-sided pages                  | the second document or a user needs them               |
@@ -105,3 +104,6 @@ Size: about 2.5-3k lines of Rust.
   first-except)`; `text-align: right`. Not yet: page ranges that collapse equal ends
   ("12" for "12-12"), separator lines with leaders, `string-set` values with commas
   inside strings.
+- Keeps: `page-break-before/after: avoid`, `page-break-inside: avoid`, `orphans` and
+  `widows` (2 by default, inherited). A full page ends at its last line a page may end
+  after, or full if there is none; a forced break wins over a keep.
