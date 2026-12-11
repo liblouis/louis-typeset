@@ -1,0 +1,11 @@
+warning: hyphens: auto: text without xml:lang is not hyphenated
+warning: hyphens: auto: no hyphenation dictionary for tlh
+doc
+  p
+    "⠟⠁⠏⠇⠁"
+  p
+    "⠞⠑⠭⠞"
+  p.manual
+    "⠺⠕⠗⠞"
+  p
+    "⠺⠕⠗⠞"

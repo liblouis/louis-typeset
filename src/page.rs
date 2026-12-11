@@ -239,7 +239,8 @@ mod tests {
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
             let (block, _) = translate(Block::build(document, styles), styles, &translator);
-            let lines = flow(&block, styles, page.width());
+            let hyphen: Vec<char> = translator.translate("-").chars().collect();
+            let lines = flow(&block, styles, page.width(), &hyphen);
             let pages = paginate(&lines, page, |n| translator.translate(&n.to_string()));
             let pages: String = pages
                 .iter()

@@ -1,0 +1,8 @@
+/* with hyphens: auto, the dictionary of xml:lang; soft hyphens otherwise and in words
+   that have them; never inside the braille of one rule (ph is one cell); at least
+   two cells on either side; a word longer than the line is hyphenated, not cut;
+   hyphens: none ignores soft hyphens */
+doc { hyphens: auto }
+p { display: block; margin-bottom: 1 }
+p.manual { hyphens: manual }
+p.none { hyphens: none }

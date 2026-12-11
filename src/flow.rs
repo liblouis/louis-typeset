@@ -6,8 +6,10 @@
 //! before a line that follows: a page break is never the first thing, and a margin
 //! before a page break is dropped.
 //!
-//! Lines break greedily at the break points of the translation. A word longer than the
-//! line is cut at the line's end. A block's left and right margins add to those of the
+//! Lines break greedily at the break points of the translation. A word that does not
+//! fit is hyphenated at its last hyphenation point that leaves room for the hyphen,
+//! with at least two cells on either side; a word longer than the line that cannot be
+//! hyphenated is cut at the line's end. A block's left and right margins add to those of the
 //! blocks around it; `text-indent` moves the first line of each run, `text-align:
 //! center` centers each line between the margins.
 
@@ -25,9 +27,12 @@ pub enum Line {
     PageBreak,
 }
 
-/// The lines of `block`, `width` cells wide.
-pub fn flow(block: &Block<Braille>, styles: &Styles, width: usize) -> Vec<Line> {
-    resolve(layout(block, styles, width, 0, 0))
+/// The fewest cells on either side of a hyphenation.
+const MIN_PART: usize = 2;
+
+/// The lines of `block`, `width` cells wide; `hyphen` ends a hyphenated line.
+pub fn flow(block: &Block<Braille>, styles: &Styles, width: usize, hyphen: &[char]) -> Vec<Line> {
+    resolve(layout(block, styles, width, hyphen, 0, 0))
 }
 
 enum Event {
@@ -41,6 +46,7 @@ fn layout(
     block: &Block<Braille>,
     styles: &Styles,
     width: usize,
+    hyphen: &[char],
     left: usize,
     right: usize,
 ) -> Vec<Event> {
@@ -48,11 +54,12 @@ fn layout(
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
     let content = block.children().iter().flat_map(|content| match content {
-        Content::Block(child) => layout(child, styles, width, left, right),
+        Content::Block(child) => layout(child, styles, width, hyphen, left, right),
         Content::Run(run) => {
             let lines = break_lines(
                 run,
                 width,
+                hyphen,
                 left,
                 right,
                 style.text_indent(),
@@ -97,6 +104,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
 fn break_lines(
     run: &Braille,
     width: usize,
+    hyphen: &[char],
     left: usize,
     right: usize,
     indent: i32,
@@ -117,29 +125,102 @@ fn break_lines(
         blanks.chain(cells.iter().copied()).collect::<String>()
     };
 
-    let mut lines = Vec::new();
-    let mut line: Vec<char> = Vec::new();
-    for (gap, word) in run.words() {
-        let first = lines.is_empty();
-        if !line.is_empty() && line.len() + gap.len() + word.len() <= room(first) {
-            line.extend(gap.iter().chain(word));
-            continue;
-        }
-        if !line.is_empty() {
-            lines.push(place(&line, first));
-        }
-        let mut word = word;
-        while word.len() > room(lines.is_empty()) {
-            let (head, tail) = word.split_at(room(lines.is_empty()));
-            lines.push(place(head, lines.is_empty()));
-            word = tail;
-        }
-        line = word.to_vec();
+    let words = run.words();
+    if words.iter().all(|(_, word, _)| word.is_empty()) {
+        return Vec::new();
     }
-    if !line.is_empty() {
-        lines.push(place(&line, lines.is_empty()));
+    let first = fill(&words, Position::default(), room(true), hyphen);
+    std::iter::successors(Some((first, true)), |((_, at), _)| {
+        (at.word < words.len()).then(|| (fill(&words, *at, room(false), hyphen), false))
+    })
+    .map(|((cells, _), first)| place(&cells, first))
+    .collect()
+}
+
+/// A word: the braille of the space before it, its braille, and where it may be
+/// hyphenated.
+type Word<'b> = (&'b [char], &'b [char], Vec<usize>);
+
+/// Where a line starts: a word, and how many of its cells are on earlier lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Position {
+    word: usize,
+    offset: usize,
+}
+
+/// The cells of the line that starts at `at`, at most `room` of them unless a word is
+/// cut, and where the next line starts. The line takes the whole words that fit; then
+/// the first part of the next word, hyphenated, if it has a hyphenation point that
+/// fits; and if not even one word fits, the cut first part of that word.
+fn fill(words: &[Word], at: Position, room: usize, hyphen: &[char]) -> (Vec<char>, Position) {
+    // What each word adds to the line: the first one without the space before it.
+    let piece = |k: usize| -> (&[char], &[char]) {
+        let (gap, word, _) = &words[k];
+        match k == at.word {
+            true => (&[], &word[at.offset..]),
+            false => (gap, word),
+        }
+    };
+    let used: Vec<usize> = (at.word..words.len())
+        .scan(0, |used, k| {
+            let (gap, word) = piece(k);
+            *used += gap.len() + word.len();
+            Some(*used)
+        })
+        .take_while(|&used| used <= room)
+        .collect();
+    let whole = at.word + used.len();
+    let cells = |end: usize| -> Vec<char> {
+        (at.word..end)
+            .flat_map(|k| {
+                let (gap, word) = piece(k);
+                gap.iter().chain(word)
+            })
+            .copied()
+            .collect()
+    };
+    let next = Position {
+        word: whole,
+        offset: 0,
+    };
+    if whole == words.len() {
+        return (cells(whole), next);
     }
-    lines
+
+    // The word that does not fit.
+    let (gap, word) = piece(whole);
+    let offset = if whole == at.word { at.offset } else { 0 };
+    let before = used.last().copied().unwrap_or(0) + gap.len();
+    let point = words[whole]
+        .2
+        .iter()
+        .rev()
+        .filter(|&&h| h > offset)
+        .map(|h| h - offset)
+        .find(|&h| {
+            h >= MIN_PART && word.len() - h >= MIN_PART && before + h + hyphen.len() <= room
+        });
+    match point {
+        Some(h) => {
+            let line = cells(whole)
+                .into_iter()
+                .chain(gap.iter().chain(&word[..h]).copied());
+            let line = line.chain(hyphen.iter().copied()).collect();
+            let next = Position {
+                word: whole,
+                offset: offset + h,
+            };
+            (line, next)
+        }
+        None if whole > at.word => (cells(whole), next),
+        None => {
+            let next = Position {
+                word: whole,
+                offset: offset + room,
+            };
+            (word[..room].to_vec(), next)
+        }
+    }
 }
 
 /// The lines, a page break as `<page break>`.
@@ -168,7 +249,8 @@ mod tests {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
             let (block, _) = translate(Block::build(document, styles), styles, &translator);
-            crate::fixtures::ascii(&dump(&flow(&block, styles, 20)))
+            let hyphen: Vec<char> = translator.translate("-").chars().collect();
+            crate::fixtures::ascii(&dump(&flow(&block, styles, 20, &hyphen)))
         });
     }
 }

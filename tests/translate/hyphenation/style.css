@@ -1,0 +1,5 @@
+/* a warning per language without a dictionary, and for text without xml:lang;
+   none for text that is not hyphenated automatically; tags match case-insensitively
+   and fall back to the language's default variant */
+p { display: block; hyphens: auto }
+p.manual { hyphens: manual }

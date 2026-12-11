@@ -45,6 +45,16 @@ pub enum Display {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Hyphens {
+    None,
+    /// At soft hyphens only.
+    #[default]
+    Manual,
+    /// At soft hyphens, or where the language's dictionary allows in words without.
+    Auto,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAlign {
     #[default]
     Left,
@@ -66,6 +76,10 @@ pub struct Style {
     text_align: TextAlign,
     /// Inherited.
     list_style_type: ListStyleType,
+    /// Inherited.
+    hyphens: Hyphens,
+    /// From `xml:lang`, inherited.
+    lang: Option<String>,
     page_break_before: bool,
     page_break_after: bool,
     /// Emphasis classes of the table, such as `italic`, as written in the stylesheet;
@@ -223,6 +237,14 @@ impl Style {
         self.page_break_after
     }
 
+    pub fn hyphens(&self) -> Hyphens {
+        self.hyphens
+    }
+
+    pub fn lang(&self) -> Option<&str> {
+        self.lang.as_deref()
+    }
+
     pub fn text_transform(&self) -> &[String] {
         &self.text_transform
     }
@@ -234,6 +256,8 @@ impl Style {
             text_indent: parent.text_indent,
             text_align: parent.text_align,
             list_style_type: parent.list_style_type.clone(),
+            hyphens: parent.hyphens,
+            lang: parent.lang.clone(),
             ..Style::default()
         }
     }
@@ -253,6 +277,7 @@ enum Declaration {
     TextTransform(Vec<String>),
     Content(Content),
     ListStyleType(ListStyleType),
+    Hyphens(Hyphens),
     CounterReset(Vec<(String, i32)>),
     CounterIncrement(Vec<(String, i32)>),
 }
@@ -295,6 +320,12 @@ impl Declaration {
                 "none" => Content::None,
                 _ => Content::Items(content(value)?),
             }),
+            "hyphens" => Declaration::Hyphens(match value {
+                "none" => Hyphens::None,
+                "manual" => Hyphens::Manual,
+                "auto" => Hyphens::Auto,
+                _ => return None,
+            }),
             "list-style-type" => Declaration::ListStyleType(match value {
                 "none" => ListStyleType::None,
                 _ => match CounterStyle::parse(value) {
@@ -325,6 +356,7 @@ impl Declaration {
             Declaration::TextTransform(v) => style.text_transform = v,
             Declaration::Content(v) => style.content = v,
             Declaration::ListStyleType(v) => style.list_style_type = v,
+            Declaration::Hyphens(v) => style.hyphens = v,
             Declaration::CounterReset(v) => style.counter_reset = v,
             Declaration::CounterIncrement(v) => style.counter_increment = v,
         }
@@ -527,6 +559,11 @@ impl Stylesheet {
             .flat_map(|rule| &rule.declarations)
             .collect();
         let mut style = Style::inherit(parent);
+        if pseudo.is_none()
+            && let Some(lang) = element.attribute((roxmltree::NS_XML_URI, "lang"))
+        {
+            style.lang = Some(lang.to_string());
+        }
         for important in [false, true] {
             for (declaration, _) in matching.iter().filter(|(_, i)| *i == important) {
                 declaration.apply(&mut style);
@@ -731,6 +768,9 @@ fn describe(style: &Style) -> String {
     }
     if style.text_indent != 0 {
         parts.push(format!("text-indent: {}", style.text_indent));
+    }
+    if style.hyphens != initial.hyphens {
+        parts.push(format!("hyphens: {:?}", style.hyphens).to_lowercase());
     }
     if style.text_align != initial.text_align {
         parts.push(format!("text-align: {:?}", style.text_align).to_lowercase());

@@ -68,7 +68,6 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 
 | Left out                                    | Add when                                               |
 |---------------------------------------------|--------------------------------------------------------|
-| hyphenation                                 | ragged lines become a problem                          |
 | keeps, widows, orphans                      | the stylesheet for the book needs them                 |
 | running headers, `string-set`               | after M6                                               |
 | print page numbers (`pagenum`)              | after M6, needs inline-to-margin placement             |
@@ -88,3 +87,9 @@ Size: about 2.5-3k lines of Rust.
   default from `list-style-type` (a counter style, a string or `none`). Counter styles:
   decimal, lower/upper alpha and latin, lower/upper roman. Not yet: symbolic styles
   (`disc` ...), `@counter-style`, the `list-style` shorthand.
+- `hyphens: none | manual | auto`: soft hyphens, and the `hyphenation` crate's
+  embedded TeX patterns by `xml:lang` (the tables' `.dic` files are partly tailored
+  for `nocross` only). A point is kept only where no rule translates across it; the
+  braille of the word is not retranslated around the break. Embedding all languages
+  doubles the binary (about 3 MB more). Not yet: a language from the command line,
+  breaking after an existing hyphen without adding one.

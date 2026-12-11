@@ -1,0 +1,11 @@
+<doc xml:lang="en-US">
+  <p>the international hyphenation dictionaries</p>
+  <p>philosophy philosophy philosophy</p>
+  <p class="manual">abcdefg hijklmnopqr&#xAD;stuv&#xAD;wxyz</p>
+  <p class="none">abcdefg hijklmnopqr&#xAD;stuvwxyz</p>
+  <p class="long">incomprehensibilities</p>
+  <p class="nolang" xml:lang="tlh">qapla batlhwijdaq qapla</p>
+  <p class="short">abcdefghijklmnop q&#xAD;rst</p>
+  <p>abcdefghijklmno uphill</p>
+  <p>abcdefghijklmno upward</p>
+</doc>

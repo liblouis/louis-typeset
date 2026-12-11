@@ -63,7 +63,8 @@ fn run(args: &Args) -> Result<(), String> {
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }
-    let lines = flow::flow(&block, &styles, page.width());
+    let hyphen: Vec<char> = translator.translate("-").chars().collect();
+    let lines = flow::flow(&block, &styles, page.width(), &hyphen);
     let pages = page::paginate(&lines, page, |n| translator.translate(&n.to_string()));
     if args.text {
         print!("{}", page::dump(&pages));
