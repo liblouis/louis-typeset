@@ -9,6 +9,9 @@
 //! The braille of a segment starts where its first character's translation starts.
 //! When one rule translates characters of several segments, such as a contraction of
 //! `wo` + `rd`, its braille goes to the last of them; the others get none.
+//!
+//! A line may break at a space of the text, unless a rule translates it together with
+//! a neighbouring character: its braille is then not a word gap.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -16,25 +19,46 @@ use std::ops::Range;
 use louis::{EmphasisSpan, TranslationOptions, Translator};
 use roxmltree::Node;
 
-use crate::boxes::{Block, Run, segment_label};
+use crate::boxes::{Block, Run};
 use crate::style::{Styles, label};
 
 /// A translated run: its braille, and which part of it each segment's text became.
 pub struct Braille<'a, 'input> {
-    braille: String,
-    /// Per segment, a range of characters of `braille`. The ranges follow each other
-    /// and cover all of it.
+    braille: Vec<char>,
+    /// Per segment, a range of `braille`. The ranges follow each other and cover all
+    /// of it. Only the tests read it so far; page references will.
+    #[cfg_attr(not(test), allow(dead_code))]
     segments: Vec<(Node<'a, 'input>, Range<usize>)>,
+    /// The braille of the spaces a line may break at, in order.
+    breaks: Vec<Range<usize>>,
 }
 
 impl<'a, 'input> Braille<'a, 'input> {
     /// Each segment's element and its braille.
-    pub fn segments(&self) -> impl Iterator<Item = (Node<'a, 'input>, &str)> {
-        let chars: Vec<(usize, char)> = self.braille.char_indices().collect();
-        let byte = move |i: usize| chars.get(i).map_or(self.braille.len(), |&(b, _)| b);
+    #[cfg(test)]
+    pub fn segments(&self) -> impl Iterator<Item = (Node<'a, 'input>, &[char])> {
         self.segments
             .iter()
-            .map(move |(node, range)| (*node, &self.braille[byte(range.start)..byte(range.end)]))
+            .map(|(node, range)| (*node, &self.braille[range.clone()]))
+    }
+
+    /// The braille cut at the break points: each word, with the braille of the space
+    /// before it (empty for the first).
+    pub fn words(&self) -> Vec<(&[char], &[char])> {
+        let mut words = Vec::with_capacity(self.breaks.len() + 1);
+        let mut gap = 0..0;
+        for space in self
+            .breaks
+            .iter()
+            .chain([&(self.braille.len()..self.braille.len())])
+        {
+            words.push((
+                &self.braille[gap.clone()],
+                &self.braille[gap.end..space.start],
+            ));
+            gap = space.clone();
+        }
+        words
     }
 }
 
@@ -98,21 +122,36 @@ fn translate_run<'a, 'input>(
 
     let options = TranslationOptions::default().with_emphasis(spans.into_iter().collect());
     let result = translator.translate_with_options(&text, &options);
-    let output_length = result.output().chars().count();
+    let braille: Vec<char> = result.output().chars().collect();
+    let output_length = braille.len();
+    let positions = result.output_positions();
 
     // Where each segment's braille starts, never before the previous one's.
     let mut boundaries: Vec<usize> = Vec::with_capacity(run.len() + 1);
     for (k, &start) in starts.iter().enumerate() {
         let position = match k {
             0 => 0,
-            _ => result.output_positions()[start].min(output_length),
+            _ => positions[start].min(output_length),
         };
         boundaries.push(position.max(boundaries.last().copied().unwrap_or(0)));
     }
     boundaries.push(output_length);
 
+    // A space's braille runs to where the next character's starts. It is a break point
+    // when no rule translates the space together with a neighbour, so that both
+    // neighbours start their own braille.
+    let starts_own = |i: usize| i == 0 || positions[i] != positions[i - 1];
+    let breaks = text
+        .chars()
+        .enumerate()
+        .filter(|&(i, c)| c == ' ' && starts_own(i) && i + 1 < positions.len() && starts_own(i + 1))
+        .map(|(i, _)| positions[i].min(output_length)..positions[i + 1].min(output_length))
+        .filter(|space| !space.is_empty())
+        .collect();
+
     Braille {
-        braille: result.output().to_string(),
+        braille,
+        breaks,
         segments: run
             .iter()
             .zip(boundaries.windows(2))
@@ -121,13 +160,17 @@ fn translate_run<'a, 'input>(
     }
 }
 
+#[cfg(test)]
 /// The tree, with each run as its segments' braille, each prefixed with its element
 /// when that is not the block's own.
 pub fn dump(block: &Block<Braille>) -> String {
     block.dump(&|block, run: &Braille| {
         let segments: Vec<_> = run
             .segments()
-            .map(|(node, braille)| segment_label(block.node(), node) + &format!("{braille:?}"))
+            .map(|(node, braille)| {
+                let braille: String = braille.iter().collect();
+                crate::boxes::segment_label(block.node(), node) + &format!("{braille:?}")
+            })
             .collect();
         segments.join(" ")
     })

@@ -11,7 +11,9 @@
 
 use roxmltree::{Document, Node};
 
-use crate::style::{Display, Styles, label};
+#[cfg(test)]
+use crate::style::label;
+use crate::style::{Display, Styles};
 
 /// A block box: an element with `display: block`, or the root. Its runs are `R`: the
 /// segments of text as built, and what later stages make of them.
@@ -48,6 +50,10 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
         self.node
     }
 
+    pub fn children(&self) -> &[Content<'a, 'input, R>] {
+        &self.children
+    }
+
     /// The runs of the tree, in document order.
     pub fn runs(&self) -> Box<dyn Iterator<Item = &R> + '_> {
         Box::new(self.children.iter().flat_map(|content| match content {
@@ -72,11 +78,13 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
         }
     }
 
+    #[cfg(test)]
     /// The blocks indented, each run as one line, as `run` writes it.
     pub fn dump(&self, run: &impl Fn(&Block<'a, 'input, R>, &R) -> String) -> String {
         self.dump_at(0, run)
     }
 
+    #[cfg(test)]
     fn dump_at(&self, depth: usize, run: &impl Fn(&Block<'a, 'input, R>, &R) -> String) -> String {
         let indent = "  ".repeat(depth);
         let children: String = self
@@ -125,6 +133,7 @@ impl<'a, 'input> Block<'a, 'input> {
     }
 }
 
+#[cfg(test)]
 /// The label of a segment's element, empty when it is the block's own.
 pub fn segment_label(block: Node, segment: Node) -> String {
     if segment == block {

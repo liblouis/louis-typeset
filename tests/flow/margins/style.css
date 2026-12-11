@@ -1,0 +1,5 @@
+/* margins add up left and right, adjacent vertical margins collapse to the largest */
+div { display: block; margin-left: 2; margin-right: 2; margin-top: 1; margin-bottom: 2 }
+h { display: block; text-align: center; margin-top: 2; margin-bottom: 1 }
+p { display: block; text-indent: 2; margin-bottom: 1 }
+p.hang { margin-left: 2; text-indent: -2 }

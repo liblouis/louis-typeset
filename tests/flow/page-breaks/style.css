@@ -1,0 +1,4 @@
+/* no break before the first line; after + before give one break; margins before a break are dropped */
+h { display: block; page-break-before: always; margin-top: 1 }
+p { display: block; margin-bottom: 3 }
+p.last { page-break-after: always }

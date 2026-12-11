@@ -1,0 +1,14 @@
+|
+|
+     TITLE HERE|
+|
+    INDENTED FIRST|
+  LINE OF A|
+  PARAGRAPH|
+|
+  HANGING INDENT|
+    FOR A LIST|
+    ITEM|
+|
+|
+  AFTER THE DIV|

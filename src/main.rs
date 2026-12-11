@@ -1,9 +1,10 @@
 //! louis-typeset: lay out XML into paged braille according to braille CSS.
-//! See PLAN.md. M3: print the translated box tree.
+//! See PLAN.md. M4: print the lines of braille.
 
 mod boxes;
 #[cfg(test)]
 mod fixtures;
+mod flow;
 mod style;
 mod translate;
 
@@ -54,7 +55,8 @@ fn run(args: &Args) -> Result<(), String> {
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }
-    print!("{}", translate::dump(&block));
+    // ponytail: fixed width until M5 reads it from @page
+    print!("{}", flow::dump(&flow::flow(&block, &styles, 40)));
     Ok(())
 }
 
