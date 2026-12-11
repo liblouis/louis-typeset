@@ -7,6 +7,9 @@ license = "LGPL-2.1-or-later"
 repository = "https://github.com/liblouis/louis-typeset"
 keywords = ["braille", "liblouis", "css", "typesetting", "pef"]
 categories = ["command-line-utilities", "accessibility", "text-processing"]
+# the plan, the fixtures the tests read and the release configuration matter only in
+# the repository
+exclude = ["PLAN.md", "tests/", "release.toml"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
