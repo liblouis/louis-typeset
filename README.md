@@ -5,8 +5,10 @@ using [louis-rs](https://github.com/liblouis/louis-rs) for translation. The outp
 [PEF](https://braillespecs.github.io/pef/pef-specification.html), BRF, or the pages
 as lines of Unicode braille.
 
-It is meant as a replacement for liblouisutdml, configured with CSS, as the DAISY
-Pipeline is, instead of semantic-action files. Contractions work across inline
+It is meant as a replacement for
+[liblouisutdml](https://github.com/liblouis/liblouisutdml), configured with CSS, as
+the [DAISY Pipeline](https://daisy.github.io/pipeline/) is, instead of
+semantic-action files. Contractions work across inline
 element boundaries (`wo<em>rd</em>`): each block's text is translated in one call and
 the braille is split back to the elements.
 
