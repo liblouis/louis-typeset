@@ -11,7 +11,14 @@
 //! `attr()` values, and `counter()` and `counters()` values, joined; and references
 //! and leaders, which layout fills in: `target-counter(attr(href), page)` or with a
 //! URL string, the number of the page the element with that id lands on, and
-//! `leader("⠄")`, braille cells that fill the line.
+//! `leader("⠄")`, braille cells that fill the line. `counter(volume)` and
+//! `counter(volumes)` are the number of the volume and of volumes, in a volume's front
+//! matter; elsewhere they are nothing.
+//!
+//! `flow: <name>` takes an element out of the book into the named flow, which
+//! `@volume`'s `@begin` places at the start of each volume. `-louis-references: volume`
+//! on an element leaves out, in each volume, its child blocks with references to no
+//! page of that volume, so that a contents list lists the volume's own chapters.
 //!
 //! An element with `display: list-item` is a block that increments the `list-item`
 //! counter, unless its `counter-increment` names that counter, and has a `::marker`,
@@ -120,6 +127,10 @@ pub struct Style {
     string_set: Vec<(String, Vec<Item>)>,
     counter_reset: Vec<(String, i32)>,
     counter_increment: Vec<(String, i32)>,
+    /// The named flow the element goes to, if not the book.
+    flow: Option<String>,
+    /// `-louis-references: volume`.
+    references_in_volume: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -157,10 +168,21 @@ enum Target {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Generated {
     Text(String),
-    /// The number of the page the element with this id lands on, in this style.
-    Reference(String, CounterStyle),
+    /// A number that layout knows, in this style.
+    Reference(Reference, CounterStyle),
     /// Braille cells repeated to fill the line.
     Leader(String),
+}
+
+/// A number that layout knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reference {
+    /// The number of the page the element with this id lands on.
+    Page(String),
+    /// The number of the volume.
+    Volume,
+    /// The number of volumes.
+    Volumes,
 }
 
 /// The text parts of `parts`, joined.
@@ -326,6 +348,16 @@ impl Style {
         &self.text_transform
     }
 
+    pub fn flow(&self) -> Option<&str> {
+        self.flow.as_deref()
+    }
+
+    /// Whether the element's child blocks are left out of a volume that none of their
+    /// references point into.
+    pub fn references_in_volume(&self) -> bool {
+        self.references_in_volume
+    }
+
     /// The style an element starts from: the inherited properties of its parent, the
     /// initial values of the others.
     fn inherit(parent: &Style) -> Style {
@@ -354,6 +386,8 @@ enum Declaration {
     PageBreakBefore(PageBreak),
     PageBreakAfter(PageBreak),
     AvoidBreakInside(bool),
+    Flow(Option<String>),
+    ReferencesInVolume(bool),
     Orphans(u32),
     Widows(u32),
     TextTransform(Vec<String>),
@@ -400,6 +434,18 @@ impl Declaration {
             "page-break-inside" => Declaration::AvoidBreakInside(match value {
                 "avoid" => true,
                 "auto" => false,
+                _ => return None,
+            }),
+            "flow" => Declaration::Flow(match value {
+                "normal" => None,
+                name if !name.is_empty() && !name.contains(char::is_whitespace) => {
+                    Some(name.to_string())
+                }
+                _ => return None,
+            }),
+            "-louis-references" => Declaration::ReferencesInVolume(match value {
+                "volume" => true,
+                "document" => false,
                 _ => return None,
             }),
             "orphans" => Declaration::Orphans(lines(value)?),
@@ -453,6 +499,8 @@ impl Declaration {
             Declaration::PageBreakBefore(v) => style.page_break_before = v,
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
             Declaration::AvoidBreakInside(v) => style.avoid_break_inside = v,
+            Declaration::Flow(v) => style.flow = v,
+            Declaration::ReferencesInVolume(v) => style.references_in_volume = v,
             Declaration::Orphans(v) => style.orphans = Some(v),
             Declaration::Widows(v) => style.widows = Some(v),
             Declaration::TextTransform(v) => style.text_transform = v,
@@ -645,6 +693,12 @@ fn resolve(items: &[Item], element: Node, counters: &Counters) -> Vec<Generated>
             let text: String = text.collect();
             Generated::Text(text.split_whitespace().collect::<Vec<_>>().join(" "))
         }
+        Item::Counter(name, style) if name == "volume" => {
+            Generated::Reference(Reference::Volume, *style)
+        }
+        Item::Counter(name, style) if name == "volumes" => {
+            Generated::Reference(Reference::Volumes, *style)
+        }
         Item::Counter(name, style) => Generated::Text(style.format(counters.get(name))),
         Item::Counters(name, separator, style) => {
             let values: Vec<_> = counters
@@ -659,7 +713,8 @@ fn resolve(items: &[Item], element: Node, counters: &Counters) -> Vec<Generated>
                 Target::Attr(name) => attribute(name),
                 Target::Url(url) => url.clone(),
             };
-            Generated::Reference(url.trim_start_matches('#').to_string(), *style)
+            let id = url.trim_start_matches('#').to_string();
+            Generated::Reference(Reference::Page(id), *style)
         }
         Item::Leader(pattern) => Generated::Leader(pattern.clone()),
     });
@@ -683,6 +738,8 @@ struct Rule {
 pub struct Stylesheet {
     rules: Vec<Rule>,
     page: Page,
+    /// The page of volumes' front matter.
+    front_page: Page,
     volumes: Volumes,
 }
 
@@ -712,13 +769,16 @@ impl Stylesheet {
             }));
         }
         rules.sort_by_key(|rule| rule.selector.specificity());
-        let (page, page_warnings) = Page::from_rules(&page_rules);
+        let (page, page_warnings) = Page::from_rules(&page_rules, None);
         warnings.extend(page_warnings);
         let (volumes, volume_warnings) = Volumes::from_rules(&page_rules);
         warnings.extend(volume_warnings);
+        // Its warnings are those of `page`'s rules and of its own.
+        let (front_page, _) = Page::from_rules(&page_rules, volumes.begin_page());
         let stylesheet = Stylesheet {
             rules,
             page,
+            front_page,
             volumes,
         };
         (stylesheet, warnings)
@@ -726,6 +786,10 @@ impl Stylesheet {
 
     pub fn page(&self) -> &Page {
         &self.page
+    }
+
+    pub fn front_page(&self) -> &Page {
+        &self.front_page
     }
 
     pub fn volumes(&self) -> &Volumes {
@@ -842,7 +906,7 @@ impl Styles {
                 }
                 let parts = resolve(items, node, &self.counters);
                 let targets = parts.iter().filter_map(|part| match part {
-                    Generated::Reference(id, _) => Some(id.clone()),
+                    Generated::Reference(Reference::Page(id), _) => Some(id.clone()),
                     _ => None,
                 });
                 self.styles.targets.extend(targets);
@@ -990,7 +1054,9 @@ pub fn show(parts: &[Generated]) -> String {
         .iter()
         .map(|part| match part {
             Generated::Text(text) => text.clone(),
-            Generated::Reference(id, _) => format!("<page #{id}>"),
+            Generated::Reference(Reference::Page(id), _) => format!("<page #{id}>"),
+            Generated::Reference(Reference::Volume, _) => "<volume>".to_string(),
+            Generated::Reference(Reference::Volumes, _) => "<volumes>".to_string(),
             Generated::Leader(pattern) => format!("<leader {pattern}>"),
         })
         .collect()
@@ -1037,6 +1103,12 @@ fn describe(style: &Style) -> String {
     }
     if style.avoid_break_inside {
         parts.push("page-break-inside: avoid".into());
+    }
+    if let Some(flow) = &style.flow {
+        parts.push(format!("flow: {flow}"));
+    }
+    if style.references_in_volume {
+        parts.push("-louis-references: volume".into());
     }
     for (name, value) in [("orphans", style.orphans), ("widows", style.widows)] {
         if let Some(value) = value {

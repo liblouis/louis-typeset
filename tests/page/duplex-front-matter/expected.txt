@@ -1,0 +1,57 @@
+=== volume 1
+--- page
+         P#A|
+BOOK #A OF|
+II|
+ONE ''''' #A|
+--- page
+         P#B|
+TWO ''''' #C|
+|
+|
+--- page
+          #A|
+ONE|
+A|
+|
+--- page
+          #B|
+B|
+|
+|
+--- page
+          #C|
+TWO|
+C|
+|
+--- page
+|
+|
+|
+|
+=== volume 2
+--- page
+         P#A|
+BOOK #B OF|
+II|
+THREE ''' #E|
+--- page
+|
+|
+|
+|
+--- page
+          #E|
+THREE|
+D|
+|
+--- page
+          #F|
+E|
+|
+|
+--- page
+          #G|
+F|
+|
+|

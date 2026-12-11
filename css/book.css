@@ -5,7 +5,11 @@
   @top-left { content: string(print-page) }
   @top-right { content: counter(page) }
 }
-@volume { max-length: 80; min-length: 40 }
+@volume {
+  max-length: 80;
+  min-length: 40;
+  @begin { content: flow(front) }
+}
 
 head, pagenum, noteref, note { display: none }
 pagenum { string-set: print-page content() }
@@ -18,3 +22,7 @@ em { text-transform: italic }
 /* the contents with braille page numbers instead of print ones */
 lic.pagenum { display: none }
 lic.entry a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }
+/* each volume starts with the title page and the volume's own contents */
+frontmatter { flow: front }
+docauthor::after { display: block; content: "Band " counter(volume) " von " counter(volumes) }
+level1.print_toc list { -louis-references: volume }

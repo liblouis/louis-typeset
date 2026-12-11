@@ -9,7 +9,13 @@
 //! start and end of the element; with `display: block`, a block holding only that
 //! segment; with `display: none`, nothing. A `::marker` is inline, before them.
 //!
-//! Generated content is text, references to the page of an element, and leaders.
+//! Generated content is text, references to the page of an element or to the volume,
+//! and leaders.
+//!
+//! Elements with a `flow` are left out of the book; a named flow is a block of those
+//! elements with that flow, in document order. Built for a volume, the child blocks of
+//! an element with `-louis-references: volume` are left out if they have references to
+//! pages and none to a page of that volume.
 //!
 //! An element that sets named strings (`string-set`) or that a reference points to
 //! leaves an anchor in the run where it starts, even with `display: none`, so that
@@ -22,7 +28,8 @@
 use roxmltree::{Document, Node};
 
 use crate::css::PseudoElement;
-use crate::style::{CounterStyle, Generated};
+use crate::css::PseudoElement as Pseudo;
+use crate::style::{CounterStyle, Generated, Reference};
 
 #[cfg(test)]
 use crate::style::label;
@@ -47,9 +54,9 @@ pub type Run<'a, 'input> = Vec<Inline<'a, 'input>>;
 /// What a run holds.
 pub enum Inline<'a, 'input> {
     Text(Segment<'a, 'input>),
-    /// The number of the page the element with an id lands on, in a counter style: a
-    /// segment whose text layout fills in.
-    Reference(Segment<'a, 'input>, String, CounterStyle),
+    /// A number that layout knows, in a counter style: a segment whose text layout
+    /// fills in.
+    Reference(Segment<'a, 'input>, Reference, CounterStyle),
     /// Braille cells repeated to fill the line.
     Leader(String),
     /// Where an element that sets named strings or that a reference points to starts.
@@ -151,12 +158,36 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
 
 impl<'a, 'input> Block<'a, 'input> {
     pub fn build(document: &'a Document<'input>, styles: &'a Styles) -> Block<'a, 'input> {
-        Block::new(document.root_element(), styles)
+        Block::new(document.root_element(), styles, &|_| true)
     }
 
-    fn new(node: Node<'a, 'input>, styles: &'a Styles) -> Block<'a, 'input> {
+    /// The named flow `name`, the root its block, for the volume whose pages
+    /// `in_volume` says a target's id is on.
+    pub fn build_flow(
+        document: &'a Document<'input>,
+        styles: &'a Styles,
+        name: &str,
+        in_volume: &dyn Fn(&str) -> bool,
+    ) -> Block<'a, 'input> {
+        let flowed = |node: Node| node.is_element() && styles.get(node).flow().is_some();
+        let children = document
+            .root_element()
+            .descendants()
+            .filter(|&node| flowed(node) && styles.get(node).flow() == Some(name))
+            .filter(|node| !node.ancestors().skip(1).any(flowed))
+            .filter(|&node| styles.get(node).display() != Display::None)
+            .map(|node| Content::Block(Block::new(node, styles, in_volume)))
+            .collect();
+        Block::with_children(document.root_element(), None, children)
+    }
+
+    fn new(
+        node: Node<'a, 'input>,
+        styles: &'a Styles,
+        in_volume: &dyn Fn(&str) -> bool,
+    ) -> Block<'a, 'input> {
         let mut children = Vec::new();
-        flow(node, styles, &mut children);
+        flow(node, styles, in_volume, &mut children);
         Block::with_children(node, None, children)
     }
 
@@ -194,9 +225,10 @@ impl<'a, 'input> Block<'a, 'input> {
                         segment_label(block.node, block.pseudo, s.node, s.pseudo)
                             + &format!("{:?}", s.text)
                     }
-                    Inline::Reference(s, id, _) => {
+                    Inline::Reference(s, reference, style) => {
+                        let parts = [Generated::Reference(reference.clone(), *style)];
                         segment_label(block.node, block.pseudo, s.node, s.pseudo)
-                            + &format!("<page #{id}>")
+                            + &crate::style::show(&parts)
                     }
                     Inline::Leader(pattern) => format!("<leader {pattern}>"),
                     Inline::Anchor(node) => format!("<anchor {}>", label(*node)),
@@ -223,6 +255,21 @@ pub fn segment_label(
     }
 }
 
+/// The ids the generated content of `node` and its descendants refers to pages of.
+fn references<'s>(node: Node, styles: &'s Styles) -> impl Iterator<Item = &'s str> {
+    let pseudos = [Pseudo::Marker, Pseudo::Before, Pseudo::After];
+    let elements: Vec<Node> = node.descendants().filter(Node::is_element).collect();
+    elements
+        .into_iter()
+        .flat_map(move |element| pseudos.map(|pseudo| styles.pseudo(element, pseudo)))
+        .flatten()
+        .flat_map(|(_, parts)| parts)
+        .filter_map(|part| match part {
+            Generated::Reference(Reference::Page(id), _) => Some(id.as_str()),
+            _ => None,
+        })
+}
+
 /// Add `inline` to the last run of `children`, or as a new run.
 fn push<'a, 'input>(
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
@@ -239,6 +286,7 @@ fn push<'a, 'input>(
 fn flow<'a, 'input>(
     node: Node<'a, 'input>,
     styles: &'a Styles,
+    in_volume: &dyn Fn(&str) -> bool,
     children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
 ) {
     let generated = |pseudo, children: &mut Vec<_>| {
@@ -252,7 +300,9 @@ fn flow<'a, 'input>(
         };
         let items = parts.iter().map(|part| match part {
             Generated::Text(text) => Inline::Text(segment(text)),
-            Generated::Reference(id, style) => Inline::Reference(segment(""), id.clone(), *style),
+            Generated::Reference(reference, style) => {
+                Inline::Reference(segment(""), reference.clone(), *style)
+            }
             Generated::Leader(pattern) => Inline::Leader(pattern.clone()),
         });
         let display = match pseudo {
@@ -273,6 +323,13 @@ fn flow<'a, 'input>(
         }
     };
     let anchored = |node| !styles.strings(node).is_empty() || styles.target(node).is_some();
+    // A child block of a contents list that refers to no page of the volume.
+    let left_out = |child: Node| {
+        let ids: Vec<&str> = references(child, styles).collect();
+        styles.get(node).references_in_volume()
+            && !ids.is_empty()
+            && !ids.iter().any(|id| in_volume(id))
+    };
     if anchored(node) {
         push(children, Inline::Anchor(node));
     }
@@ -288,13 +345,14 @@ fn flow<'a, 'input>(
                     text: text.to_string(),
                 }),
             );
-        } else if child.is_element() {
+        } else if child.is_element() && styles.get(child).flow().is_none() {
             match styles.get(child).display() {
                 Display::None if anchored(child) => push(children, Inline::Anchor(child)),
                 Display::None => {}
-                Display::Inline => flow(child, styles, children),
+                Display::Inline => flow(child, styles, in_volume, children),
+                Display::Block | Display::ListItem if left_out(child) => {}
                 Display::Block | Display::ListItem => {
-                    children.push(Content::Block(Block::new(child, styles)))
+                    children.push(Content::Block(Block::new(child, styles, in_volume)))
                 }
             }
         }

@@ -45,7 +45,7 @@ pub enum Mark {
 /// Marks in the order they are set.
 pub type Marks = Vec<Mark>;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
     /// A line of cells, empty for a blank line, its marks, and whether a page may
     /// not end after it.
@@ -379,7 +379,7 @@ mod tests {
                 &Block::build(document, styles),
                 styles,
                 &translator,
-                &Default::default(),
+                &|_| None,
             );
             let hyphen: Vec<char> = translator.translate("-").chars().collect();
             crate::fixtures::ascii(&dump(&flow(&block, styles, 20, &hyphen)))

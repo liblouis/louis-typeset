@@ -14,7 +14,6 @@ mod volume;
 
 use std::process::ExitCode;
 
-use boxes::Block;
 use clap::Parser;
 use louis::{Direction, Translator};
 use style::{Styles, Stylesheet};
@@ -62,8 +61,8 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", args.input))?;
 
     let styles = Styles::compute(&document, &stylesheet);
-    let block = Block::build(&document, &styles);
-    let (pages, warnings) = page::typeset(&block, &styles, &translator, page, stylesheet.volumes());
+    let (pages, warnings) =
+        page::typeset(&document, &styles, &stylesheet, &translator, args.duplex);
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }

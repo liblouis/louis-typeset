@@ -11,15 +11,24 @@
 //!
 //! Pages are numbered through the book, so a volume split does not move a page
 //! reference.
+//!
+//! `@begin` in `@volume` gives each volume's front matter: `content: flow(name) ...`,
+//! the named flows in order, laid out for that volume on pages of their own, by the
+//! `@page` rules named by `page: <name>`, if given. Front matter pages are numbered
+//! from 1 in each volume and are not counted in `max-length`. Double-sided, a blank
+//! page follows an odd number of them.
 
 use std::ops::Range;
 
 use crate::css::PageRule;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Volumes {
     max_length: Option<usize>,
     min_length: usize,
+    /// The named flows of the front matter, and the name of its pages.
+    begin: Vec<String>,
+    begin_page: Option<String>,
 }
 
 impl Volumes {
@@ -47,11 +56,37 @@ impl Volumes {
                     )),
                 }
             }
-            for (name, _) in &rule.margin_boxes {
-                warnings.push(format!("@volume: @{name} is not supported"));
+            for (name, declarations) in &rule.margin_boxes {
+                if name != "begin" {
+                    warnings.push(format!("@volume: @{name} is not supported"));
+                    continue;
+                }
+                for d in declarations {
+                    match (d.name.as_str(), flows(&d.value), d.value.trim()) {
+                        ("content", Some(flows), _) => volumes.begin = flows,
+                        ("page", _, "auto") => volumes.begin_page = None,
+                        ("page", _, name) if !name.contains(char::is_whitespace) => {
+                            volumes.begin_page = Some(name.to_string())
+                        }
+                        _ => warnings.push(format!(
+                            "@begin: unsupported declaration {}: {}",
+                            d.name, d.value
+                        )),
+                    }
+                }
             }
         }
         (volumes, warnings)
+    }
+
+    /// The named flows of each volume's front matter.
+    pub fn begin(&self) -> &[String] {
+        &self.begin
+    }
+
+    /// The name of the front matter's pages, if they are named.
+    pub fn begin_page(&self) -> Option<&str> {
+        self.begin_page.as_deref()
     }
 
     /// The pages of each volume, for a book whose pages each start after a forced page
@@ -75,6 +110,20 @@ impl Volumes {
             })
             .unwrap_or_else(|| std::iter::once(0..pages).collect())
     }
+}
+
+/// The names in `flow(name) ...`, `none` for none; `None` if it has anything else.
+fn flows(value: &str) -> Option<Vec<String>> {
+    if value.trim() == "none" {
+        return Some(Vec::new());
+    }
+    value
+        .split_whitespace()
+        .map(|item| {
+            let name = item.strip_prefix("flow(")?.strip_suffix(')')?;
+            Some(name.to_string()).filter(|name| !name.is_empty())
+        })
+        .collect()
 }
 
 /// The cheapest split of `pages` pages into `count` volumes of `min` to `max` pages, if
@@ -131,6 +180,7 @@ mod tests {
         Volumes {
             max_length: Some(max),
             min_length: min,
+            ..Volumes::default()
         }
     }
 

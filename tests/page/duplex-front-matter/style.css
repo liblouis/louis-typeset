@@ -1,0 +1,13 @@
+/* each volume starts with the front matter flow: the title, the volume number and
+   a contents list of the volume's own chapters, on pages named front, numbered from
+   1 in each volume and followed by a blank page if odd */
+@page { size: 12 4; margin-top: 1; @top-right { content: counter(page) } }
+@page front { @top-right { content: "p" counter(page) } }
+@volume { max-length: 4; @begin { content: flow(front); page: front } }
+front { flow: front }
+front, title, toc, a, h, p { display: block }
+title::after { content: " " counter(volume) " of " counter(volumes, lower-roman) }
+toc { -louis-references: volume }
+a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }
+h { page-break-before: right }
+p + p { page-break-before: always }

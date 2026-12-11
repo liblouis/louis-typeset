@@ -6,7 +6,9 @@
 //! in the first line of the top margin or the last line of the bottom margin. Their
 //! `content` is strings, `counter(page)` and `string(name)`, translated together, or
 //! `none`. `@page :left` and `@page :right` take margin boxes for left and right pages,
-//! over those of `@page`.
+//! over those of `@page`. A named page, such as `@page front` and `@page front:left`
+//! for the pages `@volume`'s `@begin` names, takes those of the rules without a name
+//! and its own over them.
 //!
 //! Pages are double-sided if the embosser is asked to emboss both sides: then odd pages
 //! are right pages and even ones left pages, and a page break to a side starts a blank
@@ -31,9 +33,9 @@
 use crate::boxes::Block;
 use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line, Mark, flow};
-use crate::style::{PageBreak, Styles};
+use crate::style::{PageBreak, Reference, Styles, Stylesheet};
 use crate::translate::translate;
-use crate::volume::Volumes;
+use roxmltree::Document;
 
 use louis::Translator;
 use std::collections::{BTreeMap, HashMap};
@@ -125,21 +127,29 @@ impl Page {
         Page { duplex, ..self }
     }
 
-    /// The page the `@page` rules give, later declarations winning and those of
-    /// `:left` and `:right` over those of none, with a warning for everything not
-    /// supported.
-    pub fn from_rules(rules: &[PageRule]) -> (Page, Vec<String>) {
+    /// The page the `@page` rules give, or the page named `name`, later declarations
+    /// winning, those of `:left` and `:right` over those of none, and those of the name
+    /// over those without, with a warning for everything not supported.
+    pub fn from_rules(rules: &[PageRule], name: Option<&str>) -> (Page, Vec<String>) {
         let mut page = Page::default();
         let mut warnings = Vec::new();
-        let rules: Vec<&PageRule> = rules.iter().filter(|rule| rule.name == "page").collect();
-        let cascade = ["", ":left", ":right"].into_iter().flat_map(|prelude| {
-            let rules = rules.iter().filter(move |rule| rule.prelude == prelude);
-            rules.map(move |rule| (prelude, rule))
+        let rules: Vec<(String, &PageRule)> = rules
+            .iter()
+            .filter(|rule| rule.name == "page")
+            .map(|rule| (rule.prelude.split_whitespace().collect(), rule))
+            .collect();
+        let names = std::iter::once("").chain(name);
+        let preludes: Vec<String> = names
+            .flat_map(|name| ["", ":left", ":right"].map(|side| format!("{name}{side}")))
+            .collect();
+        let cascade = preludes.iter().flat_map(|prelude| {
+            let rules = rules.iter().filter(move |(p, _)| p == prelude);
+            rules.map(move |(_, rule)| (prelude.as_str(), *rule))
         });
         for (prelude, rule) in cascade {
-            match prelude {
-                "" => page.read_declarations(&rule.declarations, &mut warnings),
-                _ => warnings.extend(rule.declarations.iter().map(|d| {
+            match prelude.contains(':') {
+                false => page.read_declarations(&rule.declarations, &mut warnings),
+                true => warnings.extend(rule.declarations.iter().map(|d| {
                     format!(
                         "@page {prelude}: unsupported declaration {}: {}",
                         d.name, d.value
@@ -150,9 +160,9 @@ impl Page {
                 page.read_margin_box(prelude, name, declarations, &mut warnings);
             }
         }
-        for rule in rules_with_other_selectors(&rules) {
+        for (_, rule) in rules.iter().filter(|(prelude, _)| !supported(prelude)) {
             warnings.push(format!(
-                "@page {}: page selectors other than :left and :right are not supported",
+                "@page {}: page selectors other than names, :left and :right are not supported",
                 rule.prelude
             ));
         }
@@ -214,8 +224,8 @@ impl Page {
                         content,
                     };
                     let sides = match prelude {
-                        ":left" => vec![&mut self.left],
-                        ":right" => vec![&mut self.right],
+                        _ if prelude.ends_with(":left") => vec![&mut self.left],
+                        _ if prelude.ends_with(":right") => vec![&mut self.right],
                         _ => vec![&mut self.left, &mut self.right],
                     };
                     for boxes in sides {
@@ -352,18 +362,28 @@ fn body(
 }
 
 /// The book typeset into volumes of pages, with the warnings: translated, laid out and
-/// paginated until the pages of the targets settle, then split into volumes.
+/// paginated until the pages of the targets settle, then split into volumes, each
+/// after its front matter. Pages are double-sided if `duplex`.
 pub fn typeset(
-    block: &Block,
+    document: &Document,
     styles: &Styles,
+    stylesheet: &Stylesheet,
     translator: &Translator,
-    page: &Page,
-    volumes: &Volumes,
+    duplex: bool,
 ) -> (Vec<Volume>, Vec<String>) {
+    let page = &stylesheet.page().clone().with_duplex(duplex);
+    let block = Block::build(document, styles);
     let hyphen: Vec<char> = translator.translate("-").chars().collect();
-    let pass = |facts: &Facts| {
-        let (braille, warnings) = translate(block, styles, translator, facts);
+    let lay_out = |block: &Block, page: &Page, number: &dyn Fn(&Reference) -> Option<usize>| {
+        let (braille, warnings) = translate(block, styles, translator, number);
         let lines = flow(&braille, styles, page.width(), &hyphen);
+        (lines, warnings)
+    };
+    let pass = |facts: &Facts| {
+        let (lines, warnings) = lay_out(&block, page, &|reference| match reference {
+            Reference::Page(id) => facts.get(id).copied(),
+            Reference::Volume | Reference::Volumes => None,
+        });
         let (pages, forced, found) = paginate(&lines, page, |text| translator.translate(text));
         ((pages, forced), found, warnings)
     };
@@ -386,10 +406,47 @@ pub fn typeset(
             "page references did not settle after {PASSES} layouts"
         ));
     }
-    let volumes = volumes
-        .split(&forced, page.duplex)
-        .into_iter()
-        .map(|range| pages[range].to_vec())
+
+    let volumes = stylesheet.volumes();
+    let ranges = volumes.split(&forced, duplex);
+    let front_page = &stylesheet.front_page().clone().with_duplex(duplex);
+    // A volume's front matter: its flows, each starting a page.
+    let front = |k: usize| {
+        let range = &ranges[k];
+        let in_volume = |id: &str| {
+            found
+                .get(id)
+                .is_some_and(|page| range.contains(&(page - 1)))
+        };
+        let number = |reference: &Reference| match reference {
+            Reference::Page(id) => found.get(id).copied(),
+            Reference::Volume => Some(k + 1),
+            Reference::Volumes => Some(ranges.len()),
+        };
+        let flows = volumes.begin().iter().map(|name| {
+            let block = Block::build_flow(document, styles, name, &in_volume);
+            lay_out(&block, front_page, &number)
+        });
+        let (lines, warnings): (Vec<Vec<Line>>, Vec<Vec<String>>) = flows.unzip();
+        let lines = lines.join(&Line::PageBreak(PageBreak::Always));
+        let (pages, ..) = paginate(&lines, front_page, |text| translator.translate(text));
+        // Double-sided, the book's pages go on starting on a right page.
+        let blank =
+            (duplex && pages.len() % 2 == 1).then(|| vec![String::new(); front_page.height]);
+        (pages.into_iter().chain(blank), warnings.concat())
+    };
+    let volumes = (0..ranges.len())
+        .map(|k| {
+            let (front, front_warnings) = front(k);
+            for warning in front_warnings {
+                if !warnings.contains(&warning) {
+                    warnings.push(warning);
+                }
+            }
+            front
+                .chain(pages[ranges[k].clone()].iter().cloned())
+                .collect()
+        })
         .collect();
     (volumes, warnings)
 }
@@ -538,13 +595,14 @@ fn place(cells: &str, align: Align, width: usize) -> String {
         .collect()
 }
 
-/// The `@page` rules whose selector is neither none, `:left` nor `:right`.
-fn rules_with_other_selectors<'r>(rules: &[&'r PageRule]) -> impl Iterator<Item = &'r PageRule> {
-    let supported = |prelude: &str| matches!(prelude, "" | ":left" | ":right");
-    rules
-        .iter()
-        .copied()
-        .filter(move |rule| !supported(&rule.prelude))
+/// Whether a page selector is supported: a name or none, then `:left`, `:right` or
+/// nothing.
+fn supported(prelude: &str) -> bool {
+    let name = prelude
+        .strip_suffix(":left")
+        .or_else(|| prelude.strip_suffix(":right"))
+        .unwrap_or(prelude);
+    !name.contains(':')
 }
 
 /// The pages, each line as it is, pages separated by a form feed and volumes by two.
@@ -562,7 +620,6 @@ pub fn dump(volumes: &[Volume]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boxes::Block;
     use louis::{Direction, Translator};
 
     /// Each page after a `--- page` line, in braille ASCII
@@ -576,17 +633,9 @@ mod tests {
             let duplex = dir
                 .file_name()
                 .is_some_and(|n| n.to_string_lossy().starts_with("duplex"));
-            let page = &stylesheet.page().clone().with_duplex(duplex);
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
-            let volumes = stylesheet.volumes();
-            let (volumes, warnings) = typeset(
-                &Block::build(document, styles),
-                styles,
-                &translator,
-                page,
-                volumes,
-            );
+            let (volumes, warnings) = typeset(document, styles, &stylesheet, &translator, duplex);
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             // Volumes are shown only if there is more than one.
             let volume = |k: usize| match volumes.len() {

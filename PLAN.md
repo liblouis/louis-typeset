@@ -68,7 +68,6 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 
 | Left out                                | Add when                                                  |
 |-----------------------------------------|-----------------------------------------------------------|
-| a volume's front matter and contents    | next: per ADR-0017, inside the fixpoint                   |
 | BRF                                     | someone needs it; louis-rs has `with_braille_encoding`    |
 | tables                                  | the second document or a user needs them                  |
 | translation table per element           | computer braille for URLs and code, uncontracted passages |
@@ -123,3 +122,10 @@ Size: about 2.5-3k lines of Rust.
   then the most even. Double-sided, a volume starts on a right page. Page numbers run
   through the book. Each volume is a PEF `<volume>`; `--text` separates volumes by
   two form feeds.
+- Front matter: `flow: <name>` takes elements out of the book into a named flow;
+  `@volume { @begin { content: flow(name); page: <name> } }` lays the flows out at
+  the start of each volume, on pages of their own named by `page` (`@page front`).
+  `counter(volume)` and `counter(volumes)` there; `-louis-references: volume` leaves
+  out the child blocks that refer to no page of the volume. Front matter pages are
+  numbered from 1 in each volume and do not count for `max-length`, so they do not
+  move the book's pages and need no fixpoint.

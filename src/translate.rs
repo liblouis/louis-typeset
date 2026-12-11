@@ -13,8 +13,8 @@
 //! A line may break at a space of the text, unless a rule translates it together with
 //! a neighbouring character: its braille is then not a word gap.
 //!
-//! A reference becomes the number of the page its target is on, as far as the pages
-//! are known, else nothing; it is translated with the text around it. A leader becomes
+//! A reference becomes its number, the page its target is on or the volume, as far as
+//! it is known, else nothing; it is translated with the text around it. A leader becomes
 //! one cell in the braille, a placeholder that line breaking expands.
 //!
 //! A word may also be hyphenated, where `hyphens` allows: at its soft hyphens, which
@@ -32,8 +32,7 @@ use roxmltree::Node;
 
 use crate::boxes::{Block, Inline, Run};
 use crate::css::PseudoElement;
-use crate::page::Facts;
-use crate::style::{Hyphens, Styles, label};
+use crate::style::{Hyphens, Reference, Styles, label};
 
 /// The placeholder cell of the first leader of a run, in a private use plane.
 const LEADER: u32 = 0xF0000;
@@ -118,21 +117,21 @@ impl<'a, 'input> Braille<'a, 'input> {
     }
 }
 
-/// Translate every run of `block`, references to the pages in `facts`, with a warning
+/// Translate every run of `block`, each reference to the number `number` gives, with a warning
 /// per emphasis class the table does not declare and per language without a
 /// hyphenation dictionary.
 pub fn translate<'a, 'input>(
     block: &Block<'a, 'input>,
     styles: &Styles,
     translator: &Translator,
-    facts: &Facts,
+    number: &dyn Fn(&Reference) -> Option<usize>,
 ) -> (Block<'a, 'input, Braille<'a, 'input>>, Vec<String>) {
     let declared: BTreeSet<&str> = translator.emphasis_classes().collect();
     let mut warnings = undeclared(block, styles, &declared);
     let (dictionaries, missing) = dictionaries(block, styles);
     warnings.extend(missing);
     let block = block
-        .map_runs(&|run| translate_run(run, styles, translator, &declared, &dictionaries, facts));
+        .map_runs(&|run| translate_run(run, styles, translator, &declared, &dictionaries, number));
     (block, warnings)
 }
 
@@ -214,7 +213,7 @@ fn translate_run<'a, 'input>(
     translator: &Translator,
     declared: &BTreeSet<&str>,
     dictionaries: &Dictionaries,
-    facts: &Facts,
+    number: &dyn Fn(&Reference) -> Option<usize>,
 ) -> Braille<'a, 'input> {
     let segments: Vec<_> = run.iter().filter_map(Inline::segment).collect();
     let mut text = String::new();
@@ -230,9 +229,9 @@ fn translate_run<'a, 'input>(
     for inline in run {
         let (segment, segment_text) = match inline {
             Inline::Text(segment) => (segment, segment.text().to_string()),
-            Inline::Reference(segment, id, counter_style) => {
-                let page = facts.get(id).map(|&page| counter_style.format(page as i32));
-                (segment, page.unwrap_or_default())
+            Inline::Reference(segment, reference, counter_style) => {
+                let n = number(reference).map(|n| counter_style.format(n as i32));
+                (segment, n.unwrap_or_default())
             }
             Inline::Leader(pattern) => {
                 leaders.push((owners.len(), pattern.chars().collect::<Vec<_>>()));
@@ -424,7 +423,7 @@ mod tests {
                 &Block::build(document, styles),
                 styles,
                 &translator,
-                &Default::default(),
+                &|_| None,
             );
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             warnings + &dump(&block)
