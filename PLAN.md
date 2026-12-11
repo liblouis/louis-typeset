@@ -70,7 +70,7 @@ depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
 |-----------------------------------------|-----------------------------------------------------------|
 | BRF                                     | someone needs it; louis-rs has `with_braille_encoding`    |
 | tables                                  | the second document or a user needs them                  |
-| translation table per element           | computer braille for URLs and code, uncontracted passages |
+| a translation table per language        | it is settled how a table is chosen; see below            |
 
 Size: about 2.5-3k lines of Rust.
 
@@ -129,3 +129,15 @@ Size: about 2.5-3k lines of Rust.
   out the child blocks that refer to no page of the volume. Front matter pages are
   numbered from 1 in each volume and do not count for `max-length`, so they do not
   move the book's pages and need no fixpoint.
+- Computer braille: `text-transform: computer_braille`, with the main table's `comp6`
+  rules between `begcomp` and `endcomp`; no table change. It needs louis-rs 1935b53
+  and 64e950f: the louis-rs dependency is a path until a release has them, and
+  louis-typeset can be published only after that.
+- Not yet: a translation table per language. Prior art: DAISY Pipeline picks the
+  main table with a liblouis metadata query and switches only by CSS
+  (`@text-transform name { locale: en }`, the main query with that feature
+  replaced), not by `xml:lang`; the SBS module keeps foreign passages in the German
+  tables, uncontracted; liblouisutdml changes tables by file name (`changetable`).
+  Open: whether `xml:lang` picks a table, by which query, and the contraction of
+  foreign passages. Translating each stretch of a run with its own table is drafted
+  in a stash.
