@@ -2,8 +2,8 @@
 
 Lays out XML documents into paged braille according to a braille CSS stylesheet,
 using [louis-rs](https://github.com/liblouis/louis-rs) for translation. The output is
-[PEF](https://braillespecs.github.io/pef/pef-specification.html), or the pages as
-lines of Unicode braille.
+[PEF](https://braillespecs.github.io/pef/pef-specification.html), BRF, or the pages
+as lines of Unicode braille.
 
 It is meant as a replacement for liblouisutdml, configured with CSS, as the DAISY
 Pipeline is, instead of semantic-action files. Contractions work across inline
@@ -33,6 +33,12 @@ changes that are not released yet.
 - `--css`: the stylesheet
 - `--text`: the pages as Unicode braille, a form feed between pages and two between
   volumes, instead of PEF
+- `--brf`: the pages as BRF, with CR LF line ends and a form feed after each page,
+  all volumes in one file; double-sided, a volume with an odd number of pages gets
+  a blank page
+- `--braille-encoding`: for `--brf`, a liblouis display table (`.dis`) saying which
+  characters stand for the cells, `en-us-brf.dis` (braille ASCII) by default; a
+  cell it has no character for stays Unicode braille, with a warning
 - `--duplex`: double-sided; odd pages are right pages
 
 With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as

@@ -74,7 +74,6 @@ with `git diff`.
 
 | Left out                                | Add when                                                  |
 |-----------------------------------------|-----------------------------------------------------------|
-| BRF                                     | someone needs it; louis-rs has `with_braille_encoding`    |
 | tables                                  | the second document or a user needs them                  |
 | a translation table per language        | it is settled how a table is chosen; see below            |
 
@@ -137,6 +136,12 @@ Size: about 2.5-3k lines of Rust.
   and do not count for `max-length`, so they do not move the book's pages and need no
   fixpoint. `@volume:first` overrides lengths and areas for the first volume; margin
   boxes take `counter(volume)` and `counter(volumes)`.
+- BRF: `--brf` writes the pages with CR LF line ends, a form feed after each page,
+  all volumes in one file; double-sided, a volume of an odd number of pages is
+  padded with a blank page. `--braille-encoding` names the display table,
+  `en-us-brf.dis` by default. Layout works on Unicode braille, so the encoding is
+  applied to the finished pages with louis-rs's `Encoder`, not during translation.
+  Not yet: a file per volume.
 - Computer braille: `text-transform: computer_braille`, with the main table's `comp6`
   rules between `begcomp` and `endcomp`; no table change. It needs louis-rs 1935b53
   and 64e950f: the louis-rs dependency is a path until a release has them, and
