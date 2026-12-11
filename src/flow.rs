@@ -45,22 +45,29 @@ fn layout(
     right: usize,
 ) -> Vec<Event> {
     let style = styles.get(block.node());
-    let left = left + style.margin_left as usize;
-    let right = right + style.margin_right as usize;
+    let left = left + style.margin_left() as usize;
+    let right = right + style.margin_right() as usize;
     let content = block.children().iter().flat_map(|content| match content {
         Content::Block(child) => layout(child, styles, width, left, right),
         Content::Run(run) => {
-            let lines = break_lines(run, width, left, right, style.text_indent, style.text_align);
+            let lines = break_lines(
+                run,
+                width,
+                left,
+                right,
+                style.text_indent(),
+                style.text_align(),
+            );
             lines.into_iter().map(Event::Line).collect()
         }
     });
-    let before = style.page_break_before.then_some(Event::PageBreak);
-    let after = style.page_break_after.then_some(Event::PageBreak);
+    let before = style.page_break_before().then_some(Event::PageBreak);
+    let after = style.page_break_after().then_some(Event::PageBreak);
     before
         .into_iter()
-        .chain([Event::Margin(style.margin_top)])
+        .chain([Event::Margin(style.margin_top())])
         .chain(content)
-        .chain([Event::Margin(style.margin_bottom)])
+        .chain([Event::Margin(style.margin_bottom())])
         .chain(after)
         .collect()
 }
@@ -136,6 +143,7 @@ fn break_lines(
 }
 
 /// The lines, a page break as `<page break>`.
+#[cfg(test)]
 pub fn dump(lines: &[Line]) -> String {
     lines
         .iter()
@@ -152,18 +160,6 @@ mod tests {
     use crate::translate::translate;
     use louis::{Direction, Translator};
 
-    /// Braille ASCII, as in BRF, for the six-dot cells U+2800 to U+283F.
-    const ASCII: &str = " A1B'K2L@CIF/MSP\"E3H9O6R^DJG>NTQ,*5<-U8V.%[$+X!&;:4\\0Z7(_?W]#Y)=";
-
-    fn ascii(text: &str) -> String {
-        text.chars()
-            .map(|c| match (c as u32).checked_sub(0x2800) {
-                Some(dots) if dots < 64 => ASCII.as_bytes()[dots as usize] as char,
-                _ => c,
-            })
-            .collect()
-    }
-
     /// Lines 20 cells wide, written in braille ASCII and ending with `|`. Each fixture
     /// also holds `table.utb`, a table without includes.
     #[test]
@@ -172,11 +168,7 @@ mod tests {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
             let (block, _) = translate(Block::build(document, styles), styles, &translator);
-            let lines = dump(&flow(&block, styles, 20));
-            lines
-                .lines()
-                .map(|line| format!("{}|\n", ascii(line)))
-                .collect()
+            crate::fixtures::ascii(&dump(&flow(&block, styles, 20)))
         });
     }
 }

@@ -32,3 +32,23 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
         }
     }
 }
+
+/// Braille ASCII, as in BRF, for the six-dot cells U+2800 to U+283F.
+const ASCII: &str = " A1B'K2L@CIF/MSP\"E3H9O6R^DJG>NTQ,*5<-U8V.%[$+X!&;:4\\0Z7(_?W]#Y)=";
+
+/// `text` with its braille in braille ASCII and each line ending with `|`, so that
+/// expected output reads as text and shows where lines end.
+pub fn ascii(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let line: String = line
+                .chars()
+                .map(|c| match (c as u32).checked_sub(0x2800) {
+                    Some(dots) if dots < 64 => ASCII.as_bytes()[dots as usize] as char,
+                    _ => c,
+                })
+                .collect();
+            line + "|\n"
+        })
+        .collect()
+}

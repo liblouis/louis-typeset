@@ -81,7 +81,7 @@ fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<
         .runs()
         .flatten()
         .flat_map(|segment| {
-            let classes = &styles.get(segment.node()).text_transform;
+            let classes = &styles.get(segment.node()).text_transform();
             classes
                 .iter()
                 .filter(|class| !declared.contains(class.as_str()))
@@ -108,7 +108,7 @@ fn translate_run<'a, 'input>(
     let mut length = 0;
     for segment in &run {
         let range = length..length + segment.text().chars().count();
-        let classes = &styles.get(segment.node()).text_transform;
+        let classes = &styles.get(segment.node()).text_transform();
         spans.extend(
             classes
                 .iter()

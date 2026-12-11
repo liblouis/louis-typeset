@@ -1,0 +1,2 @@
+@page { size: 12 5; margin-bottom: 2; @bottom-center { content: counter(page) } }
+p { display: block }

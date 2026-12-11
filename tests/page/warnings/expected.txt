@@ -1,0 +1,32 @@
+warning: @page: unsupported margin box @top-middle
+warning: @bottom-left: unsupported declaration content: counter(pages)
+warning: @page: unsupported declaration size: a4
+warning: @page: unsupported declaration margin-left: 2
+warning: @page :left: page selectors are not supported
+warning: @page: the page number has no room, margin-bottom is 0
+--- page
+|
+TEXT|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|

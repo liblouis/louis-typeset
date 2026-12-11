@@ -1,10 +1,11 @@
 //! louis-typeset: lay out XML into paged braille according to braille CSS.
-//! See PLAN.md. M4: print the lines of braille.
+//! See PLAN.md. M5: print the pages, separated by form feeds.
 
 mod boxes;
 #[cfg(test)]
 mod fixtures;
 mod flow;
+mod page;
 mod style;
 mod translate;
 
@@ -36,7 +37,9 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
 
     let css = read(&args.css)?;
-    let (stylesheet, warnings) = Stylesheet::parse(&css);
+    let (stylesheet, mut warnings) = Stylesheet::parse(&css);
+    let (page, page_warnings) = page::Page::parse(&css);
+    warnings.extend(page_warnings);
     for warning in warnings {
         eprintln!("{}: {warning}", args.css);
     }
@@ -55,8 +58,9 @@ fn run(args: &Args) -> Result<(), String> {
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }
-    // ponytail: fixed width until M5 reads it from @page
-    print!("{}", flow::dump(&flow::flow(&block, &styles, 40)));
+    let lines = flow::flow(&block, &styles, page.width());
+    let pages = page::paginate(&lines, &page, |n| translator.translate(&n.to_string()));
+    print!("{}", page::dump(&pages));
     Ok(())
 }
 

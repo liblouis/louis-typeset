@@ -1,0 +1,8 @@
+/* pages of 3 body lines; the margin after a full page is dropped, after a forced break kept */
+@page {
+  size: 20 4;
+  margin-top: 1;
+  @top-right { content: counter(page) }
+}
+p { display: block; margin-top: 1 }
+h { display: block; page-break-before: always; margin-top: 1 }

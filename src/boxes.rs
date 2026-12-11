@@ -161,7 +161,7 @@ fn flow<'a, 'input>(
                 _ => children.push(Content::Run(vec![segment])),
             }
         } else if child.is_element() {
-            match styles.get(child).display {
+            match styles.get(child).display() {
                 Display::None => {}
                 Display::Inline => flow(child, styles, children),
                 Display::Block => children.push(Content::Block(Block::new(child, styles))),

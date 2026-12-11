@@ -1,0 +1,25 @@
+--- page
+                  #A|
+|
+ONE TWO THREE FOUR|
+FIVE SIX SEVEN EIGHT|
+--- page
+                  #B|
+NINE TEN ELEVEN|
+TWELVE THIRTEEN|
+FOURTEEN FIFTEEN|
+--- page
+                  #C|
+AFTER A MARGIN|
+|
+|
+--- page
+                  #D|
+|
+FORCED|
+|
+--- page
+                  #E|
+LAST|
+|
+|

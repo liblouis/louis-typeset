@@ -1,4 +1,10 @@
-/* Stylesheet for Kleinere Novellen (DTBook). M3: cascade, boxes and translation. */
+/* Stylesheet for Kleinere Novellen (DTBook). M5: everything but the PEF output. */
+@page {
+  size: 40 25;
+  margin-top: 1;
+  @top-right { content: counter(page) }
+}
+
 head, pagenum, noteref, note { display: none }
 level1, level2, level3, h1, h2, h3, p, list, li, doctitle, docauthor { display: block }
 h1 { page-break-before: always; text-align: center; margin-bottom: 1 }

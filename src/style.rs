@@ -30,24 +30,64 @@ pub enum TextAlign {
 /// vertically.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Style {
-    pub display: Display,
-    pub margin_top: u32,
-    pub margin_bottom: u32,
-    pub margin_left: u32,
-    pub margin_right: u32,
+    display: Display,
+    margin_top: u32,
+    margin_bottom: u32,
+    margin_left: u32,
+    margin_right: u32,
     /// Inherited.
-    pub text_indent: i32,
+    text_indent: i32,
     /// Inherited.
-    pub text_align: TextAlign,
-    pub page_break_before: bool,
-    pub page_break_after: bool,
+    text_align: TextAlign,
+    page_break_before: bool,
+    page_break_after: bool,
     /// Emphasis classes of the table, such as `italic`, as written in the stylesheet;
     /// empty for `auto`. Inherited cumulatively, as braille CSS specifies: an element's
     /// own keywords, then its parent's, without duplicates.
-    pub text_transform: Vec<String>,
+    text_transform: Vec<String>,
 }
 
 impl Style {
+    pub fn display(&self) -> Display {
+        self.display
+    }
+
+    pub fn margin_top(&self) -> u32 {
+        self.margin_top
+    }
+
+    pub fn margin_bottom(&self) -> u32 {
+        self.margin_bottom
+    }
+
+    pub fn margin_left(&self) -> u32 {
+        self.margin_left
+    }
+
+    pub fn margin_right(&self) -> u32 {
+        self.margin_right
+    }
+
+    pub fn text_indent(&self) -> i32 {
+        self.text_indent
+    }
+
+    pub fn text_align(&self) -> TextAlign {
+        self.text_align
+    }
+
+    pub fn page_break_before(&self) -> bool {
+        self.page_break_before
+    }
+
+    pub fn page_break_after(&self) -> bool {
+        self.page_break_after
+    }
+
+    pub fn text_transform(&self) -> &[String] {
+        &self.text_transform
+    }
+
     /// The style an element starts from: the inherited properties of its parent, the
     /// initial values of the others.
     fn inherit(parent: &Style) -> Style {
