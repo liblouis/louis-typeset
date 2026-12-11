@@ -841,6 +841,8 @@ impl Stylesheet {
 /// The computed style of every element of a document, and of the pseudo-elements
 /// that have content.
 pub struct Styles {
+    // Hash maps, as roxmltree's `NodeId` is not ordered; elsewhere maps and sets are
+    // B-trees, whose order makes warnings come out the same every time.
     elements: HashMap<NodeId, Style>,
     pseudo_elements: HashMap<(NodeId, PseudoElement), (Style, Vec<Generated>)>,
     /// The named strings each element sets.

@@ -40,10 +40,10 @@ use crate::volume::Area;
 use roxmltree::Document;
 
 use louis::Translator;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 /// What layout found out: the number of the page each target is on, by id.
-pub type Facts = HashMap<String, usize>;
+pub type Facts = BTreeMap<String, usize>;
 
 /// The pages of a volume, each its lines.
 pub type Volume = Vec<Vec<String>>;
