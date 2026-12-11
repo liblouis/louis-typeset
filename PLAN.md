@@ -62,8 +62,9 @@ not at blank braille cells: a blank cell is not necessarily a word gap.
 
 Fixtures: one directory per case with `input.xml`, `style.css`, `expected.txt`;
 translation fixtures also have a small `table.utb` without includes, so they do not
-depend on liblouis tables. `BLESS=1 cargo test` writes the actual output to
-`expected.txt`; review it with `git diff`.
+depend on liblouis tables. A differing output goes to `actual.txt` next to
+`expected.txt`; `BLESS=1 cargo test` writes it to `expected.txt` instead, to review
+with `git diff`.
 
 ## Not in the MVP
 

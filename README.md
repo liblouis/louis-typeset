@@ -75,7 +75,10 @@ document state.
 
 The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml`,
 `style.css`, a small `table.utb` where translation is involved, and
-`expected.txt`. `BLESS=1 cargo test` rewrites `expected.txt` from the actual output.
+`expected.txt`. Every fixture runs; one whose output differs gets it in
+`actual.txt` next to `expected.txt` (ignored by git), and the test fails naming all
+of them. `BLESS=1 cargo test` writes the output to `expected.txt` instead, to review
+with `git diff`.
 
 ## Licence
 

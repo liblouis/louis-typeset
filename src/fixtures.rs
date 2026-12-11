@@ -1,10 +1,13 @@
 //! Fixture tests: each directory under a fixture root holds `input.xml`, `style.css`
 //! and `expected.txt`. The expected text is the stylesheet's warnings, each prefixed
 //! `warning: `, then what the stage under test prints. A stage may read more files
-//! from the fixture's directory. With `BLESS` set in the environment, the actual
-//! output is written to `expected.txt` instead of compared.
+//! from the fixture's directory.
+//!
+//! Every fixture runs. One whose output differs gets it in `actual.txt` next to
+//! `expected.txt`, to compare; the test then fails naming them all. With `BLESS` set
+//! in the environment, the output is written to `expected.txt` instead.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use roxmltree::Document;
 
@@ -18,19 +21,43 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
         .collect();
     dirs.sort();
     assert!(!dirs.is_empty(), "no fixtures in {}", root.display());
-    for dir in dirs {
-        let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
-        let (xml, css, expected) = (read("input.xml"), read("style.css"), read("expected.txt"));
-        let document = Document::parse(&xml).unwrap();
-        let (stylesheet, warnings) = Stylesheet::parse(&css);
-        let mut actual: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
-        actual += &stage(&dir, &document, &Styles::compute(&document, &stylesheet));
-        if std::env::var_os("BLESS").is_some() {
-            std::fs::write(dir.join("expected.txt"), &actual).unwrap();
-        } else {
-            assert_eq!(actual, expected, "fixture {}", dir.display());
+    // Each fixture's output, and whether it is the expected one.
+    let outputs: Vec<(&PathBuf, String, bool)> = dirs
+        .iter()
+        .map(|dir| {
+            let read = |name| std::fs::read_to_string(dir.join(name));
+            let (xml, css) = (read("input.xml").unwrap(), read("style.css").unwrap());
+            let document = Document::parse(&xml).unwrap();
+            let (stylesheet, warnings) = Stylesheet::parse(&css);
+            let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
+            let actual =
+                warnings + &stage(dir, &document, &Styles::compute(&document, &stylesheet));
+            let same = read("expected.txt").is_ok_and(|expected| expected == actual);
+            (dir, actual, same)
+        })
+        .collect();
+
+    let bless = std::env::var_os("BLESS").is_some();
+    for (dir, actual, same) in &outputs {
+        // An actual.txt from an earlier run is stale either way.
+        let _ = std::fs::remove_file(dir.join("actual.txt"));
+        match (bless, same) {
+            (true, _) => std::fs::write(dir.join("expected.txt"), actual).unwrap(),
+            (false, false) => std::fs::write(dir.join("actual.txt"), actual).unwrap(),
+            (false, true) => {}
         }
     }
+    let failed: Vec<String> = outputs
+        .iter()
+        .filter(|(_, _, same)| !bless && !same)
+        .map(|(dir, ..)| dir.display().to_string())
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "{} fixture(s) differ, actual.txt next to expected.txt in:\n  {}",
+        failed.len(),
+        failed.join("\n  ")
+    );
 }
 
 /// Braille ASCII, as in BRF, for the six-dot cells U+2800 to U+283F.
