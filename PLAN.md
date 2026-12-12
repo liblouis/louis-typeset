@@ -76,12 +76,12 @@ with `git diff`.
 |-----------------------------------------|-----------------------------------------------------------|
 | tables                                  | the second document or a user needs them                  |
 | a translation table per language        | it is settled how a table is chosen; see below            |
+| a library API                           | another program needs to typeset in-process               |
 
 Size: about 2.5-3k lines of Rust.
 
 ## Out of scope
 
-- A library API: louis-typeset is a command-line tool.
 - Mathematics, chemistry and music. For mathematics, MathCAT (MathML to braille, in
   Rust) would be the way, if it is ever wanted.
 - Back-translation: louis-typeset typesets braille, it does not read it back.
