@@ -19,6 +19,9 @@ It typesets two sample books, a German DTBook novel in contracted braille
 louis-rs's
 [ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org);
 [PLAN.md](https://github.com/liblouis/louis-typeset/blob/main/PLAN.md) lists what is done and what is left out.
+[doc/Architecture.md](https://github.com/liblouis/louis-typeset/blob/main/doc/Architecture.md) describes how it works, and
+[doc/Comparison.md](https://github.com/liblouis/louis-typeset/blob/main/doc/Comparison.md) compares it with liblouisutdml and the DAISY
+Pipeline.
 
 ## Installation
 
