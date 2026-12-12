@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+louis-typeset is a binary crate (for now; a library API may follow) that lays out XML into paged braille
+according to a braille CSS stylesheet, translating with louis-rs. Output is PEF, BRF, or
+Unicode braille text. It is an early prototype meant to replace liblouisutdml.
+
+## Commands
+
+    cargo build --release
+    cargo test                                   # what CI runs, plus the clippy below
+    cargo clippy --all-targets -- -D warnings    # CI fails on any warning
+    cargo test flow::tests::fixtures             # one stage's fixtures (boxes, style, translate, flow, page)
+    BLESS=1 cargo test                           # rewrite expected.txt; review with git diff
+
+Running the binary on a real book needs liblouis tables on `LOUIS_TABLE_PATH`
+(e.g. `/usr/share/liblouis/tables`); the tests do not, since fixtures carry their own
+`table.utb`:
+
+    louis-typeset --table de-g2.ctb --css css/book.css book.xml > book.pef   # or --text, --brf, --duplex
+
+## Tests
+
+Tests are fixtures, not per-function unit tests. Each stage module has one
+`#[test] fn fixtures()` that runs every directory under `tests/<stage>/<name>/`
+(`input.xml`, `style.css`, `expected.txt`, and `table.utb` — a small table without
+includes — where translation is involved). `expected.txt` is the stylesheet's
+warnings (`warning: ...`) then the stage's dump, with braille as braille ASCII and each
+line ending in `|` (`fixtures::ascii`). A differing fixture writes `actual.txt` next to
+`expected.txt` (git-ignored) and the test names all failures. To add a case, add a
+fixture directory and bless it. The harness is `src/fixtures.rs`.
+
+## Architecture
+
+Read `doc/Architecture.md` before non-trivial changes; it has the full pipeline diagram
+and a "where does new logic go?" table. The essentials:
+
+Pipeline: `css.rs` (parse) → `style.rs` (`Styles::compute`: cascade, counters, generated
+content, named strings, targets) → `boxes.rs` (`Block::build`: box tree of blocks and runs
+of inline segments) → `translate.rs` (one louis-rs call per run, split back to segments)
+→ `flow.rs` (lines) → `page.rs` (`paginate`, and `typeset` which drives everything) →
+`volume.rs` (split into volumes, per-volume `@begin`/`@end` flows) → `pef.rs` / `brf.rs`
+/ `page::dump`.
+
+Rules that span modules:
+
+- **Stages are pure.** Each is a function from the previous stage's result; no stage
+  mutates or reads back a later stage's output. Warnings are returned alongside results,
+  never printed inside stages (so tests can check them).
+- **Facts and the fixpoint.** Anything only layout knows (e.g. the page a target lands
+  on) is a `Facts` entry from the previous pass. `typeset` reruns translate → flow →
+  paginate until facts stop changing (at most `PASSES` = 5). The box tree is built once.
+  New layout-dependent data becomes a new kind of fact, not a back-patch.
+- **A run is the unit of translation**, so contractions span inline element boundaries.
+  Line breaking uses `Braille`'s recorded break/hyphenation positions, never blank cells.
+  Hyphenation points are kept only where no translation rule spans them.
+- **Leaders** are a single private-use placeholder cell (`0xF0000 + index`) through
+  translation and line breaking; `flow.rs` expands them.
+- CSS declarations are stored as name + value text (braille CSS ≠ print CSS) and read by
+  `style.rs`/`page.rs`. Unsupported CSS is dropped with a warning. The supported subset
+  is documented in README.md — update it when adding properties.
+
+## Project docs to keep in step
+
+- `PLAN.md`: what is done and what is deliberately left out.
+- `CHANGELOG.md`: add entries under `## [Unreleased]` (cargo-release rewrites it; see
+  `release.toml`). While it is binary-only, versioning follows changes to CLI options and
+  accepted CSS (revisit `release.toml`'s comment once a library API exists).
+- `doc/adr/`: Org-mode ADRs; copy `0000-template.org` to the next number and update the
+  table in `doc/adr/README.org`. The founding design is louis-rs's ADR-0017.
+- `css/book.css` and `css/greatpainters.css` are the stylesheets for the two sample books
+  (from sbsdev/ebraille-sample-books); changes are checked by diffing their full output
+  before and after.
