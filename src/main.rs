@@ -1,5 +1,5 @@
 //! louis-typeset: lay out XML into paged braille according to braille CSS.
-//! See PLAN.md.
+//! See doc/Architecture.md.
 
 mod boxes;
 mod brf;

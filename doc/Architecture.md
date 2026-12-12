@@ -4,7 +4,7 @@ How louis-typeset turns an XML document and a braille CSS stylesheet into pages 
 braille: the stages, the concepts they share, and where new logic belongs. The *why*
 behind the design is in louis-rs's
 [ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org);
-[PLAN.md](../PLAN.md) records what is done and what is left out. The doc comments of each
+[Limitations.md](Limitations.md) lists what is not done yet. The doc comments of each
 module have the details.
 
 Each stage is a function from the result of the one before to a new value: no stage
@@ -159,7 +159,7 @@ two sample books are checked by comparing their whole output before and after a 
 - [ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org):
   the decisions, the prior art in the DAISY Pipeline, liblouisutdml, Apache FOP and Dotify,
   and where the prototype departs from the plan.
-- [PLAN.md](../PLAN.md): what is done, in which order, and what is left out.
+- [Limitations.md](Limitations.md): what is left out, not done yet, or still open.
 - [README.md](../README.md): the options and the CSS it supports.
 - louis-rs's [Architecture](https://github.com/liblouis/louis-rs/blob/main/doc/Architecture.md):
   how the translation itself works.

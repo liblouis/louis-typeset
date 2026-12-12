@@ -1,0 +1,52 @@
+# Limitations
+
+What louis-typeset does not do yet, what it leaves out on purpose, and the questions
+still open. What it does is in the [README](../README.md); how, in
+[Architecture.md](Architecture.md).
+
+## Left out for now
+
+| Left out                         | Add when                                        |
+|----------------------------------|-------------------------------------------------|
+| tables                           | a document or a user needs them                 |
+| a translation table per language | it is settled how a table is chosen; see below  |
+| a library API                    | another program needs to typeset in-process     |
+
+## Out of scope
+
+- Mathematics, chemistry and music. For mathematics, MathCAT (MathML to braille, in
+  Rust) would be the way, if it is ever wanted.
+- Back-translation: louis-typeset typesets braille, it does not read it back.
+
+## Not yet
+
+- **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
+  `list-style` shorthand.
+- **Hyphenation:** a language from the command line; breaking after an existing
+  hyphen without adding one. Embedding the patterns of all languages makes the binary
+  about 3 MB larger.
+- **Named strings and margin boxes:** page ranges that collapse equal ends ("12" for
+  "12-12"), separator lines with leaders, `string-set` values with commas inside
+  strings.
+- **BRF:** a file per volume.
+- **Page references:** the layout usually runs twice, which doubles the time.
+
+## The sample books
+
+*Great Pictures* (`css/greatpainters.css`): note references are plain numbers in the
+text, and `en-us-g2.ctb` has no definition for "Ī" (U+012A), which comes out as an
+escape.
+
+## Open: a translation table per language
+
+Whether `xml:lang` picks a table, by which query, and how foreign passages are
+contracted. Prior art:
+
+- The DAISY Pipeline picks the main table with a liblouis metadata query and switches
+  only by CSS (`@text-transform name { locale: en }`, the main query with that feature
+  replaced), not by `xml:lang`.
+- The SBS module keeps foreign passages in the German tables, uncontracted.
+- liblouisutdml changes tables by file name (`changetable`).
+
+A draft that translates each stretch of a run with its own table exists, but is not
+published.

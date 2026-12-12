@@ -63,7 +63,8 @@ Rules that span modules:
 
 ## Project docs to keep in step
 
-- `PLAN.md`: what is done and what is deliberately left out.
+- `doc/Limitations.md`: what is left out, not done yet, or still open; update it when
+  closing a gap or knowingly leaving one.
 - `CHANGELOG.md`: add entries under `## [Unreleased]` (cargo-release rewrites it; see
   `release.toml`). While it is binary-only, versioning follows changes to CLI options and
   accepted CSS (revisit `release.toml`'s comment once a library API exists).
