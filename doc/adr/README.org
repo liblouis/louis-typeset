@@ -1,0 +1,13 @@
+#+title: Architecture Decision Records
+#+language: en
+
+One decision per file, numbered in the order they were first written.
+To add one, copy [[file:0000-template.org][0000-template.org]] to the next free number;
+a revised ADR keeps its number. The decision to build louis-typeset at
+all is louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]].
+
+When you add a record or change its status, update its row in the table below too.
+
+| ADR      | Title                                                                    | Status   |
+|----------+--------------------------------------------------------------------------+----------|
+| [[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]] | Stylesheets from liblouisutdml configurations and the DAISY Pipeline's CSS | PROPOSED |

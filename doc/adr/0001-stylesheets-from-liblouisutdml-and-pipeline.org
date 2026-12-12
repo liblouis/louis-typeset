@@ -1,0 +1,221 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* PROPOSED ADR-0001: Stylesheets from liblouisutdml configurations and the DAISY Pipeline's CSS
+- Deciders :: CE
+- Date :: [2026-12-12 Sat]
+
+Technical Story: not scheduled. louis-typeset is meant to replace
+liblouisutdml (louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]]), and [[file:../Comparison.md][doc/Comparison.md]] sets
+it beside liblouisutdml and the DAISY Pipeline. Both have styles for
+documents and formats that louis-typeset could start from instead of
+from nothing.
+
+** Context and Problem Statement
+
+louis-typeset is configured with braille CSS, and ships two example
+stylesheets, one per sample book. Users of liblouisutdml have their
+formatting in its own configuration: semantic-action files (~.sem~),
+which assign an action or a style name to elements, and configuration
+files (~.cfg~, ~.ini~), which define the styles. The DAISY Pipeline
+has braille CSS, mostly Sass, for DTBook, HTML and EPUB, and a BANA
+stylesheet for ZedAI.
+
+How can louis-typeset make use of either, so that a user of
+liblouisutdml can move over, and a known formatting standard does not
+have to be written again?
+
+*** liblouisutdml's configuration
+
+A semantic-action line is an action or style name followed by an
+element, optionally with an attribute and its value, or an XPath
+expression:
+
+#+begin_example
+para p
+heading1 h1
+no level1
+code code
+htmllink a,href
+#+end_example
+
+The shipped files (~lbu_files/~, December 2026) use ~no~ (the element
+has no meaning for braille: its content is kept, with a space where
+text would otherwise run together) and ~skip~ (leave out the element
+and everything in it) for most lines, then ~para~, ~generic~, ~heading1~ to
+~heading4~, ~italicx~ and ~boldx~, ~code~ and ~compbrl~, ~list~,
+~pagenum~, ~note~, ~table~, and MathML actions.
+
+A style is a block of settings in a configuration file:
+
+#+begin_example
+style caption
+	leftMargin 4
+	firstLineIndent 2
+style contentsheader
+	linesBefore 1
+	format centered
+	linesAfter 1
+#+end_example
+
+*** The DAISY Pipeline's stylesheets
+
+The Pipeline's "formatting standard" option is a list of stylesheet
+URIs; the only formatting standard it ships is ~bana.css~ in
+~zedai-to-pef~ (171 lines, plain CSS). The default stylesheets of
+~dtbook-to-pef~ and ~html-to-pef~ are Sass (about 1100 lines for
+DTBook, with ~@if~, ~@mixin~ and ~@extend~), and use about 25
+extensions louis-typeset does not have: ~-obfl-*~ properties and
+pseudo-elements (contents lists, alternate scenarios for tables,
+collections for notes), ~-daisy-*~ (flows, XSLT steps, table
+rendering) and ~@footnotes~. They also name some things differently:
+~-louis-italic~ where louis-typeset takes the table's emphasis class,
+~display: page-break~, ~counter(braille-page)~.
+
+** Decision Drivers
+
+- liblouisutdml's users are the ones louis-typeset is meant to
+  replace, so moving their formatting over matters most.
+- The converted formatting should be plain braille CSS that a user can
+  read and change, not a second configuration language inside
+  louis-typeset.
+- louis-typeset follows braille CSS without OBFL (ADR-0017); the
+  Pipeline's ~-obfl-~ extensions exist because its formatter reads
+  OBFL.
+- What does not convert should be visible, not silently lost.
+
+** Considered Options
+
+1. A one-off converter from ~.sem~ and ~.cfg~ to CSS
+2. louis-typeset reads ~.sem~ and ~.cfg~ files directly
+3. Take over the Pipeline's stylesheets as they are, implementing its
+   extensions
+4. Borrow layout rules from the Pipeline's stylesheets by hand
+5. Neither: users write their stylesheets from the examples
+
+** Decision Outcome
+
+Chosen options: "a one-off converter" (1) for liblouisutdml, and
+"borrow by hand" (4) for the Pipeline.
+
+*** A converter from liblouisutdml configurations
+
+A script, outside louis-typeset's binary, reads a semantic-action
+file and the configuration files it is used with, and writes one CSS
+file. Each semantic-action line becomes a rule, each style a set of
+declarations:
+
+| liblouisutdml                                     | braille CSS                                              |
+|---------------------------------------------------+----------------------------------------------------------|
+| ~para p~                                          | ~p { display: block }~ plus the ~para~ style             |
+| ~elem,attr~ / ~elem,attr,value~                   | ~elem[attr]~ / ~elem[attr="value"]~                      |
+| ~no elem~                                         | nothing (an inline element) or ~display: block~ by context |
+| ~skip elem~                                       | ~elem { display: none }~                                 |
+| ~italicx~, ~boldx~                                | ~text-transform: italic~, ~bold~ (the table's classes)   |
+| ~code~, ~compbrl~                                 | ~text-transform: computer_braille~                       |
+| ~pagenum~                                         | ~string-set: print-page content()~ and ~display: none~   |
+| ~heading1~ to ~heading4~                          | ~display: block~ plus the heading's style                |
+| ~list~                                            | ~display: list-item~ plus its style                      |
+| ~note~                                            | ~flow: notes~, with ~@volume { @end { ... } }~           |
+| ~leftMargin n~, ~rightMargin n~                   | ~margin-left: n~, ~margin-right: n~                      |
+| ~firstLineIndent n~                               | ~text-indent: n~                                         |
+| ~linesBefore n~, ~linesAfter n~                   | ~margin-top: n~, ~margin-bottom: n~                      |
+| ~format centered~ / ~rightJustified~              | ~text-align: center~ / ~right~                           |
+| ~newPageBefore~, ~newPageAfter~, ~righthandPage~  | ~page-break-before~/~-after: always~, ~right~            |
+| ~keepWithNext~, ~dontSplit~, ~orphanControl n~    | ~page-break-after: avoid~, ~page-break-inside: avoid~, ~orphans: n~ |
+| ~cellsPerLine~, ~linesPerPage~                    | ~@page { size: w h }~                                    |
+| ~interpoint~                                      | ~--duplex~ (a command-line option, noted in a comment)   |
+
+What does not convert is written as a CSS comment at the place it
+would go, with the original line, so the output shows what is left to
+do: XPath selectors outside the subset CSS selectors cover,
+~changetable~ and per-style ~translationTable~ (louis-typeset has no
+table switching yet), mathematics, boxlines, the generated contents
+(~contentsheader~, ~contents1~ to ~contents4~, ~format contents~),
+running heads, and print page number formats.
+
+The converter is checked by running liblouisutdml and louis-typeset
+on the same document and comparing the braille, which also lists what
+louis-typeset still lacks for liblouisutdml's users.
+
+*** Borrowing from the Pipeline
+
+No compatibility with the Pipeline's dialect is attempted. Its plain
+CSS (~bana.css~) and the layout rules in its Sass partials (margins,
+breaks, notes, lists, contents) are read and rewritten as
+louis-typeset stylesheets where louis-typeset has the features. Cheap
+aliases may be added where only a name differs, such as
+~counter(braille-page)~ for ~counter(page)~ or ~-louis-italic~ for the
+table's ~italic~, if a borrowed stylesheet needs them.
+
+*** Positive Consequences
+
+- A liblouisutdml user gets a working first stylesheet and a list of
+  what is not covered, instead of starting from the examples.
+- louis-typeset stays one configuration language: the converter's
+  output is ordinary CSS.
+- The comparison of outputs turns into a list of missing features,
+  ordered by what real configurations use.
+- Borrowing by hand keeps OBFL concepts out of louis-typeset.
+
+*** Negative Consequences
+
+- A conversion is one-off: a later change to the ~.sem~ file is not
+  picked up, and the user maintains the CSS from then on.
+- ~no~ means "the element has no meaning for braille" and does not say
+  whether it is a block or inline; the converter has to guess from the
+  document type or leave it to the user.
+- Stylesheets borrowed from the Pipeline do not follow its later
+  changes, and a document styled for the Pipeline does not render the
+  same in louis-typeset.
+- The liblouisutdml and Pipeline licences (LGPL-3.0) apply to
+  stylesheets derived from theirs; louis-typeset is LGPL-2.1-or-later,
+  so such stylesheets are kept as separate files under their own
+  licence.
+
+** Pros and Cons of the Options
+
+*** A one-off converter
+
+- Good, because the result is plain CSS the user owns.
+- Good, because what cannot be converted is listed where it belongs.
+- Bad, because it has to guess block or inline for ~no~.
+
+*** Reading ~.sem~ and ~.cfg~ directly
+
+- Good, because existing configurations work unchanged.
+- Bad, because louis-typeset would have two configuration languages,
+  one of them frozen with liblouisutdml.
+- Bad, because the same gaps remain, now hidden at run time.
+
+*** Taking over the Pipeline's stylesheets
+
+- Good, because formatting standards and defaults for DTBook, HTML and
+  EPUB come for free once the dialect is implemented.
+- Bad, because it needs a Sass compiler and most of the ~-obfl-~ and
+  ~-daisy-~ extensions, which follow OBFL's model, not braille CSS's.
+- Bad, because the Pipeline ships one formatting standard, for ZedAI,
+  so little comes for free.
+
+*** Borrowing by hand
+
+- Good, because only what louis-typeset can render is taken.
+- Bad, because it is manual and does not follow the Pipeline's changes.
+
+*** Neither
+
+- Good, because nothing to build.
+- Bad, because every liblouisutdml user starts from scratch.
+
+** Links
+
+- louis-rs [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]]: why louis-typeset exists and uses braille CSS
+  without OBFL
+- [[file:../Comparison.md][doc/Comparison.md]]: features of liblouisutdml, the Pipeline and
+  louis-typeset
+- liblouisutdml: ~doc/liblouisutdml.texi~ (semantic actions, style
+  settings), ~lbu_files/~ (~dtbook.sem~, ~html.sem~, ~nimas.cfg~)
+- DAISY Pipeline: ~modules/zedai-to-pef/src/main/resources/css/bana.css~,
+  ~modules/dtbook-to-pef/src/main/resources/css/~,
+  ~modules/common-options.xpl~ (~formatting-standard~)
