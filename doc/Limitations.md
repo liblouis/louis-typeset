@@ -6,11 +6,12 @@ still open. What it does is in the [README](../README.md); how, in
 
 ## Left out for now
 
-| Left out                         | Add when                                        |
-|----------------------------------|-------------------------------------------------|
-| tables                           | a document or a user needs them                 |
-| a translation table per language | it is settled how a table is chosen; see below  |
-| a library API                    | another program needs to typeset in-process     |
+| Left out                          | Add when                                          |
+|-----------------------------------|---------------------------------------------------|
+| tables                            | a document or a user needs them                   |
+| a translation table per language  | it is settled how a table is chosen; see below    |
+| a library API                     | another program needs to typeset in-process       |
+| footnotes at the foot of the page | a braille code or a user asks for them; see below |
 
 ## Out of scope
 
@@ -29,7 +30,19 @@ still open. What it does is in the [README](../README.md); how, in
   "12-12"), separator lines with leaders, `string-set` values with commas inside
   strings.
 - **BRF:** a file per volume.
+- **Notes:** a note placed after the paragraph or block that refers to it, for
+  example by a flow that is emptied at the end of the enclosing block. Notes at the
+  end of a volume work now, by `flow` and `@end`.
 - **Page references:** the layout usually runs twice, which doubles the time.
+
+## Footnotes at the foot of the page
+
+Braille codes usually place a note after the paragraph that refers to it, or at the
+end of the chapter or volume, rather than at the foot of the page: a braille page is
+short and does not match a print page. Notes at the foot of the page would need an
+area that takes lines from the page body and interacts with keeps, widows and volume
+splitting, so they are left out; notes after the paragraph are the planned
+alternative.
 
 ## The sample books
 
