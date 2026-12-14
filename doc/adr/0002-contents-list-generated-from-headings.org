@@ -1,0 +1,238 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* PROPOSED ADR-0002: A contents list generated from the headings, by an at-rule
+- Deciders :: CE
+- Date :: [2026-12-14 Mon]
+
+Technical Story: not scheduled. [[file:../Comparison.md][doc/Comparison.md]] marks generated
+contents lists as partly supported: louis-typeset fills in a contents
+list the source already has, but cannot make one from the headings.
+liblouisutdml and the DAISY Pipeline both can.
+
+** Context and Problem Statement
+
+A braille book needs a contents list with braille page numbers,
+usually one per volume listing that volume's chapters, sometimes one
+for the whole book in the first volume. Many sources have no contents
+list, or one with print page numbers only.
+
+Laying out a contents list already works, as long as the source has
+one (~css/book.css~): entries are links (~href~ to a heading's ~id~),
+~target-counter(attr(href), page)~ gives the braille page, ~leader()~
+the dots, ~-louis-references: volume~ keeps the entries pointing into
+the volume, and ~flow~ with ~@begin~ puts it at the start of each
+volume. What is missing is making the entries from the headings.
+
+How does a stylesheet ask for a contents list, and how does
+louis-typeset make one?
+
+*** Prior art
+
+- The DAISY Pipeline (~dtbook-to-pef~ and ~html-to-pef~,
+  ~css/_generate-toc.scss~ and ~css/generate-toc.xsl~, September 2026)
+  runs an XSLT step from the stylesheet (~@-daisy-xslt~) with a depth
+  and an exclusion selector. It inserts, as the first children of the
+  root, two nested lists with the ids ~generated-document-toc~ and
+  ~generated-volume-toc~: in the document's own names (~list~ in
+  DTBook, ~ol~ in HTML; ~li~; ~a~), each link an ~href~ to a heading
+  and a copy of the heading's content. Headings without an ~id~ get a
+  generated one (~h_~...). Everything else is ordinary CSS: ~flow~
+  moves the lists out, ~-obfl-toc-range~ (document or volume) says
+  which entries are kept, and ~@begin~ places them.
+- liblouisutdml makes a contents list from the headings it is told
+  about in its configuration (~makeContents.c~), with its own
+  settings rather than CSS.
+
+** Decision Drivers
+
+- Configuration stays in the stylesheet, as everything else in
+  louis-typeset (louis-rs's ADR-0017).
+- Reuse what exists: links, ~target-counter()~, leaders,
+  ~-louis-references~, flows and ~@begin~ already lay out a contents
+  list; only the entries are new.
+- Styling the list with ordinary selectors, as a list in the source
+  is styled.
+- Close to the Pipeline, so its stylesheets carry over
+  ([[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]]).
+- Little code, and stages that stay pure.
+
+** Considered Options
+
+1. No generation: document how to make the list before louis-typeset,
+   for example with the Pipeline's ~generate-toc.xsl~.
+2. A command-line option, such as ~--contents h1,h2~.
+3. A property on the element that receives the list, such as
+   ~frontmatter { -louis-contents: h1, h2 }~.
+4. An at-rule that makes a list as the Pipeline does, placed and
+   styled with ordinary CSS:
+   ~@-louis-contents volume-toc { headings: h1, h2 }~.
+5. Generated boxes without elements: a pseudo-element such as
+   ~::-louis-contents~ that the box tree fills with entries.
+
+** Decision Outcome
+
+Chosen option: 4, an at-rule, because it keeps the configuration in
+the stylesheet, makes real elements that every existing feature
+(selectors, links, ~target-counter()~, ~-louis-references~, flows)
+handles unchanged, and follows the Pipeline's structure.
+
+#+begin_src css
+@-louis-contents volume-toc {
+  headings: h1, h2:not(.no-toc);
+}
+@volume {
+  @begin { content: flow(front) flow(contents) }
+}
+#volume-toc { flow: contents; -louis-references: volume }
+#volume-toc list, #volume-toc li { display: block }
+#volume-toc li li { margin-left: 2 }
+#volume-toc a::after {
+  content: " " leader("⠄") " " target-counter(attr(href), page);
+}
+#+end_src
+
+- Each ~@-louis-contents <id>~ rule makes one list with that ~id~, so
+  a stylesheet can have one for the volume and one for the whole book,
+  styled differently.
+- ~headings~ is a selector list. Its position in the list is the
+  heading's level: the first selector is level 1, the second level 2.
+  A heading is nested under the nearest earlier heading of a lower
+  level. Leaving out a heading is a matter of the selector
+  (~:not(...)~), so there is no separate exclusion descriptor.
+- The list is inserted as the first child of the root element, in the
+  root's namespace, with the Pipeline's names: ~list~ in DTBook, ~ol~
+  otherwise, then ~li~ and ~a~. Placing it is up to ~flow~.
+- A heading without an ~id~ gets a generated one that no element
+  uses.
+- A link's content is a copy of the heading's content, elements
+  included, so emphasis is kept and ~pagenum~ or ~noteref~ are hidden
+  by the rules that hide them in the heading. ~id~ attributes are
+  left out of the copy, so ids stay unique.
+
+How: a new first stage, after the stylesheet is parsed and before the
+cascade, from one document to the next, which adds the list and the
+missing ~id~s, in memory, on a document tree of louis-typeset's own
+(option B in [[*Changing the document][Changing the document]] below). Its fixtures go under
+~tests/contents/~, and the ~--output-format unicode~ output of the
+sample books does not change unless their stylesheets ask for a list.
+
+*** Positive Consequences
+
+- Most of the work is already done: the new code only adds elements
+  and attributes to the document.
+- A Pipeline stylesheet using the generated lists needs its at-rule
+  and ~-obfl-toc-range~ changed, not its styling of the lists.
+- The source's own contents list and a generated one are styled the
+  same way.
+
+*** Negative Consequences
+
+- The stages read a tree of louis-typeset's own, not roxmltree's
+  read-only one, so about 50 places move to its node handle, and the
+  tree is code to maintain: see [[*Changing the document][Changing the document]].
+- ~@-louis-contents~ is louis-typeset's own: it is not in the braille
+  CSS specification, so it goes into the README's supported CSS and
+  the CHANGELOG as an addition to the accepted CSS.
+- The list's place in the document (first child of the root) matters
+  for selectors such as ~:first-child~ and for counters, as in the
+  Pipeline.
+
+** Pros and Cons of the Options
+
+*** 1. No generation
+
+- Good, because there is no code at all.
+- Bad, because a user needs an XSLT processor and a second step, and
+  the formatting is no longer in one stylesheet.
+
+*** 2. A command-line option
+
+- Good, because it is simple to parse.
+- Bad, because it is configuration outside the stylesheet, and an
+  option per setting (levels, exclusions, a second list) follows.
+
+*** 3. A property on the receiving element
+
+- Good, because the list's place is the element's place, with no flow.
+- Bad, because the source must have an element in the right place
+  (DTBook has ~frontmatter~, HTML often has nothing), one element
+  makes one list, and a property value holding selectors is unlike
+  other properties.
+
+*** 4. An at-rule
+
+See the decision outcome.
+
+- Good, because it needs no element in the source and makes as many
+  lists as there are rules.
+- Bad, because it adds an at-rule of louis-typeset's own.
+
+*** 5. Generated boxes without elements
+
+- Good, because the document is not changed or parsed again.
+- Bad, because selectors match roxmltree elements, so the entries
+  could not be styled with ordinary rules: they would need new
+  pseudo-elements, and links and ~target-counter()~ would need a path
+  that does not go through attributes. Much more code in ~style.rs~
+  and ~boxes.rs~.
+
+** Changing the document
+
+roxmltree, which parses the document now, is read-only: it cannot add
+a node or an attribute. The ways to change the document:
+
+A. Edit the text and parse again: insert ~id="..."~ into start tags and
+   the list's XML after the root's start tag, by the byte ranges
+   roxmltree gives each node.
+B. Our own tree: roxmltree still parses, then a walk copies its result
+   into an arena louis-typeset owns (a ~Vec~ of nodes with name,
+   namespace, attributes, text, parent and children), which the
+   contents stage changes in memory.
+C. [[https://github.com/faassen/xot][xot]], a mutable XML tree, filled from roxmltree's parse in the
+   same way.
+
+Whichever is chosen, roxmltree stays the parser: xot (0.31) rejects
+any ~<!DOCTYPE>~, even ~<!DOCTYPE html>~, with ~DtdUnsupported~, and
+DTBook files start with one. With B or C, the about 50 places in
+~css.rs~, ~style.rs~, ~boxes.rs~ and ~translate.rs~ that use
+~roxmltree::Node~ move to the new node handle; the selectors adapter
+~XmlElement~ already wraps a node, so matching barely changes.
+
+Chosen: B, our own tree, because the tree code is small and C would
+bring many crates into the build for it; A is left out.
+
+*** A. Edit the text and parse again
+
+- Good, because the stages keep reading roxmltree's tree.
+- Bad, because it changes the document as text rather than as a tree:
+  a copy of a heading's content has to be written out as XML again
+  (escaping, namespaces, ids left out), and the document is parsed
+  twice.
+
+*** B. Our own tree
+
+- Good, because it adds no dependency, and holds only what
+  louis-typeset reads.
+- Good, because later changes to the document, such as notes placed
+  after the paragraph that refers to them ([[file:../Limitations.md][Limitations]]), get the
+  same place.
+- Bad, because it is code to write and test: the tree, its walks and
+  the copy from roxmltree, about 150 lines.
+
+*** C. xot
+
+- Good, because the tree, its walks and its changes are written and
+  tested already, and xot can also write XML, for debugging.
+- Bad, because it brings about 25 crates into the build, where
+  roxmltree has none: among them ~indextree~, ~ahash~, ~encoding_rs~,
+  ~xhtmlchardet~, and ~genawaiter~ with ~syn~ 1 and the deprecated
+  ~proc-macro-hack~.
+- Bad, because its own parser goes unused, since it cannot read the
+  input.
+
+** Links
+
+- Builds on [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][louis-rs ADR-0017]]
+- Related to [[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]]
