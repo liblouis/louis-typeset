@@ -12,3 +12,4 @@ When you add a record or change its status, update its row in the table below to
 |----------+--------------------------------------------------------------------------+----------|
 | [[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]] | Stylesheets from liblouisutdml configurations and the DAISY Pipeline's CSS | PROPOSED |
 | [[file:0002-contents-list-generated-from-headings.org][ADR-0002]] | A contents list generated from the headings, by an at-rule                 | PROPOSED |
+| [[file:0003-page-number-on-a-line-of-text.org][ADR-0003]] | Text shares the last line with the braille page number                     | DRAFT    |

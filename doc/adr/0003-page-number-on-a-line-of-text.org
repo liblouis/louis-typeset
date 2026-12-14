@@ -1,0 +1,236 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* DRAFT ADR-0003: Text shares the last line with the braille page number
+- Deciders :: CE
+- Date :: [2026-12-14 Mon]
+
+Technical Story: point 1 of [[https://github.com/liblouis/louis-typeset/issues/1][issue #1]]. With ~margin-bottom: 1~ and
+~@bottom-right { content: counter(page) }~ a 25-line page holds 24
+lines of text, where BANA puts text on the page number's line too.
+
+** Context and Problem Statement
+
+A margin box has the line of its margin to itself: the bottom margin
+box is drawn on the last line of ~margin-bottom~, and the body never
+reaches into the margin. BANA wants the braille page number at the
+right end of the last line, with text on the rest of that line.
+
+How does a stylesheet ask for the body to share the last line with a
+margin box, and what does louis-typeset do with a line that does not
+fit beside it?
+
+*** What BANA asks for
+
+[[https://brailleauthority.org/formats/2016manual-web/section01.html][Braille Formats 2016, section 1]]:
+
+- §1.15.1a: "Place braille page numbers at the right margin on the
+  last line of the braille page."
+- §1.15.1g: "At least three blank cells precede the braille page
+  number." Text on the last line is allowed by that rule rather than
+  stated; Example 1-5 shows it.
+- §1.11.2: the print page number on line 1 is placed "with three or
+  more blank cells left between the end of the text, or running head,
+  and the page number". Line 1 is shared the same way.
+- No rule says what to do with a line that does not leave room. The
+  nearest, §1.6.5f, is about the end-of-volume statement on the last
+  line: "When there is not sufficient room for the text and
+  end-of-volume statement at the end of the page, carry one line of
+  text to the next page." The line moves whole; it is not broken
+  again.
+- [[https://brailleauthority.org/sites/default/files/FormatsFiles/Updates_Braille_Formats_2016.pdf][Updates, March 2024]], §1.15.1h: passage indicators (capitals,
+  typeforms, code switches) need not be terminated for the braille
+  page number. Margin boxes are translated apart from the text
+  already, so nothing follows from it.
+
+Sections 4 (headings) and 11 (tables) may restrict what goes on the
+last line; they were not read for this record. Section 11 lets a table
+row on the last line if it "does not intrude into the three blank
+cells before the braille page number", which is the same test.
+
+*** Prior art
+
+- The DAISY Pipeline (~generate-obfl-layout-master.xsl~ in
+  ~dotify-utils~, template ~footers~) lets text flow into the footer
+  when ~margin-bottom~ is 0, ~@bottom-right~ has content, and
+  ~@bottom-left~ and ~@bottom-center~ have none: the footer's left
+  field becomes ~<field allow-text-flow="true"/>~. No new property;
+  it gives meaning to margin boxes with no margin. Only the footer;
+  headers never flow.
+- Dotify (OBFL ~allow-text-flow~, "whether text from the page body is
+  allowed to flow into this field when the effective contents of the
+  field is empty space") breaks the shared row to the width left by
+  the other fields: in its test ~flow-in-header-footer5~ a 12-cell
+  body gets 9 cells beside a field holding ~"  ⠭"~. It adds no gap of
+  its own; the gap is the blanks in the field's content. Dotify can
+  break that row shorter because it breaks lines while it fills
+  pages.
+
+** Decision Drivers
+
+- BANA: text on the page number's line, at least three blank cells
+  before the number.
+- The same stylesheet should work in the DAISY Pipeline where it can.
+- Stages are pure: ~flow~ breaks all lines before ~paginate~ cuts
+  pages, and nothing reads back a later stage's output.
+- Never worse than today: a page should not lose a line it has now.
+
+** Considered Options
+
+What the CSS says:
+
+1. ~margin-bottom: 0~ with a lone ~@bottom-right~, as the Pipeline
+   reads it
+2. A property of louis-typeset's own on the margin box
+3. Always share when there is room
+
+What layout does with the shared line:
+
+- A. The line goes on the shared row if it fits; otherwise the page
+  ends one line earlier and the row holds only the margin box
+- B. The line on the shared row is broken shorter, as Dotify does
+
+** Decision Outcome
+
+Chosen options: "1" and "B".
+
+1, because it is the Pipeline's own reading, needs no new syntax, and
+today only earns the warning "the margin boxes have no room,
+margin-bottom is 0". B, because it fills the shared row on nearly
+every page, as Dotify does, where A fills it only when the line
+happens to be short; and it can be done without giving up pure stages
+or adding to the fixpoint.
+
+The stylesheet:
+
+#+begin_src css
+@page {
+  margin-bottom: 0;
+  @bottom-right { content: "   " counter(page) }
+}
+#+end_src
+
+The gap is the content's leading blanks, as in Dotify, so it is the
+stylesheet's to keep to BANA's three cells.
+
+Layout:
+
+- With ~margin-bottom: 0~ and ~@bottom-right~ the only bottom box
+  with content, the body takes the full page height, and its last row
+  is shared. The room on it is the page width less the box's cells,
+  translated; the box is drawn at the right margin.
+- ~flow~ still breaks every line at the full width. A line from a run
+  also carries how to break it again: the run's ~Braille~, where the
+  line starts in it (~Position~), and its ~left~, ~right~, ~indent~
+  and ~align~.
+- When ~paginate~ fills a page and its shared row holds a line that
+  does not fit, it breaks that line's run again from that line to the
+  run's end: the first line in the shorter room, the others at the
+  full width. It works out the run's keeps (orphans, widows,
+  ~page-break-inside: avoid~) and marks again, and puts the new lines
+  in place of the old ones. Lines of other runs do not change; those
+  after move down by at most a line, onto pages not yet cut.
+- If a page may not end after the new line, the page ends earlier by
+  the search back a full page uses now, the old lines come back, and
+  the line now on the shared row is broken again instead. A page's end
+  only moves earlier, so this ends.
+- A line that cannot be broken shorter (one word longer than the
+  room, which would be cut) is carried to the next page whole, and the
+  row holds the box alone, as BANA does with the end-of-volume
+  statement (§1.6.5f).
+- A centered line on the shared row is centered between its margins
+  across the full width, as on any other row, so headings line up. To
+  keep it clear of the box, it gets the room whose centered line ends
+  before the box; a longer line is broken again like any other. A
+  right-aligned line ends where the room ends.
+- A leader on the shared row fills the line to the room, so a contents
+  list entry ends before the gap.
+- ~paginate~ calls ~flow~'s line breaking; it does not read back the
+  output of a later stage, so stages stay pure. Nothing new goes into
+  ~Facts~.
+- The test needs the page's number when the body is cut. Blank pages
+  for ~page-break-before: right~ are put in after the bodies are cut
+  today, so the two loops in ~paginate~ become one.
+- The top (~margin-top: 0~ with ~@top-right~, BANA §1.11.2) works the
+  same way in principle, but is left out, as in the Pipeline.
+
+*** Positive Consequences
+
+- A page gains its last row back for text on nearly every page.
+- Stylesheets for the Pipeline that use the idiom lay out the same
+  way.
+- No new fact, and the number of passes does not change.
+
+*** Negative Consequences
+
+- ~Line~ borrows the ~Braille~ of its run, so lines carry a lifetime
+  through ~typeset~ and the volume areas.
+- ~break_lines~ takes a start position and a room of its own for the
+  first line; the keeps and marks of a run's lines move out of
+  ~layout~ into a function that ~paginate~ calls too.
+- More code than A: roughly 150 to 250 lines against 50 to 100.
+- ~string()~ in the box with the ~last~ policy can change when lines
+  move; the box is measured with the lines as first cut. Goes to
+  [[file:../Limitations.md][doc/Limitations.md]].
+- To be checked: that the translator keeps the leading blanks of the
+  content. If it does not, the gap needs another way to be said
+  (~padding-left~, which the Pipeline does not read).
+- A ~margin-bottom: 0~ page with ~@bottom-left~ or ~@bottom-center~
+  still has no room for its boxes, and keeps the warning.
+
+** Pros and Cons of the Options
+
+*** 1. ~margin-bottom: 0~ with a lone ~@bottom-right~
+
+- Good, because the Pipeline reads it the same way.
+- Good, because it needs no new syntax.
+- Bad, because it gives zero margin a meaning CSS Paged Media does
+  not: there a margin box with no margin has no height.
+
+*** 2. A property of louis-typeset's own
+
+For instance ~-louis-text-flow: allow~ in ~@bottom-right~.
+
+- Good, because it says what it means, and could go on any box.
+- Bad, because the Pipeline does not read it, and a stylesheet for
+  both needs both.
+
+*** 3. Always share when there is room
+
+- Good, because no stylesheet needs changing.
+- Bad, because it changes every book laid out today, and some layouts
+  want the number on a line of its own.
+
+*** A. Carry the line over when it does not fit
+
+The line goes on the shared row if it fits; otherwise the page ends
+one line earlier and the row holds the box alone.
+
+- Good, because only ~paginate~ changes.
+- Good, because it is BANA's way with the end-of-volume statement.
+- Bad, because a full line of text seldom fits beside three blanks
+  and a number, so most pages still leave the last row to the number.
+
+*** B. Break the shared line shorter
+
+See the decision outcome. Two other ways to do it were set aside:
+
+- As a fact ("line /k/ of run /r/ lands on a shared row") for the next
+  pass: a shorter line moves the lines after it, the page ends and so
+  the facts, and need not settle within ~PASSES~.
+- Breaking all lines while paginating, with ~flow~ giving one line at
+  a time: the keeps for orphans and widows need a run's line count
+  ahead, so each run would be broken whole anyway.
+
+- Good, because it fills the last row on nearly every page.
+- Good, because stages stay pure and the fixpoint is untouched.
+- Bad, because ~Line~ carries a borrow, and keeps and marks are worked
+  out in two places.
+
+** Links
+
+- Builds on [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][louis-rs ADR-0017]]
+- Related to [[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]]
+- [[https://brailleauthority.org/formats/2016manual-web/section01.html][BANA Braille Formats 2016, section 1]]
+- [[http://mtmse.github.io/obfl/obfl-specification.html][OBFL specification]], ~field~ and ~allow-text-flow~
