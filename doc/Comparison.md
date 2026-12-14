@@ -43,27 +43,28 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
 | Page size | ✓ | ✓ | ✓ |
 | Running headers and footers | ✓ | ✓ margin boxes, named strings | ✓ margin boxes, named strings |
 | Braille page numbers | ✓ | ✓ | ✓ |
+| Text on the page number's line | ✓ top and bottom | ✓ bottom | ✓ bottom [5] |
 | Print page numbers | ✓ with continuation letters and ranges | ✓ | ✓ [4] |
 | Double-sided | ✓ | ✓ also saddle stitch | ✓ |
 | Keeps, orphans, widows | ✓ | ✓ | ✓ |
 | **Volumes** | | | |
-| Splitting into volumes | – [5] | ✓ by cost | ✓ fewest volumes, then fewest mid-chapter starts, then even |
-| Minimum volume length | – | ~ [6] | ✓ |
+| Splitting into volumes | – [6] | ✓ by cost | ✓ fewest volumes, then fewest mid-chapter starts, then even |
+| Minimum volume length | – | ~ [7] | ✓ |
 | Front and back matter per volume | – | ✓ `@begin`, `@end` | ✓ `@begin`, `@end` |
 | Contents per volume | – | ✓ `-obfl-toc-range` | ✓ `-louis-references` |
 | **References** | | | |
 | Page references | – | ✓ `target-counter()` | ✓ `target-counter()` |
-| Generated contents list | ✓ from headings | ✓ from headings | ~ [7] |
+| Generated contents list | ✓ from headings | ✓ from headings | ~ [8] |
 | Footnotes | – | ✓ | – |
 | Endnotes | ✓ | ✓ per page, volume or document | ✓ per volume, by `flow` and `@end` |
 | **Other content** | | | |
-| Tables | ~ [8] | ✓ by row or column, or as lists | – |
+| Tables | ~ [9] | ✓ by row or column, or as lists | – |
 | Lists | ~ hanging indent | ✓ | ✓ list markers and counter styles |
 | Mathematics | ✓ MathML, with liblouis math tables | ✓ MathML, through liblouisutdml or MathCAT | – (out of scope) |
 | Music | – | – | – (out of scope) |
 | Images | ~ alt text | ~ alt text | ~ alt text, by `attr(alt)` |
 | **Output** | | | |
-| PEF | – [9] | ✓ | ✓ |
+| PEF | – [10] | ✓ | ✓ |
 | BRF | ✓ | ✓ | ✓ |
 | Braille encodings | ~ by the liblouis table list | ✓ many embosser and character set tables | ✓ any liblouis display table |
 | Other formats | UTDML, XHTML for browsers | HTML preview, PDF, OBFL | Unicode braille text |
@@ -81,15 +82,22 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
    braille.
 4. From the source's page break elements, with `string-set` and `string()`; page ranges
    and continuation letters are not implemented.
-5. liblouisutdml's manual describes volume splitting and per-volume contents as still
+5. New since louis-typeset 0.1.0. With `margin-bottom: 0` and `@bottom-right` the only
+   bottom margin box, the body's last line shares its row with the box, as in the
+   Pipeline, where it becomes OBFL `allow-text-flow`; the gap before the number is the
+   content's leading blanks. A line that does not fit is broken again, shorter, as in
+   Dotify and liblouisutdml. liblouisutdml shares the first and last line with
+   `pageNumberTopSeparateLine no` and `pageNumberBottomSeparateLine no`, with two
+   blanks before the number.
+6. liblouisutdml's manual describes volume splitting and per-volume contents as still
    under development, and its `volumeSem` setting is not read by the code.
-6. The Pipeline parses `min-length` in `@volume`, but its conversion to OBFL was not
+7. The Pipeline parses `min-length` in `@volume`, but its conversion to OBFL was not
    found to pass it on to Dotify.
-7. louis-typeset fills in a contents list the source already has, with braille page
+8. louis-typeset fills in a contents list the source already has, with braille page
    numbers and leaders (`target-counter()`, `leader()`); it does not generate one from
    the headings.
-8. liblouisutdml can align columns; its manual suggests linearising rows instead.
-9. liblouisutdml accepts `formatFor pef`, but its PEF writer produces no PEF.
+9. liblouisutdml can align columns; its manual suggests linearising rows instead.
+10. liblouisutdml accepts `formatFor pef`, but its PEF writer produces no PEF.
 
 ## In short
 
