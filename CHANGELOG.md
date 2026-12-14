@@ -8,9 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+- `-o`/`--output` writes to a file instead of standard output; without
+  `--output-format`, its extension (`.pef`, `.brf`) gives the format.
+
 ### Changed
 - One output format option, `-O`/`--output-format pef|brf|unicode`, replaces
   `--text` and `--brf`.
+- The default output is Unicode braille instead of PEF: `louis-typeset …
+  > book.pef` now writes Unicode braille, so use `-o book.pef` or `-O pef`.
 
 ## [0.1.0] - 2026-12-11
 

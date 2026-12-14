@@ -18,7 +18,7 @@ Running the binary on a real book needs liblouis tables on `LOUIS_TABLE_PATH`
 (e.g. `/usr/share/liblouis/tables`); the tests do not, since fixtures carry their own
 `table.utb`:
 
-    louis-typeset --table de-g2.ctb --css css/book.css book.xml > book.pef   # or --output-format brf|unicode, --duplex
+    louis-typeset --table de-g2.ctb --css css/book.css -o book.pef book.xml   # or -O pef|brf|unicode, --duplex
 
 ## Tests
 
