@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+### Changed
+- One output format option, `-O`/`--output-format pef|brf|unicode`, replaces
+  `--text` and `--brf`.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

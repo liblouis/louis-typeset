@@ -29,22 +29,28 @@ struct Args {
     /// Braille CSS stylesheet
     #[arg(long)]
     css: String,
-    /// Print the pages as lines of Unicode braille, separated by form feeds, instead
-    /// of PEF
-    #[arg(long)]
-    text: bool,
-    /// Print the pages as BRF instead of PEF
-    #[arg(long, conflicts_with = "text")]
-    brf: bool,
+    /// Output format
+    #[arg(short = 'O', long, value_enum, default_value_t = Format::Pef)]
+    output_format: Format,
     /// Braille encoding for BRF: a liblouis display table (`.dis`) saying which
     /// characters stand for the braille cells, looked up in LOUIS_TABLE_PATH
-    #[arg(long, requires = "brf", default_value = "en-us-brf.dis")]
+    #[arg(long, default_value = "en-us-brf.dis")]
     braille_encoding: String,
     /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
     #[arg(long)]
     duplex: bool,
     /// XML document
     input: String,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Format {
+    /// PEF
+    Pef,
+    /// BRF
+    Brf,
+    /// Lines of Unicode braille, pages separated by form feeds
+    Unicode,
 }
 
 fn run(args: &Args) -> Result<(), String> {
@@ -74,26 +80,28 @@ fn run(args: &Args) -> Result<(), String> {
     for warning in warnings {
         eprintln!("{}: {warning}", args.input);
     }
-    if args.text {
-        print!("{}", page::dump(&pages));
-    } else if args.brf {
-        let encoding = BrailleEncoding::new(&args.braille_encoding)
-            .map_err(|e| format!("{}: {e}", args.braille_encoding))?;
-        let (brf, undefined) = brf::brf(&pages, args.duplex, &encoding.encoder());
-        if undefined > 0 {
-            eprintln!(
-                "{}: {undefined} cells not in {}, left as Unicode braille",
-                args.input, args.braille_encoding
-            );
+    match args.output_format {
+        Format::Unicode => print!("{}", page::dump(&pages)),
+        Format::Brf => {
+            let encoding = BrailleEncoding::new(&args.braille_encoding)
+                .map_err(|e| format!("{}: {e}", args.braille_encoding))?;
+            let (brf, undefined) = brf::brf(&pages, args.duplex, &encoding.encoder());
+            if undefined > 0 {
+                eprintln!(
+                    "{}: {undefined} cells not in {}, left as Unicode braille",
+                    args.input, args.braille_encoding
+                );
+            }
+            print!("{brf}");
         }
-        print!("{brf}");
-    } else {
-        let identifier = std::path::Path::new(&args.input)
-            .file_name()
-            .map_or(args.input.clone(), |name| {
-                name.to_string_lossy().into_owned()
-            });
-        print!("{}", pef::pef(&pages, page, &identifier));
+        Format::Pef => {
+            let identifier = std::path::Path::new(&args.input)
+                .file_name()
+                .map_or(args.input.clone(), |name| {
+                    name.to_string_lossy().into_owned()
+                });
+            print!("{}", pef::pef(&pages, page, &identifier));
+        }
     }
     Ok(())
 }

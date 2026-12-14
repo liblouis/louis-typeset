@@ -36,16 +36,16 @@ directories `LOUIS_TABLE_PATH` lists. They come with liblouis, for example as
 
     export LOUIS_TABLE_PATH=/usr/share/liblouis/tables
     louis-typeset --table de-g2.ctb --css css/book.css book.xml > book.pef
-    louis-typeset --table de-g2.ctb --css css/book.css --text book.xml
+    louis-typeset --table de-g2.ctb --css css/book.css --output-format unicode book.xml
 
 - `--table`: translation tables, comma separated, looked up in `LOUIS_TABLE_PATH`
 - `--css`: the stylesheet
-- `--text`: the pages as Unicode braille, a form feed between pages and two between
-  volumes, instead of PEF
-- `--brf`: the pages as BRF, with CR LF line ends and a form feed after each page,
-  all volumes in one file; double-sided, a volume with an odd number of pages gets
-  a blank page
-- `--braille-encoding`: for `--brf`, a liblouis display table (`.dis`) saying which
+- `-O`, `--output-format`: the output format:
+  - `pef` (the default): PEF
+  - `brf`: BRF, with CR LF line ends and a form feed after each page, all volumes in
+    one file; double-sided, a volume with an odd number of pages gets a blank page
+  - `unicode`: Unicode braille, a form feed between pages and two between volumes
+- `--braille-encoding`: for `--output-format brf`, a liblouis display table (`.dis`) saying which
   characters stand for the cells, `en-us-brf.dis` (braille ASCII) by default; a
   cell it has no character for stays Unicode braille, with a warning
 - `--duplex`: double-sided; odd pages are right pages
