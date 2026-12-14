@@ -60,7 +60,10 @@ input.xml ──roxmltree──▶ Document ────┘                     
    `Marks` (named strings set and targets starting on it) and whether a page may end
    after it, from keeps, `orphans` and `widows`. Forced page breaks are lines of their own.
 6. **Pagination** (`page.rs`, `paginate`): the lines into pages of the `@page` size, ending
-   a page early at the last line one may end after. Margin boxes are filled from the page
+   a page early at the last line one may end after. A line on a last line shared with
+   `@bottom-right` (no bottom margin) that does not fit is broken again shorter with
+   the rest of its run, by `flow::rebreak` on the `Origin` the line carries, or
+   carried to the next page. Margin boxes are filled from the page
    number, the volume and the named strings, and translated. Double-sided, a break to a
    side inserts a blank page. Pagination returns the pages, which pages follow a forced
    break, and the facts: the page each target is on.
@@ -108,8 +111,10 @@ word's braille is the same as the whole word's. The halves are never translated 
 index) in the braille, so translation and line breaking treat it as one character;
 flow expands it to the leader's cells up to the right margin.
 
-**`Line`, `Mark`.** A line of cells with its marks and whether a page may end after it,
-or a forced page break. Marks are how pagination learns, without looking back at the
+**`Line`, `Mark`.** A line of cells with its marks, whether a page may end after it,
+and, for a line of a run, its `Origin` (the run, how it is laid out, and where the line
+starts), or a forced page break. The origin borrows the translated tree, so pagination
+can break a line again without a stage reading back a later one's output. Marks are how pagination learns, without looking back at the
 tree, which named strings are set and which targets start on a line.
 
 **`Page`.** The page geometry and margin boxes from the `@page` rules for one kind of

@@ -80,7 +80,11 @@ document state.
 - **Pages:** `@page` with `size`, `margin-top`, `margin-bottom` and the margin boxes
   `@top-*` and `@bottom-*`; their `content` takes `counter(page)`,
   `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right` and
-  named pages
+  named pages. With `margin-bottom: 0` and `@bottom-right` the only bottom box, as
+  in the DAISY Pipeline, the body's last line shares its row with the box, for
+  BANA's page number: `@bottom-right { content: "   " counter(page) }`, the gap
+  being the content's leading blanks. A line that does not fit beside the box is
+  broken again, shorter
 - **Breaks:** `page-break-before`, `page-break-after` (`always`, `avoid`, `left`,
   `right`), `page-break-inside: avoid`, `orphans`, `widows`
 - **Named strings:** `string-set` (print page numbers in the margin)

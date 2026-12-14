@@ -13,6 +13,11 @@
 //! blocks around it; `text-indent` moves the first line of each run, `text-align:
 //! center` centers each line between the margins, `right` puts it at the right one.
 //!
+//! A line of a run also says where it comes from, so that pagination can break it
+//! again, shorter, with the rest of its run (`rebreak`): a centered line stays
+//! centered between the margins, and its marks, keeps and the marks of the lines
+//! after it are worked out again.
+//!
 //! A line also says whether a page may end after it. It may not inside a run where
 //! that leaves fewer than `orphans` lines of it before the break or fewer than `widows`
 //! after; inside a block with `page-break-inside: avoid`; and between a block with
@@ -29,6 +34,7 @@
 use crate::boxes::{Block, Content};
 use crate::style::{PageBreak, Styles, TextAlign};
 use crate::translate::{Braille, Word};
+use std::ops::Range;
 
 /// The blank braille cell.
 pub const BLANK: char = '⠀';
@@ -45,25 +51,73 @@ pub enum Mark {
 /// Marks in the order they are set.
 pub type Marks = Vec<Mark>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Line {
-    /// A line of cells, empty for a blank line, its marks, and whether a page may
-    /// not end after it.
-    Text(String, Marks, bool),
+#[derive(Clone)]
+pub enum Line<'r> {
+    /// A line of cells, empty for a blank line, its marks, whether a page may not end
+    /// after it, and, for a line of a run, where it comes from.
+    Text(String, Marks, bool, Option<Origin<'r>>),
     /// A forced page break: `Always`, `Left` or `Right`.
     PageBreak(PageBreak),
+}
+
+/// The translated box tree.
+pub type Tree<'r> = Block<'r, 'r, Braille<'r, 'r>>;
+
+/// What all lines of a flow are laid out with: the styles, the width of a line in
+/// cells, and the cells that end a hyphenated line.
+#[derive(Clone, Copy)]
+struct Settings<'r> {
+    styles: &'r Styles,
+    width: usize,
+    hyphen: &'r [char],
+}
+
+/// A run and how its lines are laid out: enough to break them again.
+#[derive(Clone, Copy)]
+pub struct Run<'r> {
+    braille: &'r Braille<'r, 'r>,
+    settings: Settings<'r>,
+    left: usize,
+    right: usize,
+    indent: i32,
+    align: TextAlign,
+    orphans: usize,
+    widows: usize,
+    /// Whether a block around the run has `page-break-inside: avoid`.
+    avoid: bool,
+}
+
+/// Where a line of a run comes from: the run, where in it the line starts, the
+/// line's number in the run from 0, and which of the line's marks are the run's own,
+/// the others being set before the run or after it.
+#[derive(Clone)]
+pub struct Origin<'r> {
+    run: Run<'r>,
+    at: Position,
+    k: usize,
+    own: Range<usize>,
 }
 
 /// The fewest cells on either side of a hyphenation.
 const MIN_PART: usize = 2;
 
 /// The lines of `block`, `width` cells wide; `hyphen` ends a hyphenated line.
-pub fn flow(block: &Block<Braille>, styles: &Styles, width: usize, hyphen: &[char]) -> Vec<Line> {
-    resolve(layout(block, styles, width, hyphen, 0, 0))
+pub fn flow<'r>(
+    block: &'r Tree<'r>,
+    styles: &'r Styles,
+    width: usize,
+    hyphen: &'r [char],
+) -> Vec<Line<'r>> {
+    let settings = Settings {
+        styles,
+        width,
+        hyphen,
+    };
+    resolve(layout(block, settings, 0, 0, false))
 }
 
-enum Event {
-    Line(String),
+enum Event<'r> {
+    Line(String, Origin<'r>),
     /// No page break between the line before and the line after.
     Keep,
     Marks(Marks),
@@ -71,58 +125,44 @@ enum Event {
     PageBreak(PageBreak),
 }
 
-/// `left` and `right` are the margins of the blocks around `block`.
-fn layout(
-    block: &Block<Braille>,
-    styles: &Styles,
-    width: usize,
-    hyphen: &[char],
+/// `left` and `right` are the margins of the blocks around `block`, and `avoid`
+/// whether one of them has `page-break-inside: avoid`.
+fn layout<'r>(
+    block: &'r Tree<'r>,
+    settings: Settings<'r>,
     left: usize,
     right: usize,
-) -> Vec<Event> {
-    let style = styles.of(block.node(), block.pseudo());
+    avoid: bool,
+) -> Vec<Event<'r>> {
+    let style = settings.styles.of(block.node(), block.pseudo());
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
+    let avoid = avoid || style.avoid_break_inside();
     let content = block.children().iter().flat_map(|content| match content {
-        Content::Block(child) => layout(child, styles, width, hyphen, left, right),
-        Content::Run(run) => {
-            let lines = break_lines(
-                run,
-                width,
-                hyphen,
+        Content::Block(child) => layout(child, settings, left, right, avoid),
+        Content::Run(braille) => {
+            let run = Run {
+                braille,
+                settings,
                 left,
                 right,
-                style.text_indent(),
-                style.text_align(),
-            );
-            // Each line takes the anchors from its start to the next line's.
-            let starts: Vec<usize> = lines.iter().skip(1).map(|(_, start)| *start).collect();
-            let line = |p: usize| starts.partition_point(|&start| start <= p);
-            let strings = |k: usize| -> Marks {
-                let anchors = run.anchors().iter().filter(|(p, _)| line(*p) == k);
-                anchors
-                    .flat_map(|(_, node)| {
-                        let strings = styles.strings(*node).iter();
-                        let strings = strings.map(|(n, v)| Mark::String(n.clone(), v.clone()));
-                        let target = styles.target(*node).map(|id| Mark::Target(id.to_string()));
-                        strings.chain(target)
-                    })
-                    .collect()
+                indent: style.text_indent(),
+                align: style.text_align(),
+                orphans: style.orphans() as usize,
+                widows: style.widows() as usize,
+                avoid,
             };
-            // A break after line k leaves k + 1 lines before it and n - k - 1 after.
-            let n = lines.len();
-            let keep = |k: usize| {
-                k + 1 < n
-                    && (k + 1 < style.orphans() as usize || n - k - 1 < style.widows() as usize)
-            };
+            let lines = run_lines(&run, Position::default(), 0, None).unwrap_or_default();
             match lines.is_empty() {
-                true => vec![Event::Marks(strings(0))],
+                true => vec![Event::Marks(marks(&run, 0..usize::MAX))],
                 false => lines
                     .into_iter()
                     .enumerate()
-                    .flat_map(|(k, (text, _))| {
-                        let keep = keep(k).then_some(Event::Keep);
-                        [Event::Marks(strings(k)), Event::Line(text)]
+                    .flat_map(|(k, (text, marks, keep, at))| {
+                        let own = 0..marks.len();
+                        let origin = Origin { run, at, k, own };
+                        let keep = keep.then_some(Event::Keep);
+                        [Event::Marks(marks), Event::Line(text, origin)]
                             .into_iter()
                             .chain(keep)
                     })
@@ -135,13 +175,13 @@ fn layout(
         false => content,
         true => {
             // A keep after every line but the last.
-            let last = content.iter().rposition(|e| matches!(e, Event::Line(_)));
+            let last = content.iter().rposition(|e| matches!(e, Event::Line(..)));
             content
                 .into_iter()
                 .enumerate()
                 .flat_map(|(i, event)| {
-                    let keep =
-                        (matches!(event, Event::Line(_)) && Some(i) != last).then_some(Event::Keep);
+                    let keep = (matches!(event, Event::Line(..)) && Some(i) != last)
+                        .then_some(Event::Keep);
                     [event].into_iter().chain(keep)
                 })
                 .collect()
@@ -176,8 +216,8 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             }
             Event::Keep => keep = page_break.is_none(),
             Event::Marks(set) => strings.extend(set),
-            Event::Line(text) => {
-                if let Some(Line::Text(_, _, last)) = lines.last_mut() {
+            Event::Line(text, mut origin) => {
+                if let Some(Line::Text(_, _, last, _)) = lines.last_mut() {
                     *last = keep;
                 }
                 if let Some(page_break) = page_break
@@ -185,14 +225,18 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                 {
                     lines.push(Line::PageBreak(page_break));
                 }
-                lines.extend((0..margin).map(|_| Line::Text(String::new(), Vec::new(), keep)));
-                lines.push(Line::Text(text, std::mem::take(&mut strings), false));
+                let blank = || Line::Text(String::new(), Vec::new(), keep, None);
+                lines.extend((0..margin).map(|_| blank()));
+                // The run's own marks come last.
+                origin.own = strings.len() - origin.own.len()..strings.len();
+                let marks = std::mem::take(&mut strings);
+                lines.push(Line::Text(text, marks, false, Some(origin)));
                 (margin, page_break, keep) = (0, None, false);
             }
         }
     }
     // Strings set after the last line belong to it.
-    if let Some(Line::Text(_, last, _)) =
+    if let Some(Line::Text(_, last, ..)) =
         lines.iter_mut().rev().find(|l| matches!(l, Line::Text(..)))
     {
         last.extend(strings);
@@ -200,49 +244,159 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
     lines
 }
 
-/// The lines of a run between margins `left` and `right`, each starting with the blank
-/// cells that place it, and where in the run's braille each starts.
+/// The lines of a run that take the place of the first of `lines` and the run's
+/// lines after it, broken again so that the first ends before cell `limit`, and how
+/// many lines they replace; `None` if the first is not a line of a run, or if no part
+/// of it fits before `limit` but by cutting a word.
+pub fn rebreak<'r>(lines: &[Line<'r>], limit: usize) -> Option<(Vec<Line<'r>>, usize)> {
+    let Some(Line::Text(_, first_marks, _, Some(first))) = lines.first() else {
+        return None;
+    };
+    let run = first.run;
+    let ours = |line: &Line| matches!(line, Line::Text(.., Some(o)) if std::ptr::eq(o.run.braille, run.braille));
+    let count = lines.iter().take_while(|line| ours(line)).count();
+    let Line::Text(_, last_marks, last_keep, Some(last)) = &lines[count - 1] else {
+        unreachable!("a line of the run");
+    };
+    // Marks set before the run and after it stay on its first and last line.
+    let before = &first_marks[..first.own.start];
+    let after = &last_marks[last.own.end..];
+    let new = run_lines(&run, first.at, first.k, Some(limit))?;
+    let n = new.len();
+    let lines = new
+        .into_iter()
+        .enumerate()
+        .map(|(i, (text, own, keep, at))| {
+            let before = if i == 0 { before } else { &[] };
+            let after = if i + 1 == n { after } else { &[] };
+            let marks: Marks = before.iter().chain(&own).chain(after).cloned().collect();
+            let keep = match i + 1 == n {
+                true => *last_keep,
+                false => keep || run.avoid,
+            };
+            let own = before.len()..before.len() + own.len();
+            let k = first.k + i;
+            Line::Text(text, marks, keep, Some(Origin { run, at, k, own }))
+        })
+        .collect();
+    Some((lines, count))
+}
+
+/// The lines of `run` from `at`, which starts its `k`th line, the first ending
+/// before cell `limit` if given: each with its marks, whether orphans or widows keep
+/// it with the next, and where it starts. `None` if the first line cannot end before
+/// `limit` without cutting a word.
+fn run_lines(
+    run: &Run,
+    at: Position,
+    k: usize,
+    limit: Option<usize>,
+) -> Option<Vec<(String, Marks, bool, Position)>> {
+    let words = run.braille.words();
+    let lines = break_lines(run, &words, at, k == 0, limit)?;
+    let offset = |p: Position| words[p.word].3 + p.offset;
+    // A line's anchors are those from its start to the next line's.
+    let ends: Vec<usize> = lines
+        .iter()
+        .skip(1)
+        .map(|(_, at)| offset(*at))
+        .chain([usize::MAX])
+        .collect();
+    let n = k + lines.len();
+    // A break after line k leaves k + 1 lines before it and n - k - 1 after.
+    let keep = |k: usize| k + 1 < n && (k + 1 < run.orphans || n - k - 1 < run.widows);
+    let lines = lines
+        .into_iter()
+        .zip(ends)
+        .enumerate()
+        .map(|(i, ((text, at), end))| (text, marks(run, offset(at)..end), keep(k + i), at))
+        .collect();
+    Some(lines)
+}
+
+/// The marks of the anchors of `run` in `range` of its braille: the named strings
+/// their elements set and the ids references point to.
+fn marks(run: &Run, range: Range<usize>) -> Marks {
+    let anchors = run.braille.anchors().iter();
+    let anchors = anchors.filter(|(p, _)| range.contains(p));
+    anchors
+        .flat_map(|(_, node)| {
+            let strings = run.settings.styles.strings(*node).iter();
+            let strings = strings.map(|(n, v)| Mark::String(n.clone(), v.clone()));
+            let target = run.settings.styles.target(*node);
+            strings.chain(target.map(|id| Mark::Target(id.to_string())))
+        })
+        .collect()
+}
+
+/// The lines of `run`, whose braille cut into words is `words`, from `at`, each
+/// starting with the blank cells that place it, and where each starts. `first` if
+/// `at` starts the run's first line. If `limit` is given, the first line ends before
+/// that cell, `None` if it cannot without cutting a word; a centered line stays
+/// centered between the margins.
 fn break_lines(
-    run: &Braille,
-    width: usize,
-    hyphen: &[char],
-    left: usize,
-    right: usize,
-    indent: i32,
-    align: TextAlign,
-) -> Vec<(String, usize)> {
+    run: &Run,
+    words: &[Word],
+    at: Position,
+    first: bool,
+    limit: Option<usize>,
+) -> Option<Vec<(String, Position)>> {
     let start = |first: bool| match first {
-        true => (left as i64 + indent as i64).max(0) as usize,
-        false => left,
+        true => (run.left as i64 + run.indent as i64).max(0) as usize,
+        false => run.left,
     };
     // At least one cell, so that a word always makes progress.
-    let room = |first: bool| width.saturating_sub(start(first) + right).max(1);
-    let place = |cells: &[char], first: bool| {
-        let cells = expand(run, cells, room(first));
-        let cells = cells.as_slice();
-        let pad = match align {
+    let room = |first: bool| {
+        run.settings
+            .width
+            .saturating_sub(start(first) + run.right)
+            .max(1)
+    };
+    // The line's cells filled to at most `fill`, placed in `place` cells.
+    let place = |cells: &[char], first: bool, fill: usize, place: usize| {
+        let cells = expand(run.braille, cells, fill);
+        let pad = match run.align {
             TextAlign::Left => 0,
-            TextAlign::Center => room(first).saturating_sub(cells.len()) / 2,
-            TextAlign::Right => room(first).saturating_sub(cells.len()),
+            TextAlign::Center => place.saturating_sub(cells.len()) / 2,
+            TextAlign::Right => place.saturating_sub(cells.len()),
         };
         let blanks = std::iter::repeat_n(BLANK, start(first) + pad);
-        blanks.chain(cells.iter().copied()).collect::<String>()
+        blanks.chain(cells).collect::<String>()
     };
 
-    let words = run.words();
     if words.iter().all(|(_, word, ..)| word.is_empty()) {
-        return Vec::new();
+        return Some(Vec::new());
     }
-    let first = fill(&words, Position::default(), room(true), hyphen);
-    std::iter::successors(Some((first, true)), |((_, at), _)| {
-        (at.word < words.len()).then(|| (fill(&words, *at, room(false), hyphen), false))
-    })
-    .scan(Position::default(), |at, ((cells, next), first)| {
-        let start = words[at.word].3 + at.offset;
-        *at = next;
-        Some((place(&cells, first), start))
-    })
-    .collect()
+    // The first line's room to fill, and to place it in.
+    let whole = room(first);
+    let (fill, room_first) = match limit {
+        None => (whole, whole),
+        Some(limit) => {
+            let free = limit.saturating_sub(start(first)).min(whole);
+            match run.align {
+                // The longest line that, centered in the whole room, ends in time.
+                TextAlign::Center => {
+                    let fits = |n: usize| (whole - n) / 2 + n <= free;
+                    ((0..=free).rev().find(|&n| fits(n)).unwrap_or(0), whole)
+                }
+                _ => (free, free),
+            }
+        }
+    };
+    if fill == 0 {
+        return None;
+    }
+    let (cells, mut next, cut) = fill_line(words, at, fill, run.settings.hyphen);
+    if cut && limit.is_some() {
+        return None;
+    }
+    let mut lines = vec![(place(&cells, first, fill, room_first), at)];
+    while next.word < words.len() {
+        let (cells, after, _) = fill_line(words, next, room(false), run.settings.hyphen);
+        lines.push((place(&cells, false, room(false), room(false)), next));
+        next = after;
+    }
+    Some(lines)
 }
 
 /// `cells` with its first leader filling the line to `room` cells, at least one, and
@@ -269,16 +423,22 @@ fn expand(run: &Braille, cells: &[char], room: usize) -> Vec<char> {
 
 /// Where a line starts: a word, and how many of its cells are on earlier lines.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Position {
+pub struct Position {
     word: usize,
     offset: usize,
 }
 
 /// The cells of the line that starts at `at`, at most `room` of them unless a word is
-/// cut, and where the next line starts. The line takes the whole words that fit; then
-/// the first part of the next word, hyphenated, if it has a hyphenation point that
-/// fits; and if not even one word fits, the cut first part of that word.
-fn fill(words: &[Word], at: Position, room: usize, hyphen: &[char]) -> (Vec<char>, Position) {
+/// cut, where the next line starts, and whether a word is cut. The line takes the
+/// whole words that fit; then the first part of the next word, hyphenated, if it has
+/// a hyphenation point that fits; and if not even one word fits, the cut first part
+/// of that word.
+fn fill_line(
+    words: &[Word],
+    at: Position,
+    room: usize,
+    hyphen: &[char],
+) -> (Vec<char>, Position, bool) {
     // What each word adds to the line: the first one without the space before it.
     let piece = |k: usize| -> (&[char], &[char]) {
         let (gap, word, ..) = &words[k];
@@ -310,7 +470,7 @@ fn fill(words: &[Word], at: Position, room: usize, hyphen: &[char]) -> (Vec<char
         offset: 0,
     };
     if whole == words.len() {
-        return (cells(whole), next);
+        return (cells(whole), next, false);
     }
 
     // The word that does not fit.
@@ -336,15 +496,15 @@ fn fill(words: &[Word], at: Position, room: usize, hyphen: &[char]) -> (Vec<char
                 word: whole,
                 offset: offset + h,
             };
-            (line, next)
+            (line, next, false)
         }
-        None if whole > at.word => (cells(whole), next),
+        None if whole > at.word => (cells(whole), next, false),
         None => {
             let next = Position {
                 word: whole,
                 offset: offset + room,
             };
-            (word[..room].to_vec(), next)
+            (word[..room].to_vec(), next, true)
         }
     }
 }
@@ -355,7 +515,7 @@ pub fn dump(lines: &[Line]) -> String {
     lines
         .iter()
         .map(|line| match line {
-            Line::Text(text, _, _) => format!("{text}\n"),
+            Line::Text(text, ..) => format!("{text}\n"),
             Line::PageBreak(PageBreak::Always) => "<page break>\n".to_string(),
             Line::PageBreak(side) => format!("<page break {side:?}>\n").to_lowercase(),
         })

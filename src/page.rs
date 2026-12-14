@@ -3,7 +3,9 @@
 //! `@page` supports `size: <width> <height>` in cells and lines (40 25 if not given),
 //! `margin-top` and `margin-bottom` in lines, and the margin boxes `@top-left`,
 //! `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center` and `@bottom-right`,
-//! in the first line of the top margin or the last line of the bottom margin. Their
+//! in the first line of the top margin or the last line of the bottom margin. With no
+//! bottom margin, a lone `@bottom-right` (the other bottom boxes without content) is
+//! drawn on the body's last line instead, which it shares with the text. Their
 //! `content` is strings, `counter(page)`, `counter(volume)`, `counter(volumes)` and
 //! `string(name)`, translated together, or
 //! `none`. `@page :left` and `@page :right` take margin boxes for left and right pages,
@@ -25,6 +27,11 @@
 //! to is the page it was laid out with, at most `PASSES` times: a reference's number
 //! can move text to another page, and with it another target.
 //!
+//! A line that would be on the shared last line and does not fit beside the box is
+//! broken again, shorter, with the rest of its run, if the page may still end after
+//! it; otherwise it starts the next page, and so does a line that cannot be broken
+//! shorter without cutting a word.
+//!
 //! A page ends when its body is full or at a forced page break. A full page ends
 //! earlier, at its last line a page may end after, if the line that fills it may not
 //! end a page; if it has no such line, it ends full. Blank lines at the top of a page
@@ -33,7 +40,7 @@
 
 use crate::boxes::Block;
 use crate::css::{Declaration, PageRule};
-use crate::flow::{BLANK, Line, Mark, flow};
+use crate::flow::{BLANK, Line, Mark, flow, rebreak};
 use crate::style::{PageBreak, Reference, Styles, Stylesheet};
 use crate::translate::translate;
 use crate::volume::Area;
@@ -173,8 +180,10 @@ impl Page {
             ));
         }
         let boxes = || page.left.iter().chain(&page.right);
+        // With no bottom margin, `@bottom-right` shares the body's last line.
+        let shares = |b: &MarginBox| !b.top && (b.align == Align::Right || b.content.is_empty());
         for (margin, side) in [(page.margin_top, true), (page.margin_bottom, false)] {
-            if margin == 0 && boxes().any(|b| b.top == side) {
+            if margin == 0 && boxes().any(|b| b.top == side && !shares(b)) {
                 let name = if side { "margin-top" } else { "margin-bottom" };
                 warnings.push(format!("@page: the margin boxes have no room, {name} is 0"));
             }
@@ -249,6 +258,21 @@ impl Page {
         }
     }
 
+    /// The margin box the body's last line shares its row with, on right pages or on
+    /// left ones: with no bottom margin, `@bottom-right`, if no other bottom box has
+    /// content.
+    fn shared(&self, right: bool) -> Option<&MarginBox> {
+        if self.margin_bottom > 0 {
+            return None;
+        }
+        let boxes = if right { &self.right } else { &self.left };
+        let mut bottom = boxes.iter().filter(|b| !b.top && !b.content.is_empty());
+        match (bottom.next(), bottom.next()) {
+            (Some(b), None) if b.align == Align::Right => Some(b),
+            _ => None,
+        }
+    }
+
     fn body_height(&self) -> usize {
         self.height
             .saturating_sub(self.margin_top + self.margin_bottom)
@@ -302,24 +326,23 @@ fn content(value: &str) -> Option<Vec<Item>> {
     Some(items)
 }
 
-/// A page's body lines, the named strings set on it with the line they are set on, and
-/// the ids of the targets on it.
-struct Body<'l> {
-    lines: Vec<&'l str>,
-    strings: Vec<(usize, &'l str, &'l str)>,
-    targets: Vec<&'l str>,
+/// A page's body lines, the named strings set on it with the line they are set on,
+/// the ids of the targets on it, and, in the lines the page is cut from: the line on
+/// its last row if they fill it before the page ends earlier for a line it may not
+/// end after, where the next page starts, and the forced page break before that one.
+struct Body {
+    lines: Vec<String>,
+    strings: Vec<(usize, String, String)>,
+    targets: Vec<String>,
+    last_row: Option<usize>,
+    next: usize,
+    page_break: Option<PageBreak>,
 }
 
-/// The body of the page whose lines start at `start`, at most `height` of them, where
-/// the next page's start, and the forced page break before that one, if any.
-fn body(
-    lines: &[Line],
-    start: usize,
-    forced: bool,
-    height: usize,
-) -> (Body<'_>, usize, Option<PageBreak>) {
+/// The body of the page whose lines start at `start`, at most `height` of them.
+fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
     let text = |i: usize| match &lines[i] {
-        Line::Text(text, strings, keep) => Some((text.as_str(), strings, *keep)),
+        Line::Text(text, strings, keep, _) => Some((text.as_str(), strings, *keep)),
         Line::PageBreak(_) => None,
     };
     let blank = |i: usize| text(i).is_some_and(|(text, ..)| text.is_empty());
@@ -333,6 +356,7 @@ fn body(
             .take_while(|&i| text(i).is_some())
             .take(height)
             .count();
+    let last_row = (end - first == height).then(|| end - 1);
     // Full, with more lines to come: end after the last line a page may end after.
     let full = end - first == height && end < lines.len() && text(end).is_some();
     let may_end = |e: usize| text(e - 1).is_some_and(|(_, _, keep)| !keep);
@@ -347,27 +371,64 @@ fn body(
     let strings = marks
         .clone()
         .filter_map(|(row, mark)| match mark {
-            Mark::String(name, value) => Some((row, name.as_str(), value.as_str())),
+            Mark::String(name, value) => Some((row, name.clone(), value.clone())),
             Mark::Target(_) => None,
         })
         .collect();
     let targets = marks
         .filter_map(|(_, mark)| match mark {
-            Mark::Target(id) => Some(id.as_str()),
+            Mark::Target(id) => Some(id.clone()),
             Mark::String(..) => None,
         })
         .collect();
-    let body = Body {
+    let (next, page_break) = match lines.get(end) {
+        Some(Line::PageBreak(page_break)) => (end + 1, Some(*page_break)),
+        _ => (end, None),
+    };
+    Body {
         lines: (first..end)
             .filter_map(text)
-            .map(|(text, ..)| text)
+            .map(|(text, ..)| text.to_string())
             .collect(),
         strings,
         targets,
+        last_row,
+        next,
+        page_break,
+    }
+}
+
+/// `cut`, the body of the page whose lines start at `start`, with its last row ending
+/// before cell `limit`, as it shares the row with a margin box. A line there that
+/// does not fit is broken again, shorter, with the rest of its run, if the page may
+/// then end after it, and `lines` keeps the new lines; otherwise a full page ends a
+/// line earlier.
+fn fit_last_row(
+    lines: &mut Vec<Line>,
+    cut: Body,
+    start: usize,
+    forced: bool,
+    height: usize,
+    limit: usize,
+) -> Body {
+    let Some(last) = cut.last_row else {
+        return cut;
     };
-    match lines.get(end) {
-        Some(Line::PageBreak(page_break)) => (body, end + 1, Some(*page_break)),
-        _ => (body, end, None),
+    if matches!(&lines[last], Line::Text(text, ..) if text.chars().count() <= limit) {
+        return cut;
+    }
+    if let Some((new, count)) = rebreak(&lines[last..], limit) {
+        let n = new.len();
+        let old: Vec<Line> = lines.splice(last..last + count, new).collect();
+        let again = body(lines, start, forced, height);
+        if again.lines.len() == height {
+            return again;
+        }
+        lines.splice(last..last + n, old);
+    }
+    match cut.lines.len() == height && height > 1 {
+        true => body(lines, start, forced, height - 1),
+        false => cut,
     }
 }
 
@@ -384,19 +445,16 @@ pub fn typeset(
     let page = &stylesheet.page().clone().with_duplex(duplex);
     let block = Block::build(document, styles);
     let hyphen: Vec<char> = translator.translate("-").chars().collect();
-    let lay_out = |block: &Block, page: &Page, number: &dyn Fn(&Reference) -> Option<usize>| {
-        let (braille, warnings) = translate(block, styles, translator, number);
-        let lines = flow(&braille, styles, page.width(), &hyphen);
-        (lines, warnings)
-    };
     let pass = |facts: &Facts| {
-        let (lines, warnings) = lay_out(&block, page, &|reference| match reference {
-            Reference::Page(id) => facts.get(id).copied(),
-            Reference::Volume | Reference::Volumes => None,
-        });
+        let (braille, warnings) =
+            translate(&block, styles, translator, &|reference| match reference {
+                Reference::Page(id) => facts.get(id).copied(),
+                Reference::Volume | Reference::Volumes => None,
+            });
+        let lines = flow(&braille, styles, page.width(), &hyphen);
         let (_, forced, found) =
             paginate(&lines, page, |text| translator.translate(text), &|_| None);
-        ((lines, forced), found, warnings)
+        ((braille, forced), found, warnings)
     };
     let mut warnings: Vec<String> = styles
         .missing_targets()
@@ -410,7 +468,7 @@ pub fn typeset(
     )
     .take(PASSES);
     let last = passes.last().expect("one pass");
-    let (facts, ((lines, forced), found, translation_warnings)) = last;
+    let (facts, ((braille, forced), found, translation_warnings)) = last;
     warnings.extend(translation_warnings);
     if found != facts {
         warnings.push(format!(
@@ -425,6 +483,7 @@ pub fn typeset(
         let k = ranges.iter().position(|range| range.contains(&i))?;
         Some((k + 1, ranges.len()))
     };
+    let lines = flow(&braille, styles, page.width(), &hyphen);
     let (pages, ..) = paginate(&lines, page, |text| translator.translate(text), &volume_of);
     // An area of a volume: its flows, each starting a page.
     let area = |k: usize, area: &Area, page: &Page| {
@@ -442,9 +501,13 @@ pub fn typeset(
         let page = &page.clone().with_duplex(duplex);
         let flows = area.flows().iter().map(|name| {
             let block = Block::build_flow(document, styles, name, &in_volume);
-            lay_out(&block, page, &number)
+            translate(&block, styles, translator, &number)
         });
-        let (lines, warnings): (Vec<Vec<Line>>, Vec<Vec<String>>) = flows.unzip();
+        let (blocks, warnings): (Vec<_>, Vec<Vec<String>>) = flows.unzip();
+        let lines: Vec<Vec<Line>> = blocks
+            .iter()
+            .map(|braille| flow(braille, styles, page.width(), &hyphen))
+            .collect();
         let lines = lines.join(&Line::PageBreak(PageBreak::Always));
         let volume = |_| Some((k + 1, ranges.len()));
         let (pages, ..) = paginate(&lines, page, |text| translator.translate(text), &volume);
@@ -475,10 +538,54 @@ pub fn typeset(
     (volumes, warnings)
 }
 
+/// The text of `margin_box` on page `i`, counted from 0, with `body` on it, the named
+/// strings having the values `entry` gives when the page starts, translated by
+/// `translate`, and the volume of the page and the count of volumes as `volume` says.
+fn box_text(
+    margin_box: &MarginBox,
+    i: usize,
+    body: &Body,
+    entry: &BTreeMap<String, String>,
+    translate: &dyn Fn(&str) -> String,
+    volume: &dyn Fn(usize) -> Option<(usize, usize)>,
+) -> String {
+    let named = |name: &str, policy: Policy| -> &str {
+        let set: Vec<_> = body.strings.iter().filter(|s| s.1 == name).collect();
+        let entry = entry.get(name).map_or("", String::as_str);
+        match policy {
+            Policy::First => set.first().map_or(entry, |s| &s.2),
+            Policy::Start => set.first().filter(|s| s.0 == 0).map_or(entry, |s| &s.2),
+            Policy::Last => set.last().map_or(entry, |s| &s.2),
+            Policy::FirstExcept if set.is_empty() => entry,
+            Policy::FirstExcept => "",
+        }
+    };
+    let text: String = margin_box
+        .content
+        .iter()
+        .map(|item| match item {
+            Item::String(s) => s.clone(),
+            Item::PageNumber => (i + 1).to_string(),
+            Item::Volume => volume(i).map_or(String::new(), |(k, _)| k.to_string()),
+            Item::Volumes => volume(i).map_or(String::new(), |(_, n)| n.to_string()),
+            Item::Named(name, policy) => named(name, *policy).to_string(),
+        })
+        .collect();
+    if text.is_empty() {
+        text
+    } else {
+        translate(&text)
+    }
+}
+
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
 /// text translated by `translate` and the volume of each page and the count of volumes
 /// as `volume` says, whether each starts after a forced page break, and the page each
 /// target is on.
+///
+/// A body line that shares its row with a margin box and does not fit beside it is
+/// broken again, shorter, with the rest of its run; if it cannot be, or the page may
+/// then not end after it, it is carried to the next page.
 pub fn paginate(
     lines: &[Line],
     page: &Page,
@@ -486,35 +593,49 @@ pub fn paginate(
     volume: &dyn Fn(usize) -> Option<(usize, usize)>,
 ) -> (Vec<Vec<String>>, Vec<bool>, Facts) {
     let height = page.body_height();
-    // Each body with the forced page break before it.
-    let first = (None, body(lines, 0, true, height));
-    let bodies = std::iter::successors(Some(first), |(_, (_, next, page_break))| {
-        let body = body(lines, *next, page_break.is_some(), height);
-        (*next < lines.len()).then_some((*page_break, body))
-    })
-    .map(|(page_break, (body, ..))| (page_break, body))
-    .filter(|(_, body)| !body.lines.is_empty());
     // Odd pages are right pages, even ones left pages, single-sided all are right ones.
     let right = |number: usize| !page.duplex || number % 2 == 1;
+    let mut lines = lines.to_vec();
     // The pages, `None` for a blank one, each body after a blank page if it must start
-    // on the other side.
-    let pages: Vec<(Option<Body>, bool)> = bodies
-        .scan(0, |pages, (page_break, body)| {
-            let blank = match page_break {
-                Some(PageBreak::Right) => !right(*pages + 1),
-                Some(PageBreak::Left) => right(*pages + 1) && page.duplex,
+    // on the other side, with whether it starts after a forced page break and the
+    // value of each named string when it starts.
+    let mut pages: Vec<(Option<Body>, bool)> = Vec::new();
+    let mut entries: Vec<BTreeMap<String, String>> = Vec::new();
+    let mut entry = BTreeMap::new();
+    let (mut start, mut page_break) = (0, None);
+    loop {
+        let forced = start == 0 || page_break.is_some();
+        let mut cut = body(&lines, start, forced, height);
+        let empty = cut.lines.is_empty();
+        let blank = !empty
+            && match page_break {
+                Some(PageBreak::Right) => !right(pages.len() + 1),
+                Some(PageBreak::Left) => right(pages.len() + 1) && page.duplex,
                 _ => false,
             };
-            *pages += 1 + usize::from(blank);
-            let blank = blank.then_some((None, false));
-            Some(
-                blank
-                    .into_iter()
-                    .chain([(Some(body), page_break.is_some())]),
-            )
-        })
-        .flatten()
-        .collect();
+        let i = pages.len() + usize::from(blank);
+        if !empty && let Some(shared) = page.shared(right(i + 1)) {
+            let cells = box_text(shared, i, &cut, &entry, &translate, volume)
+                .chars()
+                .count();
+            let limit = page.width.saturating_sub(cells);
+            cut = fit_last_row(&mut lines, cut, start, forced, height, limit);
+        }
+        let next = (cut.next, cut.page_break);
+        if blank {
+            pages.push((None, false));
+            entries.push(entry.clone());
+        }
+        if !empty {
+            entries.push(entry.clone());
+            entry.extend(cut.strings.iter().map(|(_, n, v)| (n.clone(), v.clone())));
+            pages.push((Some(cut), page_break.is_some()));
+        }
+        if next.0 >= lines.len() {
+            break;
+        }
+        (start, page_break) = next;
+    }
     let (pages, forced): (Vec<Option<Body>>, Vec<bool>) = pages.into_iter().unzip();
 
     let mut facts = Facts::new();
@@ -523,17 +644,6 @@ pub fn paginate(
             facts.entry(id.to_string()).or_insert(i + 1);
         }
     }
-
-    // The value of each named string when each page starts.
-    let entries: Vec<BTreeMap<&str, &str>> = pages
-        .iter()
-        .scan(BTreeMap::new(), |entry, body| {
-            let current = entry.clone();
-            let strings = body.iter().flat_map(|body| &body.strings);
-            entry.extend(strings.map(|&(_, name, value)| (name, value)));
-            Some(current)
-        })
-        .collect();
 
     let pages = pages
         .iter()
@@ -547,51 +657,16 @@ pub fn paginate(
                 true => &page.right,
                 false => &page.left,
             };
-            let named = |name: &str, policy: Policy| -> &str {
-                let set: Vec<_> = body.strings.iter().filter(|s| s.1 == name).collect();
-                let entry = entry.get(name).copied().unwrap_or_default();
-                match policy {
-                    Policy::First => set.first().map_or(entry, |s| s.2),
-                    Policy::Start => set.first().filter(|s| s.0 == 0).map_or(entry, |s| s.2),
-                    Policy::Last => set.last().map_or(entry, |s| s.2),
-                    Policy::FirstExcept if set.is_empty() => entry,
-                    Policy::FirstExcept => "",
-                }
+            let text = |margin_box: &MarginBox| {
+                let text = box_text(margin_box, i, body, &entry, &translate, volume);
+                place(&text, margin_box.align, page.width)
             };
-            let text = |margin_box: &MarginBox| -> String {
-                let text: String = margin_box
-                    .content
-                    .iter()
-                    .map(|item| match item {
-                        Item::String(s) => s.clone(),
-                        Item::PageNumber => (i + 1).to_string(),
-                        Item::Volume => volume(i).map_or(String::new(), |(k, _)| k.to_string()),
-                        Item::Volumes => volume(i).map_or(String::new(), |(_, n)| n.to_string()),
-                        Item::Named(name, policy) => named(name, *policy).to_string(),
-                    })
-                    .collect();
-                if text.is_empty() {
-                    text
-                } else {
-                    translate(&text)
-                }
-            };
+            // Later boxes are drawn over earlier ones.
             let margin_line = |top: bool| -> String {
-                let mut cells: Vec<char> = Vec::new();
-                for margin_box in boxes.iter().filter(|b| b.top == top) {
-                    let placed: Vec<char> = place(&text(margin_box), margin_box.align, page.width)
-                        .chars()
-                        .collect();
-                    // Later boxes are drawn over earlier ones, blanks excepted.
-                    cells.resize(cells.len().max(placed.len()), BLANK);
-                    for (cell, c) in cells.iter_mut().zip(placed) {
-                        if c != BLANK {
-                            *cell = c;
-                        }
-                    }
-                }
-                let text: String = cells.into_iter().collect();
-                text.trim_end_matches(BLANK).to_string()
+                let boxes = boxes.iter().filter(|b| b.top == top);
+                boxes.fold(String::new(), |line, margin_box| {
+                    draw(&line, &text(margin_box))
+                })
             };
             let top = (0..page.margin_top).map(|row| match row {
                 0 => margin_line(true),
@@ -602,13 +677,34 @@ pub fn paginate(
                 false => String::new(),
             });
             let padding = page.body_height() - body.lines.len();
-            top.chain(body.lines.iter().map(|line| line.to_string()))
+            let mut rows: Vec<String> = top
+                .chain(body.lines.iter().cloned())
                 .chain(std::iter::repeat_n(String::new(), padding))
                 .chain(bottom)
-                .collect()
+                .collect();
+            if let Some(shared) = page.shared(right(i + 1)) {
+                let row = page.margin_top + page.body_height() - 1;
+                rows[row] = draw(&rows[row], &text(shared));
+            }
+            rows
         })
         .collect();
     (pages, forced, facts)
+}
+
+/// `over` drawn over `under`, cell by cell, its blanks excepted, without blanks at
+/// the end.
+fn draw(under: &str, over: &str) -> String {
+    let mut cells: Vec<char> = under.chars().collect();
+    let over: Vec<char> = over.chars().collect();
+    cells.resize(cells.len().max(over.len()), BLANK);
+    for (cell, c) in cells.iter_mut().zip(over) {
+        if c != BLANK {
+            *cell = c;
+        }
+    }
+    let text: String = cells.into_iter().collect();
+    text.trim_end_matches(BLANK).to_string()
 }
 
 fn place(cells: &str, align: Align, width: usize) -> String {

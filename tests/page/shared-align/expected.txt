@@ -1,0 +1,25 @@
+--- page
+ONE|
+TWO|
+SIX|
+   ALPHA  #A|
+--- page
+    BETA|
+|
+|
+          #B|
+--- page
+ONE|
+TWO|
+SIX|
+ABC----B  #C|
+--- page
+ONE|
+TWO|
+SIX|
+   ALPHA  #D|
+--- page
+        BETA|
+|
+|
+          #E|

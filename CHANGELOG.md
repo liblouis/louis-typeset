@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- With `margin-bottom: 0` and `@bottom-right` the only bottom margin box, the
+  body's last line shares its row with the box, as BANA places the braille page
+  number; a line that does not fit beside it is broken again, shorter.
 - `-o`/`--output` writes to a file instead of standard output; without
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 

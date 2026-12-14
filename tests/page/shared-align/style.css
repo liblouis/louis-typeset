@@ -1,0 +1,8 @@
+/* a centered line on the shared row stays centered across the page and ends before
+   the number; a leader fills to the number's gap; a right-aligned line ends there */
+@page { size: 12 4; margin-bottom: 0; @bottom-right { content: "  " counter(page) } }
+p, h, r, a { display: block; orphans: 1; widows: 1 }
+h { text-align: center }
+r { text-align: right }
+a::after { content: leader("-") "b" }
+.new { page-break-before: always }

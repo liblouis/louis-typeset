@@ -29,6 +29,10 @@ still open. What it does is in the [README](../README.md); how, in
 - **Named strings and margin boxes:** page ranges that collapse equal ends ("12" for
   "12-12"), separator lines with leaders, `string-set` values with commas inside
   strings.
+- **A shared last line:** only the bottom one, with `@bottom-right`; BANA also lets
+  text share line 1 with the print page number. The box is measured with the page's
+  lines as first cut, so a `string()` in it with the `last` policy can change when a
+  line moves to the next page.
 - **BRF:** a file per volume.
 - **Notes:** a note placed after the paragraph or block that refers to it, for
   example by a flow that is emptied at the end of the enclosing block. Notes at the

@@ -1,0 +1,5 @@
+/* pages of 12 by 4, no bottom margin: the page number shares the last line. A line
+   that does not fit beside it is broken again, shorter, with the rest of its run;
+   a line that fits stays as it is */
+@page { size: 12 4; margin-bottom: 0; @bottom-right { content: "  " counter(page) } }
+p { display: block; orphans: 1; widows: 1 }

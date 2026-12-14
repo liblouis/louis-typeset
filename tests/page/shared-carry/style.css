@@ -1,0 +1,5 @@
+/* a line is carried to the next page when it cannot be broken shorter without
+   cutting a word, or when widows then keep it with the next line */
+@page { size: 12 4; margin-bottom: 0; @bottom-right { content: "  " counter(page) } }
+p { display: block; orphans: 1; widows: 1 }
+p.widows { widows: 2 }

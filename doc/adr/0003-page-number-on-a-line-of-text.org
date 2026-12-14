@@ -2,7 +2,7 @@
 #+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
 #+language: en
 
-* DRAFT ADR-0003: Text shares the last line with the braille page number
+* ACCEPTED ADR-0003: Text shares the last line with the braille page number
 - Deciders :: CE
 - Date :: [2026-12-14 Mon]
 
@@ -131,10 +131,11 @@ Layout:
   ~page-break-inside: avoid~) and marks again, and puts the new lines
   in place of the old ones. Lines of other runs do not change; those
   after move down by at most a line, onto pages not yet cut.
-- If a page may not end after the new line, the page ends earlier by
-  the search back a full page uses now, the old lines come back, and
-  the line now on the shared row is broken again instead. A page's end
-  only moves earlier, so this ends.
+- The line tried is the one on the last row before the page ends
+  earlier for keeps: a line the page may not end after may become one
+  it may, once broken. If the page still may not end after the new
+  line, the old lines come back and a full page ends a line earlier,
+  by the search back it uses now.
 - A line that cannot be broken shorter (one word longer than the
   room, which would be cut) is carried to the next page whole, and the
   row holds the box alone, as BANA does with the end-of-volume
@@ -173,9 +174,9 @@ Layout:
 - ~string()~ in the box with the ~last~ policy can change when lines
   move; the box is measured with the lines as first cut. Goes to
   [[file:../Limitations.md][doc/Limitations.md]].
-- To be checked: that the translator keeps the leading blanks of the
-  content. If it does not, the gap needs another way to be said
-  (~padding-left~, which the Pipeline does not read).
+- The gap is the content's leading blanks; ~en-ueb-g2.ctb~ keeps them
+  (/Great Pictures/ with ~"   " counter(page)~: 45 of 63 last lines hold
+  text, none with fewer than three blanks before the number).
 - A ~margin-bottom: 0~ page with ~@bottom-left~ or ~@bottom-center~
   still has no room for its boxes, and keeps the warning.
 
