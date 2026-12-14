@@ -88,6 +88,12 @@ document state.
   out its child blocks whose references all point outside the volume: on a list,
   the entries; on the front matter, a whole contents list with its heading
 
+There is no built-in stylesheet, as HTML has, since the input can be any XML. In
+particular, nothing resets the `list-item` counter, so a nested list continues the
+numbering of the list around it, as CSS specifies. To number each list from 1, as
+browsers do, reset it on the list elements, for example `ol, ul { counter-reset:
+list-item }`.
+
 ## Development
 
     cargo build --release
