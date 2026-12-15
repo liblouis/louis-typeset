@@ -6,6 +6,9 @@ louis-typeset is a binary crate (for now; a library API may follow) that lays ou
 according to a braille CSS stylesheet, translating with louis-rs. Output is PEF, BRF, or
 Unicode braille text. It is an early prototype meant to replace liblouisutdml.
 
+Its core values are in `CONTRIBUTING.md`: simplicity, legibility and long-term
+maintainability over performance, and no mutation across stages. Follow them.
+
 ## Commands
 
     cargo build --release
