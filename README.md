@@ -118,6 +118,9 @@ The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml`,
 of them. `BLESS=1 cargo test` writes the output to `expected.txt` instead, to review
 with `git diff`.
 
+To report a problem or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); for how
+the code is organised, [doc/Architecture.md](doc/Architecture.md).
+
 ## Licence
 
 LGPL-2.1-or-later.
