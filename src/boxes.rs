@@ -25,7 +25,7 @@
 //! of XML white space (also across segments) becomes one space, and a run neither
 //! starts nor ends with one. Runs and segments left empty are dropped.
 
-use roxmltree::{Document, Node};
+use roxmltree::{Document, Node, NodeId};
 
 use crate::css::PseudoElement;
 use crate::css::PseudoElement as Pseudo;
@@ -38,34 +38,34 @@ use crate::style::{Display, Styles};
 /// A block box: an element or a pseudo-element with `display: block`, or the root.
 /// Its runs are `R`: the segments of text as built, and what later stages make of
 /// them.
-pub struct Block<'a, 'input, R = Run<'a, 'input>> {
-    node: Node<'a, 'input>,
+pub struct Block<R = Run> {
+    node: NodeId,
     pseudo: Option<PseudoElement>,
-    children: Vec<Content<'a, 'input, R>>,
+    children: Vec<Content<R>>,
 }
 
-pub enum Content<'a, 'input, R> {
-    Block(Block<'a, 'input, R>),
+pub enum Content<R> {
+    Block(Block<R>),
     Run(R),
 }
 
-pub type Run<'a, 'input> = Vec<Inline<'a, 'input>>;
+pub type Run = Vec<Inline>;
 
 /// What a run holds.
-pub enum Inline<'a, 'input> {
-    Text(Segment<'a, 'input>),
+pub enum Inline {
+    Text(Segment),
     /// A number that layout knows, in a counter style: a segment whose text layout
     /// fills in.
-    Reference(Segment<'a, 'input>, Reference, CounterStyle),
+    Reference(Segment, Reference, CounterStyle),
     /// Braille cells repeated to fill the line.
     Leader(String),
     /// Where an element that sets named strings or that a reference points to starts.
-    Anchor(Node<'a, 'input>),
+    Anchor(NodeId),
 }
 
-impl<'a, 'input> Inline<'a, 'input> {
+impl Inline {
     /// The segment of text or of a reference, whose style says how to translate it.
-    pub fn segment(&self) -> Option<&Segment<'a, 'input>> {
+    pub fn segment(&self) -> Option<&Segment> {
         match self {
             Inline::Text(segment) | Inline::Reference(segment, ..) => Some(segment),
             Inline::Leader(_) | Inline::Anchor(_) => None,
@@ -75,14 +75,14 @@ impl<'a, 'input> Inline<'a, 'input> {
 
 /// A piece of text and the element it is in, or the pseudo-element of that element
 /// whose content it is: their style says how to translate it.
-pub struct Segment<'a, 'input> {
-    node: Node<'a, 'input>,
+pub struct Segment {
+    node: NodeId,
     pseudo: Option<PseudoElement>,
     text: String,
 }
 
-impl<'a, 'input> Segment<'a, 'input> {
-    pub fn node(&self) -> Node<'a, 'input> {
+impl Segment {
+    pub fn node(&self) -> NodeId {
         self.node
     }
 
@@ -95,8 +95,8 @@ impl<'a, 'input> Segment<'a, 'input> {
     }
 }
 
-impl<'a, 'input, R> Block<'a, 'input, R> {
-    pub fn node(&self) -> Node<'a, 'input> {
+impl<R> Block<R> {
+    pub fn node(&self) -> NodeId {
         self.node
     }
 
@@ -105,7 +105,7 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
         self.pseudo
     }
 
-    pub fn children(&self) -> &[Content<'a, 'input, R>] {
+    pub fn children(&self) -> &[Content<R>] {
         &self.children
     }
 
@@ -118,7 +118,7 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
     }
 
     /// The same tree with every run replaced by `f` of it.
-    pub fn map_runs<S>(&self, f: &impl Fn(&R) -> S) -> Block<'a, 'input, S> {
+    pub fn map_runs<S>(&self, f: &impl Fn(&R) -> S) -> Block<S> {
         let children = self
             .children
             .iter()
@@ -136,67 +136,68 @@ impl<'a, 'input, R> Block<'a, 'input, R> {
 
     #[cfg(test)]
     /// The blocks indented, each run as one line, as `run` writes it.
-    pub fn dump(&self, run: &impl Fn(&Block<'a, 'input, R>, &R) -> String) -> String {
-        self.dump_at(0, run)
+    pub fn dump(&self, document: &Document, run: &impl Fn(&Block<R>, &R) -> String) -> String {
+        self.dump_at(document, 0, run)
     }
 
     #[cfg(test)]
-    fn dump_at(&self, depth: usize, run: &impl Fn(&Block<'a, 'input, R>, &R) -> String) -> String {
+    fn dump_at(
+        &self,
+        document: &Document,
+        depth: usize,
+        run: &impl Fn(&Block<R>, &R) -> String,
+    ) -> String {
         let indent = "  ".repeat(depth);
         let children: String = self
             .children
             .iter()
             .map(|content| match content {
-                Content::Block(block) => block.dump_at(depth + 1, run),
+                Content::Block(block) => block.dump_at(document, depth + 1, run),
                 Content::Run(r) => format!("{indent}  {}\n", run(self, r)),
             })
             .collect();
         let pseudo = self.pseudo.map_or("", crate::style::name);
-        format!("{indent}{}{pseudo}\n", label(self.node)) + &children
+        format!("{indent}{}{pseudo}\n", label(document, self.node)) + &children
     }
 }
 
-impl<'a, 'input> Block<'a, 'input> {
-    pub fn build(document: &'a Document<'input>, styles: &'a Styles) -> Block<'a, 'input> {
+impl Block {
+    pub fn build(document: &Document, styles: &Styles) -> Block {
         Block::new(document.root_element(), styles, &|_| true)
     }
 
     /// The named flow `name`, the root its block, for the volume whose pages
     /// `in_volume` says a target's id is on.
     pub fn build_flow(
-        document: &'a Document<'input>,
-        styles: &'a Styles,
+        document: &Document,
+        styles: &Styles,
         name: &str,
         in_volume: &dyn Fn(&str) -> bool,
-    ) -> Block<'a, 'input> {
-        let flowed = |node: Node| node.is_element() && styles.get(node).flow().is_some();
+    ) -> Block {
+        let flowed = |node: Node| node.is_element() && styles.get(node.id()).flow().is_some();
         let children = document
             .root_element()
             .descendants()
-            .filter(|&node| flowed(node) && styles.get(node).flow() == Some(name))
+            .filter(|&node| flowed(node) && styles.get(node.id()).flow() == Some(name))
             .filter(|node| !node.ancestors().skip(1).any(flowed))
-            .filter(|&node| styles.get(node).display() != Display::None)
+            .filter(|&node| styles.get(node.id()).display() != Display::None)
             .map(|node| Content::Block(Block::new(node, styles, in_volume)))
             .collect();
-        Block::with_children(document.root_element(), None, children)
+        Block::with_children(document.root_element().id(), None, children)
     }
 
-    fn new(
-        node: Node<'a, 'input>,
-        styles: &'a Styles,
-        in_volume: &dyn Fn(&str) -> bool,
-    ) -> Block<'a, 'input> {
+    fn new(node: Node, styles: &Styles, in_volume: &dyn Fn(&str) -> bool) -> Block {
         let mut children = Vec::new();
         flow(node, styles, in_volume, &mut children);
-        Block::with_children(node, None, children)
+        Block::with_children(node.id(), None, children)
     }
 
     /// The block, its runs collapsed and the empty ones dropped.
     fn with_children(
-        node: Node<'a, 'input>,
+        node: NodeId,
         pseudo: Option<PseudoElement>,
-        children: Vec<Content<'a, 'input, Run<'a, 'input>>>,
-    ) -> Block<'a, 'input> {
+        children: Vec<Content<Run>>,
+    ) -> Block {
         let children = children
             .into_iter()
             .filter_map(|content| match content {
@@ -216,22 +217,22 @@ impl<'a, 'input> Block<'a, 'input> {
     #[cfg(test)]
     /// The tree, with each run as its segments, each prefixed with its element when
     /// that is not the block's own.
-    pub fn dump_segments(&self) -> String {
-        self.dump(&|block, run| {
+    pub fn dump_segments(&self, document: &Document) -> String {
+        self.dump(document, &|block, run| {
             let segments: Vec<_> = run
                 .iter()
                 .map(|inline| match inline {
                     Inline::Text(s) => {
-                        segment_label(block.node, block.pseudo, s.node, s.pseudo)
+                        segment_label(document, block.node, block.pseudo, s.node, s.pseudo)
                             + &format!("{:?}", s.text)
                     }
                     Inline::Reference(s, reference, style) => {
                         let parts = [Generated::Reference(reference.clone(), *style)];
-                        segment_label(block.node, block.pseudo, s.node, s.pseudo)
+                        segment_label(document, block.node, block.pseudo, s.node, s.pseudo)
                             + &crate::style::show(&parts)
                     }
                     Inline::Leader(pattern) => format!("<leader {pattern}>"),
-                    Inline::Anchor(node) => format!("<anchor {}>", label(*node)),
+                    Inline::Anchor(node) => format!("<anchor {}>", label(document, *node)),
                 })
                 .collect();
             segments.join(" ")
@@ -243,15 +244,16 @@ impl<'a, 'input> Block<'a, 'input> {
 /// The label of a segment's element or pseudo-element, empty when it is the block's
 /// own.
 pub fn segment_label(
-    block: Node,
+    document: &Document,
+    block: NodeId,
     block_pseudo: Option<PseudoElement>,
-    segment: Node,
+    segment: NodeId,
     pseudo: Option<PseudoElement>,
 ) -> String {
     if (segment, pseudo) == (block, block_pseudo) {
         String::new()
     } else {
-        label(segment) + pseudo.map_or("", crate::style::name)
+        label(document, segment) + pseudo.map_or("", crate::style::name)
     }
 }
 
@@ -261,7 +263,7 @@ fn references<'s>(node: Node, styles: &'s Styles) -> impl Iterator<Item = &'s st
     let elements: Vec<Node> = node.descendants().filter(Node::is_element).collect();
     elements
         .into_iter()
-        .flat_map(move |element| pseudos.map(|pseudo| styles.pseudo(element, pseudo)))
+        .flat_map(move |element| pseudos.map(|pseudo| styles.pseudo(element.id(), pseudo)))
         .flatten()
         .flat_map(|(_, parts)| parts)
         .filter_map(|part| match part {
@@ -271,10 +273,7 @@ fn references<'s>(node: Node, styles: &'s Styles) -> impl Iterator<Item = &'s st
 }
 
 /// Add `inline` to the last run of `children`, or as a new run.
-fn push<'a, 'input>(
-    children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
-    inline: Inline<'a, 'input>,
-) {
+fn push(children: &mut Vec<Content<Run>>, inline: Inline) {
     match children.last_mut() {
         Some(Content::Run(run)) => run.push(inline),
         _ => children.push(Content::Run(vec![inline])),
@@ -283,18 +282,18 @@ fn push<'a, 'input>(
 
 /// Add the content of `node` to `children`: text to the last run, child blocks as
 /// blocks, inline elements by their content.
-fn flow<'a, 'input>(
-    node: Node<'a, 'input>,
-    styles: &'a Styles,
+fn flow(
+    node: Node,
+    styles: &Styles,
     in_volume: &dyn Fn(&str) -> bool,
-    children: &mut Vec<Content<'a, 'input, Run<'a, 'input>>>,
+    children: &mut Vec<Content<Run>>,
 ) {
     let generated = |pseudo, children: &mut Vec<_>| {
-        let Some((style, parts)) = styles.pseudo(node, pseudo) else {
+        let Some((style, parts)) = styles.pseudo(node.id(), pseudo) else {
             return;
         };
         let segment = |text: &str| Segment {
-            node,
+            node: node.id(),
             pseudo: Some(pseudo),
             text: text.to_string(),
         };
@@ -315,23 +314,24 @@ fn flow<'a, 'input>(
             Display::Block | Display::ListItem => {
                 let run = vec![Content::Run(items.collect())];
                 children.push(Content::Block(Block::with_children(
-                    node,
+                    node.id(),
                     Some(pseudo),
                     run,
                 )));
             }
         }
     };
-    let anchored = |node| !styles.strings(node).is_empty() || styles.target(node).is_some();
+    let anchored =
+        |node: Node| !styles.strings(node.id()).is_empty() || styles.target(node.id()).is_some();
     // A child block of a contents list that refers to no page of the volume.
     let left_out = |child: Node| {
         let ids: Vec<&str> = references(child, styles).collect();
-        styles.get(node).references_in_volume()
+        styles.get(node.id()).references_in_volume()
             && !ids.is_empty()
             && !ids.iter().any(|id| in_volume(id))
     };
     if anchored(node) {
-        push(children, Inline::Anchor(node));
+        push(children, Inline::Anchor(node.id()));
     }
     generated(PseudoElement::Marker, children);
     generated(PseudoElement::Before, children);
@@ -340,14 +340,14 @@ fn flow<'a, 'input>(
             push(
                 children,
                 Inline::Text(Segment {
-                    node,
+                    node: node.id(),
                     pseudo: None,
                     text: text.to_string(),
                 }),
             );
-        } else if child.is_element() && styles.get(child).flow().is_none() {
-            match styles.get(child).display() {
-                Display::None if anchored(child) => push(children, Inline::Anchor(child)),
+        } else if child.is_element() && styles.get(child.id()).flow().is_none() {
+            match styles.get(child.id()).display() {
+                Display::None if anchored(child) => push(children, Inline::Anchor(child.id())),
                 Display::None => {}
                 Display::Inline => flow(child, styles, in_volume, children),
                 Display::Block | Display::ListItem if left_out(child) => {}
@@ -360,7 +360,7 @@ fn flow<'a, 'input>(
     generated(PseudoElement::After, children);
 }
 
-fn collapse<'a, 'input>(run: Run<'a, 'input>) -> Run<'a, 'input> {
+fn collapse(run: Run) -> Run {
     let mut after_space = true;
     let mut run: Vec<_> = run
         .into_iter()
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn fixtures() {
         crate::fixtures::run("tests/boxes", |_, document, styles| {
-            Block::build(document, styles).dump_segments()
+            Block::build(document, styles).dump_segments(document)
         });
     }
 }

@@ -135,9 +135,11 @@ and the one a CSS stylesheet can select on directly.
 
 *** Negative Consequences
 
-- A new dependency, xmloxide, in place of roxmltree. Seven modules use
-  ~roxmltree::Node~; a thin ~Node~ type over ~&Document~ and ~NodeId~
-  with the methods in use keeps the call sites as they are. How
+- A new dependency, xmloxide, in place of roxmltree. The box tree and
+  the stages after it refer to elements by ~NodeId~ only, so they change
+  little; a thin ~Node~ type over ~&Document~ and ~NodeId~ is needed only
+  where a node handle is, in selector matching (~css.rs~) and the
+  cascade (~style.rs~ and the walk in ~boxes.rs~). How
   conformant its HTML5 parser is, and how it reports XML errors, is not
   checked yet.
 - A book is converted before it is typeset, and the conversion can lose

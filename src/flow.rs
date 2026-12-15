@@ -61,7 +61,7 @@ pub enum Line<'r> {
 }
 
 /// The translated box tree.
-pub type Tree<'r> = Block<'r, 'r, Braille<'r, 'r>>;
+pub type Tree = Block<Braille>;
 
 /// What all lines of a flow are laid out with: the styles, the width of a line in
 /// cells, and the cells that end a hyphenated line.
@@ -75,7 +75,7 @@ struct Settings<'r> {
 /// A run and how its lines are laid out: enough to break them again.
 #[derive(Clone, Copy)]
 pub struct Run<'r> {
-    braille: &'r Braille<'r, 'r>,
+    braille: &'r Braille,
     settings: Settings<'r>,
     left: usize,
     right: usize,
@@ -103,7 +103,7 @@ const MIN_PART: usize = 2;
 
 /// The lines of `block`, `width` cells wide; `hyphen` ends a hyphenated line.
 pub fn flow<'r>(
-    block: &'r Tree<'r>,
+    block: &'r Tree,
     styles: &'r Styles,
     width: usize,
     hyphen: &'r [char],
@@ -128,7 +128,7 @@ enum Event<'r> {
 /// `left` and `right` are the margins of the blocks around `block`, and `avoid`
 /// whether one of them has `page-break-inside: avoid`.
 fn layout<'r>(
-    block: &'r Tree<'r>,
+    block: &'r Tree,
     settings: Settings<'r>,
     left: usize,
     right: usize,
@@ -536,6 +536,7 @@ mod tests {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
             let (block, _) = translate(
+                document,
                 &Block::build(document, styles),
                 styles,
                 &translator,

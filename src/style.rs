@@ -851,6 +851,8 @@ pub struct Styles {
     strings: HashMap<NodeId, Vec<(String, String)>>,
     /// The ids that references point to.
     targets: BTreeSet<String>,
+    /// The elements that references point to, with their id.
+    target_ids: HashMap<NodeId, String>,
     /// Those of them that no element has.
     missing: Vec<String>,
 }
@@ -939,30 +941,32 @@ impl Styles {
                 pseudo_elements: HashMap::new(),
                 strings: HashMap::new(),
                 targets: BTreeSet::new(),
+                target_ids: HashMap::new(),
                 missing: Vec::new(),
             },
             counters: Counters::default(),
         };
         walk.element(document.root_element(), &Style::default(), 0);
         let mut styles = walk.styles;
-        let ids: BTreeSet<&str> = document
+        styles.target_ids = document
             .descendants()
-            .filter_map(|node| node.attribute("id"))
+            .filter_map(|node| Some((node.id(), node.attribute("id")?)))
+            .filter(|(_, id)| styles.targets.contains(*id))
+            .map(|(node, id)| (node, id.to_string()))
             .collect();
+        let found: BTreeSet<&String> = styles.target_ids.values().collect();
         styles.missing = styles
             .targets
             .iter()
-            .filter(|id| !ids.contains(id.as_str()))
+            .filter(|id| !found.contains(id))
             .cloned()
             .collect();
         styles
     }
 
     /// The id of `element` if a reference points to it.
-    pub fn target<'a>(&self, element: Node<'a, '_>) -> Option<&'a str> {
-        element
-            .attribute("id")
-            .filter(|id| self.targets.contains(*id))
+    pub fn target(&self, element: NodeId) -> Option<&str> {
+        self.target_ids.get(&element).map(String::as_str)
     }
 
     /// The ids that references point to but no element has.
@@ -971,24 +975,24 @@ impl Styles {
     }
 
     /// The named strings `element` sets, in order.
-    pub fn strings(&self, element: Node) -> &[(String, String)] {
-        self.strings.get(&element.id()).map_or(&[], Vec::as_slice)
+    pub fn strings(&self, element: NodeId) -> &[(String, String)] {
+        self.strings.get(&element).map_or(&[], Vec::as_slice)
     }
 
-    pub fn get(&self, element: Node) -> &Style {
-        &self.elements[&element.id()]
+    pub fn get(&self, element: NodeId) -> &Style {
+        &self.elements[&element]
     }
 
     /// The style and content of a pseudo-element of `element`, if it has content.
-    pub fn pseudo(&self, element: Node, pseudo: PseudoElement) -> Option<(&Style, &[Generated])> {
-        let (style, parts) = self.pseudo_elements.get(&(element.id(), pseudo))?;
+    pub fn pseudo(&self, element: NodeId, pseudo: PseudoElement) -> Option<(&Style, &[Generated])> {
+        let (style, parts) = self.pseudo_elements.get(&(element, pseudo))?;
         Some((style, parts))
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`.
-    pub fn of(&self, element: Node, pseudo: Option<PseudoElement>) -> &Style {
+    pub fn of(&self, element: NodeId, pseudo: Option<PseudoElement>) -> &Style {
         match pseudo {
-            Some(pseudo) => &self.pseudo_elements[&(element.id(), pseudo)].0,
+            Some(pseudo) => &self.pseudo_elements[&(element, pseudo)].0,
             None => self.get(element),
         }
     }
@@ -1005,7 +1009,7 @@ impl Styles {
     fn dump_node(&self, node: Node, depth: usize) -> String {
         let indent = "  ".repeat(depth);
         if node.is_element() {
-            let style = self.get(node);
+            let style = self.get(node.id());
             let children: String = match style.display {
                 Display::None => String::new(),
                 _ => node
@@ -1013,18 +1017,21 @@ impl Styles {
                     .map(|child| self.dump_node(child, depth + 1))
                     .collect(),
             };
-            let pseudo = |pseudo: PseudoElement| match self.pseudo(node, pseudo) {
+            let pseudo = |pseudo: PseudoElement| match self.pseudo(node.id(), pseudo) {
                 Some((style, parts)) => format!(
                     "{indent}  {}{}{} {:?}\n",
-                    label(node),
+                    label(node.document(), node.id()),
                     name(pseudo),
                     describe(style),
                     show(parts)
                 ),
                 None => String::new(),
             };
-            format!("{indent}{}{}\n", label(node), describe(style))
-                + &pseudo(PseudoElement::Marker)
+            format!(
+                "{indent}{}{}\n",
+                label(node.document(), node.id()),
+                describe(style)
+            ) + &pseudo(PseudoElement::Marker)
                 + &pseudo(PseudoElement::Before)
                 + &children
                 + &pseudo(PseudoElement::After)
@@ -1052,8 +1059,9 @@ pub fn name(pseudo: PseudoElement) -> &'static str {
     }
 }
 
-/// An element's name and classes, such as `li.a.b`.
-pub fn label(node: Node) -> String {
+/// The name and classes of the element `element` of `document`, such as `li.a.b`.
+pub fn label(document: &Document, element: NodeId) -> String {
+    let node = document.get_node(element).expect("a node of the document");
     let classes = node
         .attribute("class")
         .into_iter()

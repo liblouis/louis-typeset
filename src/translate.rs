@@ -30,7 +30,7 @@ use std::ops::Range;
 
 use hyphenation::{Hyphenator, Language, Load, Standard};
 use louis::{EmphasisSpan, TranslationOptions, Translator};
-use roxmltree::Node;
+use roxmltree::{Document, NodeId};
 
 use crate::boxes::{Block, Inline, Run};
 use crate::css::PseudoElement;
@@ -49,36 +49,34 @@ type Dictionaries = BTreeMap<String, Standard>;
 pub type Word<'b> = (&'b [char], &'b [char], Vec<usize>, usize);
 
 /// A translated run: its braille, and which part of it each segment's text became.
-pub struct Braille<'a, 'input> {
+pub struct Braille {
     braille: Vec<char>,
     /// Per segment, a range of `braille`. The ranges follow each other and cover all
     /// of it. Only the tests read it so far; page references will.
     #[cfg_attr(not(test), allow(dead_code))]
-    segments: Vec<(Node<'a, 'input>, Option<PseudoElement>, Range<usize>)>,
+    segments: Vec<(NodeId, Option<PseudoElement>, Range<usize>)>,
     /// The braille of the spaces a line may break at, in order.
     breaks: Vec<Range<usize>>,
     /// The positions in `braille` where a word may be hyphenated, in order.
     hyphens: Vec<usize>,
     /// The anchors of elements that set named strings or that references point to,
     /// with their position in `braille`, in order.
-    anchors: Vec<(usize, Node<'a, 'input>)>,
+    anchors: Vec<(usize, NodeId)>,
     /// The cells of each leader, whose placeholder in `braille` is `LEADER` plus its
     /// index.
     leaders: Vec<Vec<char>>,
 }
 
-impl<'a, 'input> Braille<'a, 'input> {
+impl Braille {
     /// Each segment's element and its braille.
     #[cfg(test)]
-    pub fn segments(
-        &self,
-    ) -> impl Iterator<Item = (Node<'a, 'input>, Option<PseudoElement>, &[char])> {
+    pub fn segments(&self) -> impl Iterator<Item = (NodeId, Option<PseudoElement>, &[char])> {
         self.segments
             .iter()
             .map(|(node, pseudo, range)| (*node, *pseudo, &self.braille[range.clone()]))
     }
 
-    pub fn anchors(&self) -> &[(usize, Node<'a, 'input>)] {
+    pub fn anchors(&self) -> &[(usize, NodeId)] {
         &self.anchors
     }
 
@@ -122,14 +120,15 @@ impl<'a, 'input> Braille<'a, 'input> {
 /// Translate every run of `block`, each reference to the number `number` gives, with a warning
 /// per emphasis class the table does not declare and per language without a
 /// hyphenation dictionary.
-pub fn translate<'a, 'input>(
-    block: &Block<'a, 'input>,
+pub fn translate(
+    document: &Document,
+    block: &Block,
     styles: &Styles,
     translator: &Translator,
     number: &dyn Fn(&Reference) -> Option<usize>,
-) -> (Block<'a, 'input, Braille<'a, 'input>>, Vec<String>) {
+) -> (Block<Braille>, Vec<String>) {
     let declared: BTreeSet<&str> = translator.emphasis_classes().collect();
-    let mut warnings = undeclared(block, styles, &declared);
+    let mut warnings = undeclared(document, block, styles, &declared);
     let (dictionaries, missing) = dictionaries(block, styles);
     warnings.extend(missing);
     let block = block
@@ -185,7 +184,12 @@ fn dictionary(lang: &str) -> Option<Standard> {
 }
 
 /// A warning per element name and emphasis class the table does not declare.
-fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<String> {
+fn undeclared(
+    document: &Document,
+    block: &Block,
+    styles: &Styles,
+    declared: &BTreeSet<&str>,
+) -> Vec<String> {
     let undeclared: BTreeSet<(String, &str)> = block
         .runs()
         .flatten()
@@ -197,7 +201,7 @@ fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<
                 .filter(|class| !declared.contains(class.as_str()))
                 .map(move |class| {
                     let pseudo = segment.pseudo().map_or("", crate::style::name);
-                    (label(segment.node()) + pseudo, class.as_str())
+                    (label(document, segment.node()) + pseudo, class.as_str())
                 })
         })
         .collect();
@@ -209,14 +213,14 @@ fn undeclared(block: &Block, styles: &Styles, declared: &BTreeSet<&str>) -> Vec<
         .collect()
 }
 
-fn translate_run<'a, 'input>(
-    run: &Run<'a, 'input>,
+fn translate_run(
+    run: &Run,
     styles: &Styles,
     translator: &Translator,
     declared: &BTreeSet<&str>,
     dictionaries: &Dictionaries,
     number: &dyn Fn(&Reference) -> Option<usize>,
-) -> Braille<'a, 'input> {
+) -> Braille {
     let segments: Vec<_> = run.iter().filter_map(Inline::segment).collect();
     let mut text = String::new();
     let mut starts = Vec::with_capacity(segments.len());
@@ -396,13 +400,13 @@ fn hyphenation_points<'d>(
 #[cfg(test)]
 /// The tree, with each run as its segments' braille, each prefixed with its element
 /// when that is not the block's own.
-pub fn dump(block: &Block<Braille>) -> String {
-    block.dump(&|block, run: &Braille| {
+pub fn dump(document: &Document, block: &Block<Braille>) -> String {
+    block.dump(document, &|block, run: &Braille| {
         let segments: Vec<_> = run
             .segments()
             .map(|(node, pseudo, braille)| {
                 let braille: String = braille.iter().collect();
-                crate::boxes::segment_label(block.node(), block.pseudo(), node, pseudo)
+                crate::boxes::segment_label(document, block.node(), block.pseudo(), node, pseudo)
                     + &format!("{braille:?}")
             })
             .collect();
@@ -422,13 +426,14 @@ mod tests {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
             let (block, warnings) = translate(
+                document,
                 &Block::build(document, styles),
                 styles,
                 &translator,
                 &|_| None,
             );
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
-            warnings + &dump(&block)
+            warnings + &dump(document, &block)
         });
     }
 }

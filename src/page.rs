@@ -447,10 +447,16 @@ pub fn typeset(
     let hyphen: Vec<char> = translator.translate("-").chars().collect();
     let pass = |facts: &Facts| {
         let (braille, warnings) =
-            translate(&block, styles, translator, &|reference| match reference {
-                Reference::Page(id) => facts.get(id).copied(),
-                Reference::Volume | Reference::Volumes => None,
-            });
+            translate(
+                document,
+                &block,
+                styles,
+                translator,
+                &|reference| match reference {
+                    Reference::Page(id) => facts.get(id).copied(),
+                    Reference::Volume | Reference::Volumes => None,
+                },
+            );
         let lines = flow(&braille, styles, page.width(), &hyphen);
         let (_, forced, found) =
             paginate(&lines, page, |text| translator.translate(text), &|_| None);
@@ -501,7 +507,7 @@ pub fn typeset(
         let page = &page.clone().with_duplex(duplex);
         let flows = area.flows().iter().map(|name| {
             let block = Block::build_flow(document, styles, name, &in_volume);
-            translate(&block, styles, translator, &number)
+            translate(document, &block, styles, translator, &number)
         });
         let (blocks, warnings): (Vec<_>, Vec<Vec<String>>) = flows.unzip();
         let lines: Vec<Vec<Line>> = blocks
