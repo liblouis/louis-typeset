@@ -1,0 +1,16 @@
+/* Base stylesheet for DTBook books, imported by book.css and greatpainters.css. */
+@page {
+  size: 40 25;
+  margin-top: 1;
+  @top-left { content: string(print-page) }
+  @top-right { content: counter(page) }
+}
+
+head, pagenum { display: none }
+pagenum { string-set: print-page content() }
+
+level1, level2, h1, h2, p, doctitle, docauthor { display: block }
+h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
+h1, h2 { page-break-after: avoid }
+p { text-indent: 2; hyphens: auto }
+em { text-transform: italic }

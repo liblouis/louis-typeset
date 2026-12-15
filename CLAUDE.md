@@ -71,5 +71,5 @@ Rules that span modules:
 - `doc/adr/`: Org-mode ADRs; copy `0000-template.org` to the next number and update the
   table in `doc/adr/README.org`. The founding design is louis-rs's ADR-0017.
 - `css/book.css` and `css/greatpainters.css` are the stylesheets for the two sample books
-  (from sbsdev/ebraille-sample-books); changes are checked by diffing their full output
-  before and after.
+  (from sbsdev/ebraille-sample-books), both importing `css/dtbook.css`; changes are
+  checked by diffing their full output before and after.

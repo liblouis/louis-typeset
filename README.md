@@ -60,7 +60,9 @@ Warnings, for example about unsupported CSS, go to standard error.
 The repository has two example stylesheets:
 [css/book.css](https://github.com/liblouis/louis-typeset/blob/main/css/book.css) for *Kleinere Novellen* and
 [css/greatpainters.css](https://github.com/liblouis/louis-typeset/blob/main/css/greatpainters.css) for *Great Pictures*, both from
-[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books).
+[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books). Both import
+[css/dtbook.css](https://github.com/liblouis/louis-typeset/blob/main/css/dtbook.css),
+the rules they share.
 
 ## Supported CSS
 
