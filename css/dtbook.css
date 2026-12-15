@@ -1,4 +1,8 @@
-/* Base stylesheet for DTBook books, imported by book.css and greatpainters.css. */
+/* Base stylesheet for DTBook books, imported by book.css and greatpainters.css: the
+ * page, the print page number, and which elements are blocks, from the block elements
+ * of the DTBook 2005-3 DTD. Tables are left out, as louis-typeset does not lay them
+ * out yet. House rules (indents, blank lines, emphasis of strong) belong in the sheet
+ * that imports this one. */
 @page {
   size: 40 25;
   margin-top: 1;
@@ -9,8 +13,12 @@
 head, pagenum { display: none }
 pagenum { string-set: print-page content() }
 
-level1, level2, h1, h2, p, doctitle, docauthor { display: block }
+frontmatter, bodymatter, rearmatter, level, level1, level2, level3, level4, level5,
+level6, h1, h2, h3, h4, h5, h6, hd, bridgehead, doctitle, docauthor, covertitle, p,
+list, li, dl, dt, dd, div, blockquote, imggroup, caption, poem, linegroup, line,
+byline, dateline, epigraph, address, author, sidebar, annotation, note { display: block }
 h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
-h1, h2 { page-break-after: avoid }
+h1, h2, h3, h4, h5, h6, hd, bridgehead { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 em { text-transform: italic }
+code { text-transform: computer_braille }

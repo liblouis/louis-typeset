@@ -8,8 +8,6 @@
 }
 
 noteref, note { display: none }
-level3, h3, list, li { display: block }
-h3 { page-break-after: avoid }
 /* the contents with braille page numbers instead of print ones */
 lic.pagenum { display: none }
 lic.entry a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }
