@@ -41,9 +41,9 @@ still open. What it does is in the [README](../README.md); how, in
   line moves to the next page.
 - **Borders:** only `border-top` and `border-bottom` with one cell, as wide as the
   block. Not `border-left`, `border-right`, the `border-*-pattern`, `-width`,
-  `-style` and `-align` longhands, an underline only as wide as the text (the DAISY
-  Pipeline's `-obfl-underline`), or a box closed at the end of a page and opened
-  again on the next, as BANA asks.
+  `-style` and `-align` longhands, an underline under each line of a block rather
+  than once under all of them, or a box closed at the end of a page and opened again
+  on the next, as BANA asks.
 - **BRF:** a file per volume.
 - **Notes:** a note placed after the paragraph or block that refers to it, for
   example by a flow that is emptied at the end of the enclosing block. Notes at the

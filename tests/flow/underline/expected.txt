@@ -1,0 +1,13 @@
+       TITLE|
+       -----|
+    A TITLE OVER|
+     TWO LINES|
+    ------------|
+|
+  INDENTED|
+  33333333|
+GGGGGGGGGGGGGGGGGGGG|
+OUTER|
+  INNER BLOCK|
+1111111111111|
+PLAIN|

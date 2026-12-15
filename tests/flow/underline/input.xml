@@ -1,0 +1,1 @@
+<doc><h>title</h><h class="two">a title over two lines</h><p class="indent">indented</p><p class="empty"></p><div>outer<span class="b">inner block</span></div><p class="none">plain</p></doc>

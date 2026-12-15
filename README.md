@@ -76,7 +76,9 @@ document state.
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`), `margin-*`,
   `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
-  it between the block's margins, kept on the page of the block)
+  it between the block's margins, kept on the page of the block),
+  `-louis-underline` (`none` or one cell: a line of it under the block's text, from
+  its leftmost cell to its rightmost)
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
   `leader("⠄")`; `counter-reset`, `counter-increment`, `list-style-type`

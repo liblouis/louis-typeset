@@ -26,7 +26,10 @@
 //!
 //! `border-top` and `border-bottom` are lines of their cell between the block's
 //! margins, above and below its content, inside its vertical margins, and kept with
-//! the content: margins do not collapse across them.
+//! the content: margins do not collapse across them. `-louis-underline` is a line of
+//! its cell under the block's text, before a bottom border: from the leftmost cell of
+//! text on any of the block's lines, those of its child blocks included, to the
+//! rightmost.
 //!
 //! A leader's placeholder is expanded to its cells, as many as fill the line to the
 //! right margin; a second leader on a line is left out.
@@ -217,11 +220,26 @@ fn layout(
             Event::Line(cells.collect(), None)
         })
     };
+    // From the leftmost cell of text on the block's lines to the rightmost.
+    let text = content.iter().filter_map(|event| match event {
+        Event::Line(cells, Some(_)) => Some(cells),
+        _ => None,
+    });
+    let extent = text.fold(None, |extent: Option<(usize, usize)>, cells| {
+        let start = cells.chars().take_while(|&c| c == BLANK).count();
+        let end = cells.chars().count();
+        Some(extent.map_or((start, end), |(s, e)| (s.min(start), e.max(end))))
+    });
+    let underline = style.underline().zip(extent).map(|(cell, (start, end))| {
+        let cells = std::iter::repeat_n(BLANK, start).chain(std::iter::repeat_n(cell, end - start));
+        Event::Line(cells.collect(), None)
+    });
     let top = border(style.border_top())
         .into_iter()
         .flat_map(|b| [b, Event::Keep]);
-    let bottom = border(style.border_bottom())
+    let bottom = underline
         .into_iter()
+        .chain(border(style.border_bottom()))
         .flat_map(|b| [Event::Keep, b]);
     event(style.page_break_before())
         .into_iter()

@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `border-top` and `border-bottom` with one braille cell draw a line of it above or
   below a block, for underlined headings and box lines; the line stays on the page
   of its block.
+- `-louis-underline` with one braille cell draws a line of it under a block's text,
+  only as wide as the text, as the DAISY Pipeline's `-obfl-underline` does.
 - `@import` takes in another stylesheet, so a sheet can be put together from parts,
   such as one for the document type and one for a braille authority's rules.
 - With `margin-bottom: 0` and `@bottom-right` the only bottom margin box, the

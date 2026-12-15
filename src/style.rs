@@ -104,6 +104,8 @@ pub struct Style {
     border_top: Option<char>,
     /// The cell of a line below the block, from `border-bottom`.
     border_bottom: Option<char>,
+    /// The cell of a line under the block's text, from `-louis-underline`.
+    underline: Option<char>,
     /// Inherited.
     text_indent: i32,
     /// Inherited.
@@ -319,6 +321,10 @@ impl Style {
         self.border_bottom
     }
 
+    pub fn underline(&self) -> Option<char> {
+        self.underline
+    }
+
     pub fn text_indent(&self) -> i32 {
         self.text_indent
     }
@@ -396,6 +402,7 @@ enum Declaration {
     MarginRight(u32),
     BorderTop(Option<char>),
     BorderBottom(Option<char>),
+    Underline(Option<char>),
     TextIndent(i32),
     TextAlign(TextAlign),
     PageBreakBefore(PageBreak),
@@ -447,6 +454,7 @@ impl Declaration {
             "margin-right" => Declaration::MarginRight(value.parse().ok()?),
             "border-top" => Declaration::BorderTop(border(value)?),
             "border-bottom" => Declaration::BorderBottom(border(value)?),
+            "-louis-underline" => Declaration::Underline(border(value)?),
             "text-indent" => Declaration::TextIndent(value.parse().ok()?),
             "text-align" => Declaration::TextAlign(match value {
                 "left" => TextAlign::Left,
@@ -521,6 +529,7 @@ impl Declaration {
             Declaration::MarginRight(v) => style.margin_right = v,
             Declaration::BorderTop(v) => style.border_top = v,
             Declaration::BorderBottom(v) => style.border_bottom = v,
+            Declaration::Underline(v) => style.underline = v,
             Declaration::TextIndent(v) => style.text_indent = v,
             Declaration::TextAlign(v) => style.text_align = v,
             Declaration::PageBreakBefore(v) => style.page_break_before = v,
@@ -1137,6 +1146,7 @@ fn describe(style: &Style) -> String {
     for (name, value) in [
         ("border-top", style.border_top),
         ("border-bottom", style.border_bottom),
+        ("-louis-underline", style.underline),
     ] {
         if let Some(cell) = value {
             parts.push(format!("{name}: {cell}"));

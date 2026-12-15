@@ -1,0 +1,11 @@
+/* a line of the cell under the block's text, from its leftmost cell to its
+   rightmost, child blocks included, kept with it and before a bottom border;
+   text-indent does not widen it; no text, no line; not inherited */
+h, p, div, span.b { display: block }
+h { text-align: center; margin-left: 4; margin-right: 4; -louis-underline: ⠤ }
+h.two { margin-bottom: 1 }
+p.indent { text-indent: 2; -louis-underline: ⠒; border-bottom: ⠛ }
+p.empty { -louis-underline: ⠂ }
+div { -louis-underline: ⠂ }
+span.b { margin-left: 2 }
+p.none { -louis-underline: none }
