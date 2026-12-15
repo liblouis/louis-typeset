@@ -49,6 +49,7 @@ type Dictionaries = BTreeMap<String, Standard>;
 pub type Word<'b> = (&'b [char], &'b [char], Vec<usize>, usize);
 
 /// A translated run: its braille, and which part of it each segment's text became.
+#[derive(Clone)]
 pub struct Braille {
     braille: Vec<char>,
     /// Per segment, a range of `braille`. The ranges follow each other and cover all

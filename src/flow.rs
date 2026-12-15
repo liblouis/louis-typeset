@@ -34,7 +34,9 @@
 use crate::boxes::{Block, Content};
 use crate::style::{PageBreak, Styles, TextAlign};
 use crate::translate::{Braille, Word};
+use roxmltree::NodeId;
 use std::ops::Range;
+use std::rc::Rc;
 
 /// The blank braille cell.
 pub const BLANK: char = '⠀';
@@ -52,10 +54,10 @@ pub enum Mark {
 pub type Marks = Vec<Mark>;
 
 #[derive(Clone)]
-pub enum Line<'r> {
+pub enum Line {
     /// A line of cells, empty for a blank line, its marks, whether a page may not end
     /// after it, and, for a line of a run, where it comes from.
-    Text(String, Marks, bool, Option<Origin<'r>>),
+    Text(String, Marks, bool, Option<Origin>),
     /// A forced page break: `Always`, `Left` or `Right`.
     PageBreak(PageBreak),
 }
@@ -63,20 +65,22 @@ pub enum Line<'r> {
 /// The translated box tree.
 pub type Tree = Block<Braille>;
 
-/// What all lines of a flow are laid out with: the styles, the width of a line in
-/// cells, and the cells that end a hyphenated line.
-#[derive(Clone, Copy)]
-struct Settings<'r> {
-    styles: &'r Styles,
+/// What all lines of a flow are laid out with: the width of a line in cells, and the
+/// cells that end a hyphenated line.
+#[derive(Clone)]
+struct Settings {
     width: usize,
-    hyphen: &'r [char],
+    hyphen: Rc<[char]>,
 }
 
-/// A run and how its lines are laid out: enough to break them again.
-#[derive(Clone, Copy)]
-pub struct Run<'r> {
-    braille: &'r Braille,
-    settings: Settings<'r>,
+/// A run and how its lines are laid out: enough to break them again. Its lines share
+/// it, so it holds its braille through `Rc`.
+#[derive(Clone)]
+pub struct Run {
+    braille: Rc<Braille>,
+    /// Each anchor's position in the braille, and the marks of its element.
+    anchors: Rc<[(usize, Marks)]>,
+    settings: Settings,
     left: usize,
     right: usize,
     indent: i32,
@@ -91,8 +95,8 @@ pub struct Run<'r> {
 /// line's number in the run from 0, and which of the line's marks are the run's own,
 /// the others being set before the run or after it.
 #[derive(Clone)]
-pub struct Origin<'r> {
-    run: Run<'r>,
+pub struct Origin {
+    run: Run,
     at: Position,
     k: usize,
     own: Range<usize>,
@@ -102,22 +106,16 @@ pub struct Origin<'r> {
 const MIN_PART: usize = 2;
 
 /// The lines of `block`, `width` cells wide; `hyphen` ends a hyphenated line.
-pub fn flow<'r>(
-    block: &'r Tree,
-    styles: &'r Styles,
-    width: usize,
-    hyphen: &'r [char],
-) -> Vec<Line<'r>> {
+pub fn flow(block: &Tree, styles: &Styles, width: usize, hyphen: &[char]) -> Vec<Line> {
     let settings = Settings {
-        styles,
         width,
-        hyphen,
+        hyphen: hyphen.into(),
     };
-    resolve(layout(block, settings, 0, 0, false))
+    resolve(layout(block, styles, &settings, 0, 0, false))
 }
 
-enum Event<'r> {
-    Line(String, Origin<'r>),
+enum Event {
+    Line(String, Origin),
     /// No page break between the line before and the line after.
     Keep,
     Marks(Marks),
@@ -127,23 +125,28 @@ enum Event<'r> {
 
 /// `left` and `right` are the margins of the blocks around `block`, and `avoid`
 /// whether one of them has `page-break-inside: avoid`.
-fn layout<'r>(
-    block: &'r Tree,
-    settings: Settings<'r>,
+fn layout(
+    block: &Tree,
+    styles: &Styles,
+    settings: &Settings,
     left: usize,
     right: usize,
     avoid: bool,
-) -> Vec<Event<'r>> {
-    let style = settings.styles.of(block.node(), block.pseudo());
+) -> Vec<Event> {
+    let style = styles.of(block.node(), block.pseudo());
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
     let avoid = avoid || style.avoid_break_inside();
     let content = block.children().iter().flat_map(|content| match content {
-        Content::Block(child) => layout(child, settings, left, right, avoid),
+        Content::Block(child) => layout(child, styles, settings, left, right, avoid),
         Content::Run(braille) => {
+            let anchors = braille.anchors().iter();
             let run = Run {
-                braille,
-                settings,
+                braille: Rc::new(braille.clone()),
+                anchors: anchors
+                    .map(|(p, node)| (*p, marks_of(styles, *node)))
+                    .collect(),
+                settings: settings.clone(),
                 left,
                 right,
                 indent: style.text_indent(),
@@ -160,6 +163,7 @@ fn layout<'r>(
                     .enumerate()
                     .flat_map(|(k, (text, marks, keep, at))| {
                         let own = 0..marks.len();
+                        let run = run.clone();
                         let origin = Origin { run, at, k, own };
                         let keep = keep.then_some(Event::Keep);
                         [Event::Marks(marks), Event::Line(text, origin)]
@@ -248,12 +252,12 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
 /// lines after it, broken again so that the first ends before cell `limit`, and how
 /// many lines they replace; `None` if the first is not a line of a run, or if no part
 /// of it fits before `limit` but by cutting a word.
-pub fn rebreak<'r>(lines: &[Line<'r>], limit: usize) -> Option<(Vec<Line<'r>>, usize)> {
+pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
     let Some(Line::Text(_, first_marks, _, Some(first))) = lines.first() else {
         return None;
     };
-    let run = first.run;
-    let ours = |line: &Line| matches!(line, Line::Text(.., Some(o)) if std::ptr::eq(o.run.braille, run.braille));
+    let run = &first.run;
+    let ours = |line: &Line| matches!(line, Line::Text(.., Some(o)) if Rc::ptr_eq(&o.run.braille, &run.braille));
     let count = lines.iter().take_while(|line| ours(line)).count();
     let Line::Text(_, last_marks, last_keep, Some(last)) = &lines[count - 1] else {
         unreachable!("a line of the run");
@@ -261,7 +265,7 @@ pub fn rebreak<'r>(lines: &[Line<'r>], limit: usize) -> Option<(Vec<Line<'r>>, u
     // Marks set before the run and after it stay on its first and last line.
     let before = &first_marks[..first.own.start];
     let after = &last_marks[last.own.end..];
-    let new = run_lines(&run, first.at, first.k, Some(limit))?;
+    let new = run_lines(run, first.at, first.k, Some(limit))?;
     let n = new.len();
     let lines = new
         .into_iter()
@@ -276,6 +280,7 @@ pub fn rebreak<'r>(lines: &[Line<'r>], limit: usize) -> Option<(Vec<Line<'r>>, u
             };
             let own = before.len()..before.len() + own.len();
             let k = first.k + i;
+            let run = run.clone();
             Line::Text(text, marks, keep, Some(Origin { run, at, k, own }))
         })
         .collect();
@@ -314,18 +319,20 @@ fn run_lines(
     Some(lines)
 }
 
-/// The marks of the anchors of `run` in `range` of its braille: the named strings
-/// their elements set and the ids references point to.
+/// The marks of the anchors of `run` in `range` of its braille.
 fn marks(run: &Run, range: Range<usize>) -> Marks {
-    let anchors = run.braille.anchors().iter();
-    let anchors = anchors.filter(|(p, _)| range.contains(p));
-    anchors
-        .flat_map(|(_, node)| {
-            let strings = run.settings.styles.strings(*node).iter();
-            let strings = strings.map(|(n, v)| Mark::String(n.clone(), v.clone()));
-            let target = run.settings.styles.target(*node);
-            strings.chain(target.map(|id| Mark::Target(id.to_string())))
-        })
+    let anchors = run.anchors.iter().filter(|(p, _)| range.contains(p));
+    anchors.flat_map(|(_, marks)| marks.clone()).collect()
+}
+
+/// The marks of an anchor's element: the named strings it sets, and its id if a
+/// reference points to it.
+fn marks_of(styles: &Styles, element: NodeId) -> Marks {
+    let strings = styles.strings(element).iter();
+    let strings = strings.map(|(n, v)| Mark::String(n.clone(), v.clone()));
+    let target = styles.target(element);
+    strings
+        .chain(target.map(|id| Mark::Target(id.to_string())))
         .collect()
 }
 
@@ -354,7 +361,7 @@ fn break_lines(
     };
     // The line's cells filled to at most `fill`, placed in `place` cells.
     let place = |cells: &[char], first: bool, fill: usize, place: usize| {
-        let cells = expand(run.braille, cells, fill);
+        let cells = expand(&run.braille, cells, fill);
         let pad = match run.align {
             TextAlign::Left => 0,
             TextAlign::Center => place.saturating_sub(cells.len()) / 2,
@@ -386,13 +393,13 @@ fn break_lines(
     if fill == 0 {
         return None;
     }
-    let (cells, mut next, cut) = fill_line(words, at, fill, run.settings.hyphen);
+    let (cells, mut next, cut) = fill_line(words, at, fill, &run.settings.hyphen);
     if cut && limit.is_some() {
         return None;
     }
     let mut lines = vec![(place(&cells, first, fill, room_first), at)];
     while next.word < words.len() {
-        let (cells, after, _) = fill_line(words, next, room(false), run.settings.hyphen);
+        let (cells, after, _) = fill_line(words, next, room(false), &run.settings.hyphen);
         lines.push((place(&cells, false, room(false), room(false)), next));
         next = after;
     }
