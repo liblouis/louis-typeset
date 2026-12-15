@@ -39,6 +39,11 @@ still open. What it does is in the [README](../README.md); how, in
   text share line 1 with the print page number. The box is measured with the page's
   lines as first cut, so a `string()` in it with the `last` policy can change when a
   line moves to the next page.
+- **Borders:** braille CSS `border-top` and `border-bottom`, a line of a dot pattern
+  above or below a block, as for underlined headings or BANA's box lines (dots 2356
+  above, 1245 below). The line must stay on the page of its block. `border-left`,
+  `border-right` and the DAISY Pipeline's `-obfl-underline` (as wide as the text) are
+  further off.
 - **BRF:** a file per volume.
 - **Notes:** a note placed after the paragraph or block that refers to it, for
   example by a flow that is emptied at the end of the enclosing block. Notes at the

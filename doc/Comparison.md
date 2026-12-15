@@ -39,6 +39,7 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
 | Hyphenation | ✓ liblouis hyphenation tables | ✓ libhyphen or liblouis, by language | ✓ TeX patterns, by `xml:lang` [3] |
 | Alignment, margins, indents | ✓ | ✓ | ✓ |
 | Leaders | ✓ in the generated contents only | ✓ | ✓ |
+| Lines above and below a block (underlined headings, box lines) | ✓ `topBoxline`, `bottomBoxline` per style | ✓ `border-*`, `-obfl-underline` | – |
 | **Pages** | | | |
 | Page size | ✓ | ✓ | ✓ |
 | Running headers and footers | ✓ | ✓ margin boxes, named strings | ✓ margin boxes, named strings |
