@@ -25,3 +25,14 @@ In practice:
 
 How the code is laid out and where new logic goes: [doc/Architecture.md](doc/Architecture.md).
 How to build and run the tests: [README.md](README.md#development).
+
+## How louis-typeset is built
+
+louis-typeset is developed with an AI coding assistant, and commits made with
+its help say so in an `Assisted-by:` trailer. Every change is still decided,
+reviewed and owned by its maintainer: the assistant drafts, a person
+judges. The values above apply to code whoever writes it; they matter more,
+not less, when code is cheap to produce.
+
+If something breaks, file an issue. A person reads it, answers it, and
+decides what to do about it, with or without the help of AI.
