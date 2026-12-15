@@ -15,3 +15,7 @@ lic.entry a::after { content: " " leader("⠄") " " target-counter(attr(href), p
 frontmatter { flow: front }
 docauthor::after { display: block; content: "Band " counter(volume) " von " counter(volumes) }
 frontmatter, level1.print_toc list { -louis-references: volume }
+/* headings underlined as SBS does */
+h1 { -louis-underline: ⠤ }
+h2 { -louis-underline: ⠒ }
+h3 { -louis-underline: ⠂ }
