@@ -26,8 +26,9 @@ still open. What it does is in the [README](../README.md); how, in
 - **`@import`:** media queries, `layer()` and `supports()` on it; `@layer`. A
   declaration the stylesheet does not support is reported with its selector, not with
   the imported file it is in.
-- **Forced line breaks:** nothing breaks a line at an element such as DTBook's `br`
-  (liblouisutdml's `softreturn`), as poems and addresses need; the text runs on.
+- **Forced line breaks:** DTBook's `br` (liblouisutdml's `softreturn`) is read as a
+  space; DTBook's `line` covers poems and addresses. The CSS way would be `br::before
+  { content: "\A"; white-space: pre-line }`, as in the DAISY Pipeline.
 - **Hyphenation:** a language from the command line; breaking after an existing
   hyphen without adding one. Embedding the patterns of all languages makes the binary
   about 3 MB larger.
