@@ -55,9 +55,15 @@ pub type Marks = Vec<Mark>;
 
 #[derive(Clone)]
 pub enum Line {
-    /// A line of cells, empty for a blank line, its marks, whether a page may not end
-    /// after it, and, for a line of a run, where it comes from.
-    Text(String, Marks, bool, Option<Origin>),
+    Text {
+        /// Empty for a blank line.
+        cells: String,
+        marks: Marks,
+        /// Whether a page may not end after it.
+        keep: bool,
+        /// For a line of a run, where it comes from.
+        origin: Option<Origin>,
+    },
     /// A forced page break: `Always`, `Left` or `Right`.
     PageBreak(PageBreak),
 }
@@ -221,7 +227,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             Event::Keep => keep = page_break.is_none(),
             Event::Marks(set) => strings.extend(set),
             Event::Line(text, mut origin) => {
-                if let Some(Line::Text(_, _, last, _)) = lines.last_mut() {
+                if let Some(Line::Text { keep: last, .. }) = lines.last_mut() {
                     *last = keep;
                 }
                 if let Some(page_break) = page_break
@@ -229,21 +235,33 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                 {
                     lines.push(Line::PageBreak(page_break));
                 }
-                let blank = || Line::Text(String::new(), Vec::new(), keep, None);
+                let blank = || Line::Text {
+                    cells: String::new(),
+                    marks: Vec::new(),
+                    keep,
+                    origin: None,
+                };
                 lines.extend((0..margin).map(|_| blank()));
                 // The run's own marks come last.
                 origin.own = strings.len() - origin.own.len()..strings.len();
                 let marks = std::mem::take(&mut strings);
-                lines.push(Line::Text(text, marks, false, Some(origin)));
+                lines.push(Line::Text {
+                    cells: text,
+                    marks,
+                    keep: false,
+                    origin: Some(origin),
+                });
                 (margin, page_break, keep) = (0, None, false);
             }
         }
     }
     // Strings set after the last line belong to it.
-    if let Some(Line::Text(_, last, ..)) =
-        lines.iter_mut().rev().find(|l| matches!(l, Line::Text(..)))
+    if let Some(Line::Text { marks, .. }) = lines
+        .iter_mut()
+        .rev()
+        .find(|l| matches!(l, Line::Text { .. }))
     {
-        last.extend(strings);
+        marks.extend(strings);
     }
     lines
 }
@@ -253,13 +271,24 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
 /// many lines they replace; `None` if the first is not a line of a run, or if no part
 /// of it fits before `limit` but by cutting a word.
 pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
-    let Some(Line::Text(_, first_marks, _, Some(first))) = lines.first() else {
+    let Some(Line::Text {
+        marks: first_marks,
+        origin: Some(first),
+        ..
+    }) = lines.first()
+    else {
         return None;
     };
     let run = &first.run;
-    let ours = |line: &Line| matches!(line, Line::Text(.., Some(o)) if Rc::ptr_eq(&o.run.braille, &run.braille));
+    let ours = |line: &Line| matches!(line, Line::Text { origin: Some(o), .. } if Rc::ptr_eq(&o.run.braille, &run.braille));
     let count = lines.iter().take_while(|line| ours(line)).count();
-    let Line::Text(_, last_marks, last_keep, Some(last)) = &lines[count - 1] else {
+    let Line::Text {
+        marks: last_marks,
+        keep: last_keep,
+        origin: Some(last),
+        ..
+    } = &lines[count - 1]
+    else {
         unreachable!("a line of the run");
     };
     // Marks set before the run and after it stay on its first and last line.
@@ -281,7 +310,12 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
             let own = before.len()..before.len() + own.len();
             let k = first.k + i;
             let run = run.clone();
-            Line::Text(text, marks, keep, Some(Origin { run, at, k, own }))
+            Line::Text {
+                cells: text,
+                marks,
+                keep,
+                origin: Some(Origin { run, at, k, own }),
+            }
         })
         .collect();
     Some((lines, count))
@@ -299,7 +333,7 @@ fn run_lines(
 ) -> Option<Vec<(String, Marks, bool, Position)>> {
     let words = run.braille.words();
     let lines = break_lines(run, &words, at, k == 0, limit)?;
-    let offset = |p: Position| words[p.word].3 + p.offset;
+    let offset = |p: Position| words[p.word].start + p.offset;
     // A line's anchors are those from its start to the next line's.
     let ends: Vec<usize> = lines
         .iter()
@@ -371,7 +405,7 @@ fn break_lines(
         blanks.chain(cells).collect::<String>()
     };
 
-    if words.iter().all(|(_, word, ..)| word.is_empty()) {
+    if words.iter().all(|word| word.cells.is_empty()) {
         return Some(Vec::new());
     }
     // The first line's room to fill, and to place it in.
@@ -448,10 +482,10 @@ fn fill_line(
 ) -> (Vec<char>, Position, bool) {
     // What each word adds to the line: the first one without the space before it.
     let piece = |k: usize| -> (&[char], &[char]) {
-        let (gap, word, ..) = &words[k];
+        let word = &words[k];
         match k == at.word {
-            true => (&[], &word[at.offset..]),
-            false => (gap, word),
+            true => (&[], &word.cells[at.offset..]),
+            false => (word.gap, word.cells),
         }
     };
     let used: Vec<usize> = (at.word..words.len())
@@ -485,7 +519,7 @@ fn fill_line(
     let offset = if whole == at.word { at.offset } else { 0 };
     let before = used.last().copied().unwrap_or(0) + gap.len();
     let point = words[whole]
-        .2
+        .hyphens
         .iter()
         .rev()
         .filter(|&&h| h > offset)
@@ -522,7 +556,7 @@ pub fn dump(lines: &[Line]) -> String {
     lines
         .iter()
         .map(|line| match line {
-            Line::Text(text, ..) => format!("{text}\n"),
+            Line::Text { cells, .. } => format!("{cells}\n"),
             Line::PageBreak(PageBreak::Always) => "<page break>\n".to_string(),
             Line::PageBreak(side) => format!("<page break {side:?}>\n").to_lowercase(),
         })

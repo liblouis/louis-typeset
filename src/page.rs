@@ -342,7 +342,9 @@ struct Body {
 /// The body of the page whose lines start at `start`, at most `height` of them.
 fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
     let text = |i: usize| match &lines[i] {
-        Line::Text(text, strings, keep, _) => Some((text.as_str(), strings, *keep)),
+        Line::Text {
+            cells, marks, keep, ..
+        } => Some((cells.as_str(), marks, *keep)),
         Line::PageBreak(_) => None,
     };
     let blank = |i: usize| text(i).is_some_and(|(text, ..)| text.is_empty());
@@ -414,7 +416,7 @@ fn fit_last_row(
     let Some(last) = cut.last_row else {
         return cut;
     };
-    if matches!(&lines[last], Line::Text(text, ..) if text.chars().count() <= limit) {
+    if matches!(&lines[last], Line::Text { cells, .. } if cells.chars().count() <= limit) {
         return cut;
     }
     if let Some((new, count)) = rebreak(&lines[last..], limit) {

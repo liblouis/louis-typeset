@@ -44,9 +44,16 @@ const SOFT_HYPHEN: char = '\u{AD}';
 /// The hyphenation dictionaries, by `xml:lang` value.
 type Dictionaries = BTreeMap<String, Standard>;
 
-/// A word: the braille of the space before it, its braille, where it may be
-/// hyphenated, and where it starts in the run's braille.
-pub type Word<'b> = (&'b [char], &'b [char], Vec<usize>, usize);
+/// A word of a run's braille, borrowed from it.
+pub struct Word<'b> {
+    /// The braille of the space before it, empty for the first word.
+    pub gap: &'b [char],
+    pub cells: &'b [char],
+    /// Where in `cells` it may be hyphenated, in order.
+    pub hyphens: Vec<usize>,
+    /// Where it starts in the run's braille.
+    pub start: usize,
+}
 
 /// A translated run: its braille, and which part of it each segment's text became.
 #[derive(Clone)]
@@ -87,9 +94,7 @@ impl Braille {
         self.leaders.get(k as usize).map(Vec::as_slice)
     }
 
-    /// The braille cut at the break points: each word, with the braille of the space
-    /// before it (empty for the first), where in the word it may be hyphenated, and
-    /// where it starts in the braille.
+    /// The braille cut into words at the break points.
     pub fn words(&self) -> Vec<Word<'_>> {
         let mut words = Vec::with_capacity(self.breaks.len() + 1);
         let mut gap = 0..0;
@@ -105,13 +110,12 @@ impl Braille {
                 .filter(|&&h| word.start < h && h < word.end)
                 .map(|h| h - word.start)
                 .collect();
-            let start = word.start;
-            words.push((
-                &self.braille[gap.clone()],
-                &self.braille[word],
+            words.push(Word {
+                gap: &self.braille[gap.clone()],
+                start: word.start,
+                cells: &self.braille[word],
                 hyphens,
-                start,
-            ));
+            });
             gap = space.clone();
         }
         words
