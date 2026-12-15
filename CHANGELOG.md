@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `border-top` and `border-bottom` with one braille cell draw a line of it above or
+  below a block, for underlined headings and box lines; the line stays on the page
+  of its block.
 - `@import` takes in another stylesheet, so a sheet can be put together from parts,
   such as one for the document type and one for a braille authority's rules.
 - With `margin-bottom: 0` and `@bottom-right` the only bottom margin box, the

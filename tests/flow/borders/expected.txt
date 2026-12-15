@@ -1,0 +1,14 @@
+warning: p.bad: unsupported declaration border-top: ⠀
+warning: p.bad: unsupported declaration border-bottom: ⠒⠒
+warning: p.bad: unsupported declaration border-top: dotted
+     TITLE HERE|
+33333333333333333333|
+|
+BEFORE THE BOX|
+|
+  7777777777777777|
+|
+  INSIDE THE BOX|
+  GGGGGGGGGGGGGGGG|
+NO BORDER|
+BAD BORDERS|

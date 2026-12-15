@@ -1,0 +1,7 @@
+/* pages of 4 lines, 10 cells: a heading's underline stays on its page, so a heading
+   that would end the page moves to the next with it; a box's top line goes with
+   the box's first line */
+@page { size: 10 4 }
+p, h, div { display: block }
+h { border-bottom: ⠒ }
+div { border-top: ⠶ }

@@ -100,6 +100,10 @@ pub struct Style {
     margin_bottom: u32,
     margin_left: u32,
     margin_right: u32,
+    /// The cell of a line above the block, from `border-top`.
+    border_top: Option<char>,
+    /// The cell of a line below the block, from `border-bottom`.
+    border_bottom: Option<char>,
     /// Inherited.
     text_indent: i32,
     /// Inherited.
@@ -307,6 +311,14 @@ impl Style {
         self.margin_right
     }
 
+    pub fn border_top(&self) -> Option<char> {
+        self.border_top
+    }
+
+    pub fn border_bottom(&self) -> Option<char> {
+        self.border_bottom
+    }
+
     pub fn text_indent(&self) -> i32 {
         self.text_indent
     }
@@ -382,6 +394,8 @@ enum Declaration {
     MarginBottom(u32),
     MarginLeft(u32),
     MarginRight(u32),
+    BorderTop(Option<char>),
+    BorderBottom(Option<char>),
     TextIndent(i32),
     TextAlign(TextAlign),
     PageBreakBefore(PageBreak),
@@ -411,6 +425,14 @@ impl Declaration {
             _ => None,
         };
         let lines = |value: &str| value.parse::<u32>().ok().filter(|&n| n > 0);
+        // `none` or one braille cell other than the blank one.
+        let border = |value: &str| match value {
+            "none" => Some(None),
+            _ => match value.chars().collect::<Vec<_>>()[..] {
+                [cell @ '\u{2801}'..='\u{28FF}'] => Some(Some(cell)),
+                _ => None,
+            },
+        };
         Some(match name {
             "display" => Declaration::Display(match value {
                 "inline" => Display::Inline,
@@ -423,6 +445,8 @@ impl Declaration {
             "margin-bottom" => Declaration::MarginBottom(value.parse().ok()?),
             "margin-left" => Declaration::MarginLeft(value.parse().ok()?),
             "margin-right" => Declaration::MarginRight(value.parse().ok()?),
+            "border-top" => Declaration::BorderTop(border(value)?),
+            "border-bottom" => Declaration::BorderBottom(border(value)?),
             "text-indent" => Declaration::TextIndent(value.parse().ok()?),
             "text-align" => Declaration::TextAlign(match value {
                 "left" => TextAlign::Left,
@@ -495,6 +519,8 @@ impl Declaration {
             Declaration::MarginBottom(v) => style.margin_bottom = v,
             Declaration::MarginLeft(v) => style.margin_left = v,
             Declaration::MarginRight(v) => style.margin_right = v,
+            Declaration::BorderTop(v) => style.border_top = v,
+            Declaration::BorderBottom(v) => style.border_bottom = v,
             Declaration::TextIndent(v) => style.text_indent = v,
             Declaration::TextAlign(v) => style.text_align = v,
             Declaration::PageBreakBefore(v) => style.page_break_before = v,
@@ -1106,6 +1132,14 @@ fn describe(style: &Style) -> String {
     ] {
         if value != 0 {
             parts.push(format!("{name}: {value}"));
+        }
+    }
+    for (name, value) in [
+        ("border-top", style.border_top),
+        ("border-bottom", style.border_bottom),
+    ] {
+        if let Some(cell) = value {
+            parts.push(format!("{name}: {cell}"));
         }
     }
     if style.text_indent != 0 {

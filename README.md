@@ -74,7 +74,9 @@ document state.
   the importing sheet's own rules come after them and so win at equal specificity.
   Media queries, `layer()` and `supports()` on `@import` are not supported
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`), `margin-*`,
-  `text-indent`, `text-align` (`left`, `center`, `right`)
+  `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
+  `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
+  it between the block's margins, kept on the page of the block)
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
   `leader("⠄")`; `counter-reset`, `counter-increment`, `list-style-type`

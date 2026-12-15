@@ -1,0 +1,9 @@
+/* a line of the cell between the block's margins, above or below it; margins do
+   not collapse across it; none takes a border away; anything but none or one
+   braille cell other than the blank one is dropped */
+h, p, div { display: block }
+h { text-align: center; border-bottom: ⠒; margin-bottom: 1 }
+div { margin-left: 2; margin-right: 2; margin-top: 1; border-top: ⠶; border-bottom: ⠛ }
+div p { margin-top: 1 }
+p.plain { border-top: ⠶; border-top: none }
+p.bad { border-top: ⠀; border-bottom: ⠒⠒; border-top: dotted }

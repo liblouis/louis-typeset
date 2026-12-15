@@ -24,6 +24,10 @@
 //! `page-break-after: avoid` or one before a block with `page-break-before: avoid` and
 //! the line that follows, the blank lines between them included.
 //!
+//! `border-top` and `border-bottom` are lines of their cell between the block's
+//! margins, above and below its content, inside its vertical margins, and kept with
+//! the content: margins do not collapse across them.
+//!
 //! A leader's placeholder is expanded to its cells, as many as fill the line to the
 //! right margin; a second leader on a line is left out.
 //!
@@ -121,7 +125,8 @@ pub fn flow(block: &Tree, styles: &Styles, width: usize, hyphen: &[char]) -> Vec
 }
 
 enum Event {
-    Line(String, Origin),
+    /// A line, with its origin if it is a line of a run; a border has none.
+    Line(String, Option<Origin>),
     /// No page break between the line before and the line after.
     Keep,
     Marks(Marks),
@@ -172,7 +177,7 @@ fn layout(
                         let run = run.clone();
                         let origin = Origin { run, at, k, own };
                         let keep = keep.then_some(Event::Keep);
-                        [Event::Marks(marks), Event::Line(text, origin)]
+                        [Event::Marks(marks), Event::Line(text, Some(origin))]
                             .into_iter()
                             .chain(keep)
                     })
@@ -202,10 +207,28 @@ fn layout(
         PageBreak::Avoid => Some(Event::Keep),
         page_break => Some(Event::PageBreak(page_break)),
     };
+    // A line of the cell between the margins, kept with the block.
+    let border = |cell: Option<char>| {
+        cell.map(|cell| {
+            let cells = std::iter::repeat_n(BLANK, left).chain(std::iter::repeat_n(
+                cell,
+                settings.width.saturating_sub(left + right),
+            ));
+            Event::Line(cells.collect(), None)
+        })
+    };
+    let top = border(style.border_top())
+        .into_iter()
+        .flat_map(|b| [b, Event::Keep]);
+    let bottom = border(style.border_bottom())
+        .into_iter()
+        .flat_map(|b| [Event::Keep, b]);
     event(style.page_break_before())
         .into_iter()
         .chain([Event::Margin(style.margin_top())])
+        .chain(top)
         .chain(content)
+        .chain(bottom)
         .chain(event(style.page_break_after()))
         .chain([Event::Margin(style.margin_bottom())])
         .collect()
@@ -226,7 +249,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             }
             Event::Keep => keep = page_break.is_none(),
             Event::Marks(set) => strings.extend(set),
-            Event::Line(text, mut origin) => {
+            Event::Line(text, origin) => {
                 if let Some(Line::Text { keep: last, .. }) = lines.last_mut() {
                     *last = keep;
                 }
@@ -243,13 +266,16 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                 };
                 lines.extend((0..margin).map(|_| blank()));
                 // The run's own marks come last.
-                origin.own = strings.len() - origin.own.len()..strings.len();
+                let origin = origin.map(|origin| Origin {
+                    own: strings.len() - origin.own.len()..strings.len(),
+                    ..origin
+                });
                 let marks = std::mem::take(&mut strings);
                 lines.push(Line::Text {
                     cells: text,
                     marks,
                     keep: false,
-                    origin: Some(origin),
+                    origin,
                 });
                 (margin, page_break, keep) = (0, None, false);
             }
