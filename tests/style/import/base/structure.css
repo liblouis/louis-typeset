@@ -1,0 +1,4 @@
+@import "../house.css";
+@import "structure.css";
+h { display: block; margin-left: 4 }
+p { display: block; margin-left: 1 }

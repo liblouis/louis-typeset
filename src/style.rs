@@ -43,6 +43,7 @@
 //! elements with `display: none` and their descendants are not counted.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 
 use roxmltree::{Document, Node, NodeId};
 use selectors::parser::Selector;
@@ -744,9 +745,10 @@ pub struct Stylesheet {
 }
 
 impl Stylesheet {
-    /// Parse `css`, with a warning for everything that is dropped.
-    pub fn parse(css: &str) -> (Stylesheet, Vec<String>) {
-        let (style_rules, page_rules, mut warnings) = css::parse(css);
+    /// Parse `css`, read from `path`, with the sheets it imports, which `load` reads;
+    /// with a warning for everything that is dropped.
+    pub fn parse(css: &str, path: &Path, load: &mut css::Load) -> (Stylesheet, Vec<String>) {
+        let (style_rules, page_rules, mut warnings) = css::parse(css, path, load);
         let mut rules = Vec::new();
         for rule in style_rules {
             let declarations: Vec<_> = rule

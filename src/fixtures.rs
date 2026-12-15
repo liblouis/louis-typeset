@@ -28,7 +28,8 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
             let read = |name| std::fs::read_to_string(dir.join(name));
             let (xml, css) = (read("input.xml").unwrap(), read("style.css").unwrap());
             let document = Document::parse(&xml).unwrap();
-            let (stylesheet, warnings) = Stylesheet::parse(&css);
+            let (stylesheet, warnings) =
+                Stylesheet::parse(&css, Path::new("style.css"), &mut load(dir));
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             let actual =
                 warnings + &stage(dir, &document, &Styles::compute(&document, &stylesheet));
@@ -58,6 +59,11 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
         failed.len(),
         failed.join("\n  ")
     );
+}
+
+/// Reads the sheets a fixture's `style.css` imports from the fixture's directory.
+pub fn load(dir: &Path) -> impl FnMut(&Path) -> Result<String, String> {
+    move |path| std::fs::read_to_string(dir.join(path)).map_err(|e| e.to_string())
 }
 
 /// Braille ASCII, as in BRF, for the six-dot cells U+2800 to U+283F.

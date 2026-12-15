@@ -327,7 +327,12 @@ mod tests {
     #[test]
     fn first_volume_lengths() {
         let (volumes, warnings) = Volumes::from_rules(
-            &crate::css::parse("@volume { max-length: 10 } @volume:first { max-length: 4 }").1,
+            &crate::css::parse(
+                "@volume { max-length: 10 } @volume:first { max-length: 4 }",
+                std::path::Path::new(""),
+                &mut |_| Err(String::new()),
+            )
+            .1,
         );
         assert!(warnings.is_empty());
         // a first volume of 4 pages at most, the others of 10

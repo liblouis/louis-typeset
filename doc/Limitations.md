@@ -23,6 +23,9 @@ still open. What it does is in the [README](../README.md); how, in
 
 - **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
   `list-style` shorthand.
+- **`@import`:** media queries, `layer()` and `supports()` on it; `@layer`. A
+  declaration the stylesheet does not support is reported with its selector, not with
+  the imported file it is in.
 - **Hyphenation:** a language from the command line; breaking after an existing
   hyphen without adding one. Embedding the patterns of all languages makes the binary
   about 3 MB larger.

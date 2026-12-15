@@ -752,7 +752,11 @@ mod tests {
     fn fixtures() {
         crate::fixtures::run("tests/page", |dir, document, styles| {
             let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
-            let (stylesheet, _) = crate::style::Stylesheet::parse(&read("style.css"));
+            let (stylesheet, _) = crate::style::Stylesheet::parse(
+                &read("style.css"),
+                std::path::Path::new("style.css"),
+                &mut crate::fixtures::load(dir),
+            );
             // Fixtures whose name starts with `duplex` are double-sided.
             let duplex = dir
                 .file_name()

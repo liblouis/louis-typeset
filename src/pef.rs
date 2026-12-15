@@ -57,7 +57,11 @@ mod tests {
 
     #[test]
     fn two_pages() {
-        let (stylesheet, _) = crate::style::Stylesheet::parse("@page { size: 3 2 }");
+        let (stylesheet, _) = crate::style::Stylesheet::parse(
+            "@page { size: 3 2 }",
+            std::path::Path::new(""),
+            &mut |_| Err(String::new()),
+        );
         let page = stylesheet.page();
         let pages = vec![
             vec!["⠁⠀⠃".to_string(), String::new()],

@@ -1,5 +1,5 @@
 //! CSS syntax: the stylesheet into style rules and `@page` and `@volume` rules, with
-//! `cssparser`;
+//! `cssparser`, the rules of sheets it `@import`s first;
 //! selectors parsed and matched against roxmltree elements, with `selectors`.
 //!
 //! Declarations are kept as their name and the text of their value, which `style` and
@@ -12,6 +12,7 @@
 
 use std::borrow::Borrow;
 use std::fmt;
+use std::path::{Component, Path, PathBuf};
 use std::ptr::NonNull;
 
 use cssparser::{
@@ -104,34 +105,105 @@ impl PageRule {
     }
 }
 
-/// The rules of `css` in source order, with a warning for each part that cannot be
-/// parsed and is dropped.
-pub fn parse(css: &str) -> (Vec<StyleRule>, Vec<PageRule>, Vec<String>) {
+/// Reads a stylesheet that `@import` names, by its path.
+pub type Load<'a> = dyn FnMut(&Path) -> Result<String, String> + 'a;
+
+/// The rules of `css`, read from `path`, in source order, each `@import` replaced by
+/// the rules of the sheet it names, which `load` reads; with a warning for each part
+/// that cannot be parsed and is dropped.
+pub fn parse(
+    css: &str,
+    path: &Path,
+    load: &mut Load,
+) -> (Vec<StyleRule>, Vec<PageRule>, Vec<String>) {
+    let mut sheet = (Vec::new(), Vec::new(), Vec::new());
+    parse_sheet(css, &normalize(path), "", load, &mut vec![], &mut sheet);
+    sheet
+}
+
+/// Parse `css` into `sheet`, its warnings prefixed with `prefix`; `importing` are the
+/// sheets that import it, to stop at cycles.
+fn parse_sheet(
+    css: &str,
+    path: &Path,
+    prefix: &str,
+    load: &mut Load,
+    importing: &mut Vec<PathBuf>,
+    sheet: &mut (Vec<StyleRule>, Vec<PageRule>, Vec<String>),
+) {
     let mut input = Parser::new(css);
-    let (mut style_rules, mut page_rules, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
+    // `@import` must come before all other rules.
+    let mut other_rules = false;
     for rule in StyleSheetParser::new(&mut input, &mut TopLevel) {
+        let warnings = &mut sheet.2;
         match rule {
-            Ok(Rule::Style(rule, nested)) => {
-                for name in nested {
-                    warnings.push(format!("{}: nested @{name} is not supported", rule.source));
-                }
-                style_rules.push(rule);
+            Ok(Rule::Import(url)) if other_rules => {
+                warnings.push(format!(
+                    "{prefix}@import {url} after other rules is ignored"
+                ));
             }
-            Ok(Rule::Page(rule)) => page_rules.push(rule),
+            Ok(Rule::Import(url)) => {
+                let target = normalize(&path.parent().unwrap_or(Path::new("")).join(&url));
+                if target == path || importing.contains(&target) {
+                    warnings.push(format!("{prefix}@import {url} imports itself"));
+                    continue;
+                }
+                match load(&target) {
+                    Ok(text) => {
+                        importing.push(path.to_path_buf());
+                        let prefix = format!("{}: ", target.display());
+                        parse_sheet(&text, &target, &prefix, load, importing, sheet);
+                        importing.pop();
+                    }
+                    Err(e) => warnings.push(format!("{prefix}@import {url}: {e}")),
+                }
+            }
+            Ok(Rule::Style(rule, nested)) => {
+                other_rules = true;
+                for name in nested {
+                    warnings.push(format!(
+                        "{prefix}{}: nested @{name} is not supported",
+                        rule.source
+                    ));
+                }
+                sheet.0.push(rule);
+            }
+            Ok(Rule::Page(rule)) => {
+                other_rules = true;
+                sheet.1.push(rule);
+            }
             Err((_, source, location)) => warnings.push(format!(
-                "line {}: cannot parse {}",
+                "{prefix}line {}: cannot parse {}",
                 location.line + 1,
                 source.trim()
             )),
         }
     }
-    (style_rules, page_rules, warnings)
+}
+
+/// `path` with `.` dropped and `..` taken back where it can be.
+fn normalize(path: &Path) -> PathBuf {
+    let mut normal = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir
+                if matches!(normal.components().next_back(), Some(Component::Normal(_))) =>
+            {
+                normal.pop();
+            }
+            component => normal.push(component),
+        }
+    }
+    normal
 }
 
 enum Rule {
     /// With the names of the at-rules nested in it, which are dropped.
     Style(StyleRule, Vec<String>),
     Page(PageRule),
+    /// The URL of an `@import`.
+    Import(String),
 }
 
 type Error = ParseError<SelectorParseErrorKind>;
@@ -180,6 +252,11 @@ impl<'i> AtRuleParser<'i> for TopLevel {
         input: &mut Parser<'i>,
     ) -> Result<(String, String), Error> {
         let name = name.to_ascii_lowercase();
+        if name == "import" {
+            let url = input.expect_url_or_string()?.to_string();
+            input.expect_exhausted()?;
+            return Ok((name, url));
+        }
         if name != "page" && name != "volume" {
             return Err(input.new_error_for_next_token());
         }
@@ -194,6 +271,9 @@ impl<'i> AtRuleParser<'i> for TopLevel {
         _: &ParserState,
         input: &mut Parser<'i>,
     ) -> Result<Rule, Error> {
+        if name == "import" {
+            return Err(input.new_error_for_next_token());
+        }
         let (declarations, at_rules) = body(input);
         Ok(Rule::Page(PageRule {
             name,
@@ -201,6 +281,18 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             declarations,
             at_rules,
         }))
+    }
+
+    fn rule_without_block(
+        &mut self,
+        (name, url): (String, String),
+        _: &ParserState,
+    ) -> Result<Rule, ()> {
+        if name == "import" {
+            Ok(Rule::Import(url))
+        } else {
+            Err(())
+        }
     }
 }
 

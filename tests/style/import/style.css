@@ -1,0 +1,5 @@
+/* imported rules come first, relative to the importing sheet; later rules win */
+@import "base/structure.css";
+@import url(missing.css);
+p { margin-left: 2 }
+@import "late.css";

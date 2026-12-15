@@ -67,6 +67,10 @@ The repository has two example stylesheets:
 Lengths are in cells and lines. Selectors are those of Selectors Level 4 that need no
 document state.
 
+- **Stylesheets:** `@import "file.css"` or `@import url(file.css)`, before all other
+  rules, takes in the rules of another sheet, found relative to the importing one;
+  the importing sheet's own rules come after them and so win at equal specificity.
+  Media queries, `layer()` and `supports()` on `@import` are not supported
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`), `margin-*`,
   `text-indent`, `text-align` (`left`, `center`, `right`)
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,

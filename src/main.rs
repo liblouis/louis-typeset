@@ -64,7 +64,10 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
 
     let css = read(&args.css)?;
-    let (stylesheet, warnings) = Stylesheet::parse(&css);
+    let (stylesheet, warnings) =
+        Stylesheet::parse(&css, std::path::Path::new(&args.css), &mut |path| {
+            std::fs::read_to_string(path).map_err(|e| e.to_string())
+        });
     let page = &stylesheet.page().clone().with_duplex(args.duplex);
     for warning in warnings {
         eprintln!("{}: {warning}", args.css);
