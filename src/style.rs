@@ -86,6 +86,15 @@ pub enum Hyphens {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WhiteSpace {
+    /// Every sequence of white space is one space.
+    #[default]
+    Normal,
+    /// As `Normal`, but a newline is a forced line break.
+    PreLine,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAlign {
     #[default]
     Left,
@@ -116,6 +125,8 @@ pub struct Style {
     list_style_type: ListStyleType,
     /// Inherited.
     hyphens: Hyphens,
+    /// Inherited.
+    white_space: WhiteSpace,
     /// From `xml:lang`, inherited.
     lang: Option<String>,
     page_break_before: PageBreak,
@@ -361,6 +372,10 @@ impl Style {
         self.hyphens
     }
 
+    pub fn white_space(&self) -> WhiteSpace {
+        self.white_space
+    }
+
     pub fn lang(&self) -> Option<&str> {
         self.lang.as_deref()
     }
@@ -389,6 +404,7 @@ impl Style {
             text_align: parent.text_align,
             list_style_type: parent.list_style_type.clone(),
             hyphens: parent.hyphens,
+            white_space: parent.white_space,
             lang: parent.lang.clone(),
             ..Style::default()
         }
@@ -419,6 +435,7 @@ enum Declaration {
     StringSet(Vec<(String, Vec<Item>)>),
     ListStyleType(ListStyleType),
     Hyphens(Hyphens),
+    WhiteSpace(WhiteSpace),
     CounterReset(Vec<(String, i32)>),
     CounterIncrement(Vec<(String, i32)>),
 }
@@ -506,6 +523,11 @@ impl Declaration {
                 "auto" => Hyphens::Auto,
                 _ => return None,
             }),
+            "white-space" => Declaration::WhiteSpace(match value {
+                "normal" => WhiteSpace::Normal,
+                "pre-line" => WhiteSpace::PreLine,
+                _ => return None,
+            }),
             "list-style-type" => Declaration::ListStyleType(match value {
                 "none" => ListStyleType::None,
                 _ => match CounterStyle::parse(value) {
@@ -546,6 +568,7 @@ impl Declaration {
             Declaration::StringSet(v) => style.string_set = v,
             Declaration::ListStyleType(v) => style.list_style_type = v,
             Declaration::Hyphens(v) => style.hyphens = v,
+            Declaration::WhiteSpace(v) => style.white_space = v,
             Declaration::CounterReset(v) => style.counter_reset = v,
             Declaration::CounterIncrement(v) => style.counter_increment = v,
         }
@@ -1182,6 +1205,9 @@ fn describe(style: &Style) -> String {
     }
     if style.hyphens != initial.hyphens {
         parts.push(format!("hyphens: {:?}", style.hyphens).to_lowercase());
+    }
+    if style.white_space != initial.white_space {
+        parts.push("white-space: pre-line".to_string());
     }
     if style.text_align != initial.text_align {
         parts.push(format!("text-align: {:?}", style.text_align).to_lowercase());

@@ -13,7 +13,10 @@
 //! `wo` + `rd`, its braille goes to the last of them; the others get none.
 //!
 //! A line may break at a space of the text, unless a rule translates it together with
-//! a neighbouring character: its braille is then not a word gap.
+//! a neighbouring character: its braille is then not a word gap. A forced line break
+//! ends the text a rule may translate, as the end of the run does: the text between
+//! forced line breaks is translated in a call of its own, and each forced line break
+//! becomes a blank cell, where a line always breaks.
 //!
 //! A reference becomes its number, the page its target is on or the volume, as far as
 //! it is known, else nothing; it is translated with the text around it. A leader becomes
@@ -53,6 +56,8 @@ pub struct Word<'b> {
     pub hyphens: Vec<usize>,
     /// Where it starts in the run's braille.
     pub start: usize,
+    /// Whether a forced line break is before it.
+    pub forced: bool,
 }
 
 /// A translated run: its braille, and which part of it each segment's text became.
@@ -63,8 +68,8 @@ pub struct Braille {
     /// of it. Only the tests read it so far; page references will.
     #[cfg_attr(not(test), allow(dead_code))]
     segments: Vec<(NodeId, Option<PseudoElement>, Range<usize>)>,
-    /// The braille of the spaces a line may break at, in order.
-    breaks: Vec<Range<usize>>,
+    /// The braille of the spaces a line may break at, in order, and whether it must.
+    breaks: Vec<(Range<usize>, bool)>,
     /// The positions in `braille` where a word may be hyphenated, in order.
     hyphens: Vec<usize>,
     /// The anchors of elements that set named strings or that references point to,
@@ -98,11 +103,9 @@ impl Braille {
     pub fn words(&self) -> Vec<Word<'_>> {
         let mut words = Vec::with_capacity(self.breaks.len() + 1);
         let mut gap = 0..0;
-        for space in self
-            .breaks
-            .iter()
-            .chain([&(self.braille.len()..self.braille.len())])
-        {
+        let mut forced = false;
+        let end = (self.braille.len()..self.braille.len(), false);
+        for (space, must) in self.breaks.iter().chain([&end]) {
             let word = gap.end..space.start;
             let hyphens = self
                 .hyphens
@@ -115,8 +118,10 @@ impl Braille {
                 start: word.start,
                 cells: &self.braille[word],
                 hyphens,
+                forced,
             });
             gap = space.clone();
+            forced = *must;
         }
         words
     }
@@ -139,6 +144,40 @@ pub fn translate(
     let block = block
         .map_runs(&|run| translate_run(run, styles, translator, &declared, &dictionaries, number));
     (block, warnings)
+}
+
+/// `text` with the emphasis `spans`, translated in a call per stretch between the
+/// forced line breaks at `forced`, each of which becomes a blank cell: the braille, and
+/// for each character of `text` where its braille starts.
+fn translate_between(
+    translator: &Translator,
+    text: &str,
+    spans: &[(String, Range<usize>)],
+    forced: &BTreeSet<usize>,
+) -> (Vec<char>, Vec<usize>) {
+    let chars: Vec<char> = text.chars().collect();
+    let mut output = Vec::new();
+    let mut positions = Vec::with_capacity(chars.len());
+    let mut from = 0;
+    for to in forced.iter().copied().chain([chars.len()]) {
+        let piece: String = chars[from..to].iter().collect();
+        let emphasis = spans.iter().filter_map(|(class, range)| {
+            let range = range.start.max(from)..range.end.min(to);
+            (!range.is_empty())
+                .then(|| EmphasisSpan::new(class, range.start - from..range.end - from))
+        });
+        let options = TranslationOptions::default().with_emphasis(emphasis.collect());
+        let result = translator.translate_with_options(&piece, &options);
+        let offset = output.len();
+        positions.extend(result.output_positions().iter().map(|p| p + offset));
+        output.extend(result.output().chars());
+        if to < chars.len() {
+            positions.push(output.len());
+            output.push(crate::flow::BLANK);
+        }
+        from = to + 1;
+    }
+    (output, positions)
 }
 
 /// The dictionaries of the languages that text with `hyphens: auto` is in, with a
@@ -237,6 +276,8 @@ fn translate_run(
     // Each anchor and leader, and before which character of `text` it is.
     let mut anchors = Vec::new();
     let mut leaders = Vec::new();
+    // The characters of `text` that are forced line breaks.
+    let mut forced = BTreeSet::new();
     for inline in run {
         let (segment, segment_text) = match inline {
             Inline::Text(segment) => (segment, segment.text().to_string()),
@@ -250,6 +291,12 @@ fn translate_run(
             }
             Inline::Anchor(node) => {
                 anchors.push((owners.len(), *node));
+                continue;
+            }
+            Inline::Break => {
+                forced.insert(owners.len());
+                text.push(' ');
+                owners.push(starts.len().saturating_sub(1));
                 continue;
             }
         };
@@ -276,7 +323,7 @@ fn translate_run(
                 .text_transform()
                 .iter()
                 .filter(|class| declared.contains(class.as_str()))
-                .map(|class| EmphasisSpan::new(class, range.clone())),
+                .map(|class| (class.clone(), range.clone())),
         );
         starts.push(start);
     }
@@ -288,11 +335,8 @@ fn translate_run(
             .flatten()
     });
 
-    let options = TranslationOptions::default().with_emphasis(spans.into_iter().collect());
-    let result = translator.translate_with_options(&text, &options);
-    let output: Vec<char> = result.output().chars().collect();
+    let (output, positions) = translate_between(translator, &text, &spans, &forced);
     let output_length = output.len();
-    let positions = result.output_positions();
     // Where the braille of character `i` starts; at the end for the end.
     let at = |i: usize| {
         positions
@@ -328,14 +372,17 @@ fn translate_run(
 
     // A space's braille runs to where the next character's starts. It is a break point
     // when no rule translates the space together with a neighbour, so that both
-    // neighbours start their own braille.
+    // neighbours start their own braille, or when it is a forced line break.
     let starts_own = |i: usize| i == 0 || positions[i] != positions[i - 1];
     let breaks = text
         .chars()
         .enumerate()
-        .filter(|&(i, c)| c == ' ' && starts_own(i) && i + 1 < positions.len() && starts_own(i + 1))
-        .map(|(i, _)| start(at(i))..end(at(i + 1)))
-        .filter(|space| !space.is_empty())
+        .filter(|&(i, c)| {
+            forced.contains(&i)
+                || c == ' ' && starts_own(i) && i + 1 < positions.len() && starts_own(i + 1)
+        })
+        .map(|(i, _)| (start(at(i))..end(at(i + 1)), forced.contains(&i)))
+        .filter(|(space, forced)| *forced || !space.is_empty())
         .collect();
     let mut hyphens: Vec<usize> = points
         .into_iter()

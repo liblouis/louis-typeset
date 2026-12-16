@@ -23,7 +23,9 @@
 //!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
-//! starts nor ends with one. Runs and segments left empty are dropped.
+//! starts nor ends with one. With `white-space: pre-line`, a newline is a forced line
+//! break instead, with the spaces around it removed; a run does not end with one. Runs
+//! and segments left empty are dropped.
 
 use xmloxide::{Document, NodeId};
 
@@ -35,7 +37,7 @@ use crate::style::{CounterStyle, Generated, Reference};
 
 #[cfg(test)]
 use crate::style::label;
-use crate::style::{Display, Styles};
+use crate::style::{Display, Styles, WhiteSpace};
 
 /// A block box: an element or a pseudo-element with `display: block`, or the root.
 /// Its runs are `R`: the segments of text as built, and what later stages make of
@@ -63,6 +65,8 @@ pub enum Inline {
     Leader(String),
     /// Where an element that sets named strings or that a reference points to starts.
     Anchor(NodeId),
+    /// A forced line break.
+    Break,
 }
 
 impl Inline {
@@ -70,7 +74,7 @@ impl Inline {
     pub fn segment(&self) -> Option<&Segment> {
         match self {
             Inline::Text(segment) | Inline::Reference(segment, ..) => Some(segment),
-            Inline::Leader(_) | Inline::Anchor(_) => None,
+            Inline::Leader(_) | Inline::Anchor(_) | Inline::Break => None,
         }
     }
 }
@@ -185,7 +189,7 @@ impl Block {
             .filter(|&node| styles.get(node).display() != Display::None)
             .map(|node| Content::Block(Block::new(document, node, styles, in_volume)))
             .collect();
-        Block::with_children(root, None, children)
+        Block::with_children(root, None, children, styles)
     }
 
     fn new(
@@ -196,7 +200,7 @@ impl Block {
     ) -> Block {
         let mut children = Vec::new();
         flow(document, node, styles, in_volume, &mut children);
-        Block::with_children(node, None, children)
+        Block::with_children(node, None, children, styles)
     }
 
     /// The block, its runs collapsed and the empty ones dropped.
@@ -204,11 +208,12 @@ impl Block {
         node: NodeId,
         pseudo: Option<PseudoElement>,
         children: Vec<Content<Run>>,
+        styles: &Styles,
     ) -> Block {
         let children = children
             .into_iter()
             .filter_map(|content| match content {
-                Content::Run(run) => Some(collapse(run))
+                Content::Run(run) => Some(collapse(run, styles))
                     .filter(|run| !run.is_empty())
                     .map(Content::Run),
                 block => Some(block),
@@ -240,6 +245,7 @@ impl Block {
                     }
                     Inline::Leader(pattern) => format!("<leader {pattern}>"),
                     Inline::Anchor(node) => format!("<anchor {}>", label(document, *node)),
+                    Inline::Break => "<break>".to_string(),
                 })
                 .collect();
             segments.join(" ")
@@ -332,6 +338,7 @@ fn flow(
                     node,
                     Some(pseudo),
                     run,
+                    styles,
                 )));
             }
         }
@@ -374,40 +381,71 @@ fn flow(
     generated(PseudoElement::After, children);
 }
 
-fn collapse(run: Run) -> Run {
+/// `run` with its white space collapsed, and its newlines made forced line breaks
+/// where the white space of their text is `pre-line`.
+fn collapse(run: Run, styles: &Styles) -> Run {
     let mut after_space = true;
-    let mut run: Vec<_> = run
-        .into_iter()
-        .map(|inline| {
-            let segment = match inline {
-                Inline::Text(segment) => segment,
-                // Visible content that does not end with a space.
-                Inline::Reference(..) | Inline::Leader(_) => {
-                    after_space = false;
-                    return inline;
-                }
-                Inline::Anchor(_) => return inline,
-            };
-            let mut text = String::with_capacity(segment.text.len());
-            for c in segment.text.chars() {
-                if matches!(c, ' ' | '\t' | '\n' | '\r') {
-                    if !after_space {
-                        text.push(' ');
-                    }
-                    after_space = true;
-                } else {
-                    text.push(c);
-                    after_space = false;
-                }
+    let mut collapsed: Run = Vec::with_capacity(run.len());
+    for inline in run {
+        let segment = match inline {
+            Inline::Text(segment) => segment,
+            // Visible content that does not end with a space.
+            Inline::Reference(..) | Inline::Leader(_) => {
+                after_space = false;
+                collapsed.push(inline);
+                continue;
             }
-            Inline::Text(Segment { text, ..segment })
-        })
-        .filter(|inline| match inline {
-            Inline::Text(segment) => !segment.text.is_empty(),
-            _ => true,
-        })
-        .collect();
-    // The last visible item, if it is text.
+            Inline::Anchor(_) | Inline::Break => {
+                collapsed.push(inline);
+                continue;
+            }
+        };
+        let pre_line = styles.of(segment.node, segment.pseudo).white_space() == WhiteSpace::PreLine;
+        let mut text = String::with_capacity(segment.text.len());
+        for c in segment.text.chars() {
+            if c == '\n' && pre_line {
+                if text.ends_with(' ') {
+                    text.pop();
+                } else if text.is_empty() {
+                    trim_end(&mut collapsed);
+                }
+                if !text.is_empty() {
+                    collapsed.push(Inline::Text(Segment {
+                        node: segment.node,
+                        pseudo: segment.pseudo,
+                        text: std::mem::take(&mut text),
+                    }));
+                }
+                collapsed.push(Inline::Break);
+                after_space = true;
+            } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
+                if !after_space {
+                    text.push(' ');
+                }
+                after_space = true;
+            } else {
+                text.push(c);
+                after_space = false;
+            }
+        }
+        if !text.is_empty() {
+            collapsed.push(Inline::Text(Segment { text, ..segment }));
+        }
+    }
+    // A run does not end with a forced line break, nor with a space.
+    while let Some(k) = collapsed
+        .iter()
+        .rposition(|inline| !matches!(inline, Inline::Anchor(_)))
+        && matches!(collapsed[k], Inline::Break)
+    {
+        collapsed.remove(k);
+    }
+    trim_end(&mut collapsed);
+    collapsed
+}
+
+/// Remove the space that ends the last visible item of `run`, if it is text.
+fn trim_end(run: &mut Run) {
     if let Some(k) = run
         .iter()
         .rposition(|inline| !matches!(inline, Inline::Anchor(_)))
@@ -419,7 +457,6 @@ fn collapse(run: Run) -> Run {
             run.remove(k);
         }
     }
-    run
 }
 
 #[cfg(test)]

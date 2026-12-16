@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `white-space: pre-line` makes a newline a forced line break; `css/html.css` and
+  `css/dtbook.css` break the line at `br` with `br::before { content: "\A";
+  white-space: pre-line }`, and `css/html.css` keeps the lines of `pre`.
 - The input can be standard input, given as `-` or left out; it is read as XML
   unless `-I html` says otherwise.
 - `css/verwandlung.css`, a third sample: Kafka's *Die Verwandlung* from Project

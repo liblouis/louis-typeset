@@ -6,7 +6,8 @@
 //! before a line that follows: a page break is never the first thing, and a margin
 //! before a page break is dropped.
 //!
-//! Lines break greedily at the break points of the translation. A word that does not
+//! Lines break greedily at the break points of the translation, and always at a forced
+//! line break, after which the next line starts (empty for two in a row). A word that does not
 //! fit is hyphenated at its last hyphenation point that leaves room for the hyphen,
 //! with at least two cells on either side; a word longer than the line that cannot be
 //! hyphenated is cut at the line's end. A block's left and right margins add to those of the
@@ -515,7 +516,7 @@ pub struct Position {
 
 /// The cells of the line that starts at `at`, at most `room` of them unless a word is
 /// cut, where the next line starts, and whether a word is cut. The line takes the
-/// whole words that fit; then the first part of the next word, hyphenated, if it has
+/// whole words that fit, up to a forced line break; then the first part of the next word, hyphenated, if it has
 /// a hyphenation point that fits; and if not even one word fits, the cut first part
 /// of that word.
 fn fill_line(
@@ -532,7 +533,11 @@ fn fill_line(
             false => (word.gap, word.cells),
         }
     };
-    let used: Vec<usize> = (at.word..words.len())
+    // The words up to the next forced line break.
+    let end = (at.word + 1..words.len())
+        .find(|&k| words[k].forced)
+        .unwrap_or(words.len());
+    let used: Vec<usize> = (at.word..end)
         .scan(0, |used, k| {
             let (gap, word) = piece(k);
             *used += gap.len() + word.len();
@@ -554,7 +559,7 @@ fn fill_line(
         word: whole,
         offset: 0,
     };
-    if whole == words.len() {
+    if whole == end {
         return (cells(whole), next, false);
     }
 

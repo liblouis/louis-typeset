@@ -57,7 +57,8 @@ Rules that span modules:
   New layout-dependent data becomes a new kind of fact, not a back-patch.
 - **A run is the unit of translation**, so contractions span inline element boundaries.
   Line breaking uses `Braille`'s recorded break/hyphenation positions, never blank cells.
-  Hyphenation points are kept only where no translation rule spans them.
+  Hyphenation points are kept only where no translation rule spans them. A forced
+  line break (`white-space: pre-line`) splits the run's translation into separate calls.
 - **Leaders** are a single private-use placeholder cell (`0xF0000 + index`) through
   translation and line breaking; `flow.rs` expands them.
 - CSS declarations are stored as name + value text (braille CSS ≠ print CSS) and read by

@@ -1,0 +1,3 @@
+<doc><p>first line <br/> second line</p><p class="indent">the quick brown fox jumps over<br/>the lazy dog</p><p>before<br/><br/>after the empty line</p><p>ends with a break<br/></p><p class="center">one<br/>two three</p><p><br/>starts with a break</p><p class="normal">one<br/>line</p><address>main street
+  old town  
+</address></doc>

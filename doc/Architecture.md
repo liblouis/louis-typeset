@@ -52,7 +52,8 @@ input ────xmloxide───▶ Document ────┘                 
    volume, the count of volumes) and leaders. It also records the named strings each
    element sets and the elements references point to.
 3. **The box tree** (`boxes.rs`, `Block::build`): blocks and, between them, runs of
-   inline segments, as CSS's anonymous block boxes. White space is collapsed here.
+   inline segments, as CSS's anonymous block boxes. White space is collapsed here,
+   and with `white-space: pre-line` a newline becomes a forced line break.
    Elements with a `flow` are left out of the book; `Block::build_flow` builds a named
    flow instead. Elements that set named strings or that references point to leave an
    anchor in their run.
@@ -115,6 +116,11 @@ necessarily a word gap.
 **Hyphenation point.** Found in the text, from soft hyphens or the `hyphenation` crate's
 patterns by `xml:lang`, and kept only where no translation rule spans it, so a broken
 word's braille is the same as the whole word's. The halves are never translated apart.
+
+**Forced line break.** A newline under `white-space: pre-line`. Translation ends the
+text a rule may translate there, translating the text between forced line breaks in
+calls of their own, and puts a blank cell in its place; it is a break point where line
+breaking always starts a new line.
 
 **Placeholder cell.** A leader is one cell from the private use area (`0xF0000` plus its
 index) in the braille, so translation and line breaking treat it as one character;

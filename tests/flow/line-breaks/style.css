@@ -1,0 +1,10 @@
+/* white-space: pre-line makes a newline a forced line break, with the spaces around
+   it removed: the next line is not indented, two in a row give an empty line, and one
+   at the end of a block gives none, one at the start an empty line, as in CSS; with
+   white-space: normal it is a space */
+p, address { display: block; margin-bottom: 1 }
+br::before { content: "\A"; white-space: pre-line }
+p.normal br::before { white-space: normal }
+p.indent { text-indent: 2 }
+p.center { text-align: center }
+address { white-space: pre-line }

@@ -113,6 +113,9 @@ document state.
   it between the block's margins, kept on the page of the block),
   `-louis-underline` (`none` or one cell: a line of it under the block's text, from
   its leftmost cell to its rightmost)
+- **Forced line breaks:** `white-space: pre-line` makes a newline a line break, so
+  `br::before { content: "\A"; white-space: pre-line }` breaks the line at `br`, as
+  `css/html.css` and `css/dtbook.css` do; contractions do not span it
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
   `leader("⠄")`; `counter-reset`, `counter-increment`, `list-style-type`

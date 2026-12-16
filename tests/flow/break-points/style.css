@@ -1,1 +1,3 @@
+/* a forced line break between "x" and "y" ends the text the "x y" rule may translate */
 p { display: block }
+br::before { content: "\A"; white-space: pre-line }
