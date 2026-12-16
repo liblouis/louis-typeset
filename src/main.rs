@@ -4,6 +4,7 @@
 mod boxes;
 mod brf;
 mod css;
+mod dom;
 #[cfg(test)]
 mod fixtures;
 mod flow;
@@ -74,12 +75,7 @@ fn run(args: &Args) -> Result<(), String> {
     }
 
     let xml = read(&args.input)?;
-    let options = roxmltree::ParsingOptions {
-        allow_dtd: true,
-        ..Default::default()
-    };
-    let document = roxmltree::Document::parse_with_options(&xml, options)
-        .map_err(|e| format!("{}: {e}", args.input))?;
+    let document = dom::parse(&xml).map_err(|e| format!("{}: {e}", args.input))?;
 
     let styles = Styles::compute(&document, &stylesheet);
     let (pages, warnings) =

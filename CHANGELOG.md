@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--text` and `--brf`.
 - The default output is Unicode braille instead of PEF: `louis-typeset …
   > book.pef` now writes Unicode braille, so use `-o book.pef` or `-O pef`.
+- The input is parsed with xmloxide instead of roxmltree, as a step towards
+  reading HTML5 (ADR-0004) and generating contents lists (ADR-0002). Books come
+  out the same; a parse error is worded differently, still with line and column.
 
 ## [0.1.0] - 2026-12-11
 

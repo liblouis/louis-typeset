@@ -30,7 +30,7 @@ use std::ops::Range;
 
 use hyphenation::{Hyphenator, Language, Load, Standard};
 use louis::{EmphasisSpan, TranslationOptions, Translator};
-use roxmltree::{Document, NodeId};
+use xmloxide::{Document, NodeId};
 
 use crate::boxes::{Block, Inline, Run};
 use crate::css::PseudoElement;

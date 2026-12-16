@@ -1,6 +1,6 @@
 //! CSS syntax: the stylesheet into style rules and `@page` and `@volume` rules, with
 //! `cssparser`, the rules of sheets it `@import`s first;
-//! selectors parsed and matched against roxmltree elements, with `selectors`.
+//! selectors parsed and matched against the document's elements, with `selectors`.
 //!
 //! Declarations are kept as their name and the text of their value, which `style` and
 //! `page` read: braille CSS values are not those of print CSS.
@@ -15,12 +15,14 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::ptr::NonNull;
 
+use xmloxide::{Document, NodeId};
+
+use crate::dom;
 use cssparser::{
     AtRuleParser, CowRcStr, DeclarationParser, ParseError, Parser, ParserState,
     QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, StyleSheetParser, ToCss, Token,
 };
 use precomputed_hash::PrecomputedHash;
-use roxmltree::Node;
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
 use selectors::bloom::BloomFilter;
 use selectors::context::{
@@ -388,7 +390,7 @@ impl<'i> RuleBodyItemParser<'i, Item, SelectorParseErrorKind> for Body {
 
 /// Whether `selector` matches `element`; for a selector of a pseudo-element, whether
 /// it matches the element the pseudo-element belongs to.
-pub fn matches(selector: &Selector<Impl>, element: Node) -> bool {
+pub fn matches(selector: &Selector<Impl>, document: &Document, element: NodeId) -> bool {
     let mode = match selector.pseudo_element() {
         Some(_) => MatchingMode::ForStatelessPseudoElement,
         None => MatchingMode::Normal,
@@ -402,7 +404,11 @@ pub fn matches(selector: &Selector<Impl>, element: Node) -> bool {
         NeedsSelectorFlags::No,
         MatchingForInvalidation::No,
     );
-    matches_selector(selector, 0, None, XmlElement(element), &mut context)
+    let element = XmlElement {
+        document,
+        node: element,
+    };
+    matches_selector(selector, 0, None, element, &mut context)
 }
 
 /// The selector types of this crate: strings for names and values.
@@ -536,21 +542,57 @@ impl<'i> selectors::Parser<'i> for SelectorParser {
     }
 }
 
-/// A roxmltree element as selectors matches it.
+/// An element as selectors matches it.
 #[derive(Debug, Clone, Copy)]
-struct XmlElement<'a, 'input>(Node<'a, 'input>);
+struct XmlElement<'a> {
+    document: &'a Document,
+    node: NodeId,
+}
 
-impl selectors::Element for XmlElement<'_, '_> {
+impl XmlElement<'_> {
+    fn at(&self, node: NodeId) -> Self {
+        XmlElement { node, ..*self }
+    }
+
+    /// The first element among `node` and the nodes `step` goes on to from it.
+    fn element_from(
+        &self,
+        mut node: Option<NodeId>,
+        step: fn(&Document, NodeId) -> Option<NodeId>,
+    ) -> Option<Self> {
+        while let Some(id) = node {
+            if self.document.is_element(id) {
+                return Some(self.at(id));
+            }
+            node = step(self.document, id);
+        }
+        None
+    }
+
+    fn name(&self) -> (Option<&str>, Option<&str>) {
+        (
+            self.document.node_name(self.node),
+            self.document.node_namespace(self.node),
+        )
+    }
+
+    fn attribute(&self, name: &str) -> Option<&str> {
+        dom::attribute(self.document, self.node, None, name)
+    }
+}
+
+impl selectors::Element for XmlElement<'_> {
     type Impl = Impl;
 
     fn opaque(&self) -> OpaqueElement {
         // A token for the node, unique within its document, never dereferenced.
-        let token = std::ptr::without_provenance_mut::<()>(self.0.id().get_usize() + 1);
+        let token = std::ptr::without_provenance_mut::<()>(self.node.into_raw() as usize);
         OpaqueElement::from_ptr(NonNull::new(token).unwrap())
     }
 
     fn parent_element(&self) -> Option<Self> {
-        self.0.parent_element().map(XmlElement)
+        let parent = self.document.parent(self.node)?;
+        self.document.is_element(parent).then(|| self.at(parent))
     }
 
     fn parent_node_is_shadow_root(&self) -> bool {
@@ -566,15 +608,18 @@ impl selectors::Element for XmlElement<'_, '_> {
     }
 
     fn prev_sibling_element(&self) -> Option<Self> {
-        self.0.prev_sibling_element().map(XmlElement)
+        let previous = self.document.prev_sibling(self.node);
+        self.element_from(previous, Document::prev_sibling)
     }
 
     fn next_sibling_element(&self) -> Option<Self> {
-        self.0.next_sibling_element().map(XmlElement)
+        let next = self.document.next_sibling(self.node);
+        self.element_from(next, Document::next_sibling)
     }
 
     fn first_element_child(&self) -> Option<Self> {
-        self.0.first_element_child().map(XmlElement)
+        let first = self.document.first_child(self.node);
+        self.element_from(first, Document::next_sibling)
     }
 
     fn is_html_element_in_html_document(&self) -> bool {
@@ -582,15 +627,15 @@ impl selectors::Element for XmlElement<'_, '_> {
     }
 
     fn has_local_name(&self, name: &str) -> bool {
-        self.0.tag_name().name() == name
+        self.name().0 == Some(name)
     }
 
     fn has_namespace(&self, ns: &str) -> bool {
-        self.0.tag_name().namespace().unwrap_or("") == ns
+        self.name().1.unwrap_or("") == ns
     }
 
     fn is_same_type(&self, other: &Self) -> bool {
-        self.0.tag_name() == other.0.tag_name()
+        self.name() == other.name()
     }
 
     fn attr_matches(
@@ -599,23 +644,24 @@ impl selectors::Element for XmlElement<'_, '_> {
         local_name: &CssString,
         operation: &AttrSelectorOperation<&CssString>,
     ) -> bool {
-        self.0.attributes().any(|attribute| {
+        let attributes = self.document.attributes(self.node);
+        attributes.iter().any(|attribute| {
             let in_namespace = match ns {
                 NamespaceConstraint::Any => true,
-                NamespaceConstraint::Specific(ns) => attribute.namespace().unwrap_or("") == ns.0,
+                NamespaceConstraint::Specific(ns) => {
+                    attribute.namespace.as_deref().unwrap_or("") == ns.0
+                }
             };
-            in_namespace
-                && attribute.name() == local_name.0
-                && operation.eval_str(attribute.value())
+            in_namespace && attribute.name == local_name.0 && operation.eval_str(&attribute.value)
         })
     }
 
     fn match_non_ts_pseudo_class(&self, pc: &PseudoClass, _: &mut MatchingContext<Impl>) -> bool {
         match pc {
             PseudoClass::Lang(lang) => self
-                .0
-                .ancestors()
-                .find_map(|n| n.attribute((roxmltree::NS_XML_URI, "lang")))
+                .document
+                .ancestors(self.node)
+                .find_map(|n| dom::attribute(self.document, n, Some(dom::NS_XML), "lang"))
                 .is_some_and(|value| {
                     value.eq_ignore_ascii_case(lang)
                         || value.len() > lang.len()
@@ -641,13 +687,12 @@ impl selectors::Element for XmlElement<'_, '_> {
     }
 
     fn has_id(&self, id: &CssString, case_sensitivity: CaseSensitivity) -> bool {
-        self.0
-            .attribute("id")
+        self.attribute("id")
             .is_some_and(|value| case_sensitivity.eq(value.as_bytes(), id.0.as_bytes()))
     }
 
     fn has_class(&self, name: &CssString, case_sensitivity: CaseSensitivity) -> bool {
-        self.0.attribute("class").is_some_and(|classes| {
+        self.attribute("class").is_some_and(|classes| {
             classes
                 .split_whitespace()
                 .any(|class| case_sensitivity.eq(class.as_bytes(), name.0.as_bytes()))
@@ -667,14 +712,14 @@ impl selectors::Element for XmlElement<'_, '_> {
     }
 
     fn is_empty(&self) -> bool {
-        !self
-            .0
-            .children()
-            .any(|child| child.is_element() || child.text().is_some_and(|t| !t.is_empty()))
+        !self.document.children(self.node).any(|child| {
+            self.document.is_element(child)
+                || dom::text(self.document, child).is_some_and(|t| !t.is_empty())
+        })
     }
 
     fn is_root(&self) -> bool {
-        self.0.parent().is_some_and(|parent| parent.is_root())
+        self.document.parent(self.node) == Some(self.document.root())
     }
 
     fn add_element_unique_hashes(&self, _: &mut BloomFilter) -> bool {

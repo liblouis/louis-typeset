@@ -1,0 +1,4 @@
+/* entities of the internal subset are expanded in place, markup included; text
+   either side of an entity or CDATA section is one text node */
+p { display: block }
+p > em::before { content: "_" }

@@ -156,7 +156,8 @@ Reading the input:
   #+end_src
 - ~@namespace~ is supported, for prefixes and a default namespace.
   Without it ~epub:type~ cannot be selected in EPUB3 read as XML, so it
-  comes before the parser changes.
+  comes before HTML5 and EPUB3 input are read. The switch of the XML
+  parser to xmloxide does not wait for it.
 - The HTML standard's parser creates every HTML element in the XHTML
   namespace, ~http://www.w3.org/1999/xhtml~, though HTML source never
   declares it: in a browser ~document.body.namespaceURI~ is that URI.

@@ -1,0 +1,5 @@
+<!DOCTYPE doc [
+  <!ENTITY who "Welt">
+  <!ENTITY greeting "Hallo <em>&who;</em>">
+]>
+<doc><p>&greeting;! <![CDATA[a<b]]> &#228;</p><p>&who;</p></doc>

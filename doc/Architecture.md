@@ -17,7 +17,7 @@ knowledge instead of patching the pages it already made.
 ```
 style.css ──css::parse──▶ Stylesheet ─┐
                                       ├─ Styles::compute ─▶ Styles
-input.xml ──roxmltree──▶ Document ────┘                       │
+input.xml ──xmloxide───▶ Document ────┘                       │
                                                               ▼
                         ┌──────── Block::build ─▶ box tree (blocks, runs of segments)
                         │                              │
@@ -35,7 +35,11 @@ input.xml ──roxmltree──▶ Document ────┘                     
 1. **Parsing** (`css.rs`): `cssparser` reads the stylesheet into style rules, `@page`
    rules and `@volume` rules. Declarations are kept as a name and the text of the value,
    since braille CSS values are not print CSS values; `style.rs` and `page.rs` read them.
-   Selectors are parsed and matched with `selectors` against `roxmltree` elements.
+   Selectors are parsed and matched with `selectors` against the document's elements.
+   The document is parsed with `xmloxide` and read through its API, by `NodeId`.
+   `dom::parse` replaces entity references by their content and joins adjacent text
+   and CDATA into one text node; `dom::attribute` looks an attribute up by namespace
+   as well as name, which xmloxide's own `attribute` does not.
 2. **The cascade** (`style.rs`, `Styles::compute`): one walk over the document gives
    every element its computed `Style`, by specificity, source order and `!important`,
    with inheritance. The same walk computes the counters, so `::before`, `::after` and

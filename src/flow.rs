@@ -41,9 +41,9 @@
 use crate::boxes::{Block, Content};
 use crate::style::{PageBreak, Styles, TextAlign};
 use crate::translate::{Braille, Word};
-use roxmltree::NodeId;
 use std::ops::Range;
 use std::rc::Rc;
+use xmloxide::NodeId;
 
 /// The blank braille cell.
 pub const BLANK: char = '⠀';

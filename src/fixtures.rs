@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use roxmltree::Document;
+use xmloxide::Document;
 
 use crate::style::{Styles, Stylesheet};
 
@@ -27,7 +27,7 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
         .map(|dir| {
             let read = |name| std::fs::read_to_string(dir.join(name));
             let (xml, css) = (read("input.xml").unwrap(), read("style.css").unwrap());
-            let document = Document::parse(&xml).unwrap();
+            let document = crate::dom::parse(&xml).unwrap();
             let (stylesheet, warnings) =
                 Stylesheet::parse(&css, Path::new("style.css"), &mut load(dir));
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();

@@ -25,7 +25,9 @@
 //! of XML white space (also across segments) becomes one space, and a run neither
 //! starts nor ends with one. Runs and segments left empty are dropped.
 
-use roxmltree::{Document, Node, NodeId};
+use xmloxide::{Document, NodeId};
+
+use crate::dom;
 
 use crate::css::PseudoElement;
 use crate::css::PseudoElement as Pseudo;
@@ -163,7 +165,7 @@ impl<R> Block<R> {
 
 impl Block {
     pub fn build(document: &Document, styles: &Styles) -> Block {
-        Block::new(document.root_element(), styles, &|_| true)
+        Block::new(document, dom::root_element(document), styles, &|_| true)
     }
 
     /// The named flow `name`, the root its block, for the volume whose pages
@@ -174,22 +176,27 @@ impl Block {
         name: &str,
         in_volume: &dyn Fn(&str) -> bool,
     ) -> Block {
-        let flowed = |node: Node| node.is_element() && styles.get(node.id()).flow().is_some();
-        let children = document
-            .root_element()
-            .descendants()
-            .filter(|&node| flowed(node) && styles.get(node.id()).flow() == Some(name))
-            .filter(|node| !node.ancestors().skip(1).any(flowed))
-            .filter(|&node| styles.get(node.id()).display() != Display::None)
-            .map(|node| Content::Block(Block::new(node, styles, in_volume)))
+        let flowed = |node: NodeId| document.is_element(node) && styles.get(node).flow().is_some();
+        let root = dom::root_element(document);
+        let children = std::iter::once(root)
+            .chain(document.descendants(root))
+            .filter(|&node| flowed(node) && styles.get(node).flow() == Some(name))
+            .filter(|&node| !document.ancestors(node).skip(1).any(flowed))
+            .filter(|&node| styles.get(node).display() != Display::None)
+            .map(|node| Content::Block(Block::new(document, node, styles, in_volume)))
             .collect();
-        Block::with_children(document.root_element().id(), None, children)
+        Block::with_children(root, None, children)
     }
 
-    fn new(node: Node, styles: &Styles, in_volume: &dyn Fn(&str) -> bool) -> Block {
+    fn new(
+        document: &Document,
+        node: NodeId,
+        styles: &Styles,
+        in_volume: &dyn Fn(&str) -> bool,
+    ) -> Block {
         let mut children = Vec::new();
-        flow(node, styles, in_volume, &mut children);
-        Block::with_children(node.id(), None, children)
+        flow(document, node, styles, in_volume, &mut children);
+        Block::with_children(node, None, children)
     }
 
     /// The block, its runs collapsed and the empty ones dropped.
@@ -258,12 +265,19 @@ pub fn segment_label(
 }
 
 /// The ids the generated content of `node` and its descendants refers to pages of.
-fn references<'s>(node: Node, styles: &'s Styles) -> impl Iterator<Item = &'s str> {
+fn references<'s>(
+    document: &Document,
+    node: NodeId,
+    styles: &'s Styles,
+) -> impl Iterator<Item = &'s str> {
     let pseudos = [Pseudo::Marker, Pseudo::Before, Pseudo::After];
-    let elements: Vec<Node> = node.descendants().filter(Node::is_element).collect();
+    let elements: Vec<NodeId> = std::iter::once(node)
+        .chain(document.descendants(node))
+        .filter(|&n| document.is_element(n))
+        .collect();
     elements
         .into_iter()
-        .flat_map(move |element| pseudos.map(|pseudo| styles.pseudo(element.id(), pseudo)))
+        .flat_map(move |element| pseudos.map(|pseudo| styles.pseudo(element, pseudo)))
         .flatten()
         .flat_map(|(_, parts)| parts)
         .filter_map(|part| match part {
@@ -283,17 +297,18 @@ fn push(children: &mut Vec<Content<Run>>, inline: Inline) {
 /// Add the content of `node` to `children`: text to the last run, child blocks as
 /// blocks, inline elements by their content.
 fn flow(
-    node: Node,
+    document: &Document,
+    node: NodeId,
     styles: &Styles,
     in_volume: &dyn Fn(&str) -> bool,
     children: &mut Vec<Content<Run>>,
 ) {
     let generated = |pseudo, children: &mut Vec<_>| {
-        let Some((style, parts)) = styles.pseudo(node.id(), pseudo) else {
+        let Some((style, parts)) = styles.pseudo(node, pseudo) else {
             return;
         };
         let segment = |text: &str| Segment {
-            node: node.id(),
+            node,
             pseudo: Some(pseudo),
             text: text.to_string(),
         };
@@ -314,46 +329,45 @@ fn flow(
             Display::Block | Display::ListItem => {
                 let run = vec![Content::Run(items.collect())];
                 children.push(Content::Block(Block::with_children(
-                    node.id(),
+                    node,
                     Some(pseudo),
                     run,
                 )));
             }
         }
     };
-    let anchored =
-        |node: Node| !styles.strings(node.id()).is_empty() || styles.target(node.id()).is_some();
+    let anchored = |node: NodeId| !styles.strings(node).is_empty() || styles.target(node).is_some();
     // A child block of a contents list that refers to no page of the volume.
-    let left_out = |child: Node| {
-        let ids: Vec<&str> = references(child, styles).collect();
-        styles.get(node.id()).references_in_volume()
+    let left_out = |child: NodeId| {
+        let ids: Vec<&str> = references(document, child, styles).collect();
+        styles.get(node).references_in_volume()
             && !ids.is_empty()
             && !ids.iter().any(|id| in_volume(id))
     };
     if anchored(node) {
-        push(children, Inline::Anchor(node.id()));
+        push(children, Inline::Anchor(node));
     }
     generated(PseudoElement::Marker, children);
     generated(PseudoElement::Before, children);
-    for child in node.children() {
-        if let Some(text) = child.text().filter(|_| child.is_text()) {
+    for child in document.children(node) {
+        if let Some(text) = dom::text(document, child) {
             push(
                 children,
                 Inline::Text(Segment {
-                    node: node.id(),
+                    node,
                     pseudo: None,
                     text: text.to_string(),
                 }),
             );
-        } else if child.is_element() && styles.get(child.id()).flow().is_none() {
-            match styles.get(child.id()).display() {
-                Display::None if anchored(child) => push(children, Inline::Anchor(child.id())),
+        } else if document.is_element(child) && styles.get(child).flow().is_none() {
+            match styles.get(child).display() {
+                Display::None if anchored(child) => push(children, Inline::Anchor(child)),
                 Display::None => {}
-                Display::Inline => flow(child, styles, in_volume, children),
+                Display::Inline => flow(document, child, styles, in_volume, children),
                 Display::Block | Display::ListItem if left_out(child) => {}
-                Display::Block | Display::ListItem => {
-                    children.push(Content::Block(Block::new(child, styles, in_volume)))
-                }
+                Display::Block | Display::ListItem => children.push(Content::Block(Block::new(
+                    document, child, styles, in_volume,
+                ))),
             }
         }
     }

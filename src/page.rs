@@ -44,7 +44,7 @@ use crate::flow::{BLANK, Line, Mark, flow, rebreak};
 use crate::style::{PageBreak, Reference, Styles, Stylesheet};
 use crate::translate::translate;
 use crate::volume::Area;
-use roxmltree::Document;
+use xmloxide::Document;
 
 use louis::Translator;
 use std::collections::BTreeMap;

@@ -247,7 +247,8 @@ namespace, set ~href~ and an ~id~, deep-copied a heading's content
 
 - Good, because the parser of ADR-0004 does it: no tree of our own, no
   copy from one tree to another, and no further dependency (xmloxide
-  needs only ~encoding_rs~).
+  brings ~encoding_rs~ and five small crates under it, in place of
+  roxmltree and ~memchr~).
 - Good, because it reads a ~<!DOCTYPE>~ without fetching the DTD.
 - Good, because a ~NodeId~ stays valid through the changes, so ids
   taken before them still name the same nodes.

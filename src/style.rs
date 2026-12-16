@@ -45,10 +45,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
-use roxmltree::{Document, Node, NodeId};
 use selectors::parser::Selector;
+use xmloxide::{Document, NodeId};
 
 use crate::css::{self, Impl, PseudoElement};
+use crate::dom;
 use crate::page::Page;
 use crate::volume::Volumes;
 
@@ -717,16 +718,21 @@ impl Counters {
 }
 
 /// The parts of `items` for `element` or a pseudo-element of it, adjacent text joined.
-fn resolve(items: &[Item], element: Node, counters: &Counters) -> Vec<Generated> {
-    let attribute = |name: &str| element.attribute(name).unwrap_or_default().to_string();
+fn resolve(
+    items: &[Item],
+    document: &Document,
+    element: NodeId,
+    counters: &Counters,
+) -> Vec<Generated> {
+    let attribute = |name: &str| {
+        let value = dom::attribute(document, element, None, name);
+        value.unwrap_or_default().to_string()
+    };
     let parts = items.iter().map(|item| match item {
         Item::String(s) => Generated::Text(s.clone()),
         Item::Attr(name) => Generated::Text(attribute(name)),
         Item::Contents => {
-            let text = element
-                .descendants()
-                .filter_map(|n| n.text().filter(|_| n.is_text()));
-            let text: String = text.collect();
+            let text = document.text_content(element);
             Generated::Text(text.split_whitespace().collect::<Vec<_>>().join(" "))
         }
         Item::Counter(name, style) if name == "volume" => {
@@ -847,17 +853,23 @@ impl Stylesheet {
 
     /// The style of `element`, or of its pseudo-element `pseudo`, inheriting from
     /// `parent`.
-    fn compute(&self, element: Node, pseudo: Option<PseudoElement>, parent: &Style) -> Style {
+    fn compute(
+        &self,
+        document: &Document,
+        element: NodeId,
+        pseudo: Option<PseudoElement>,
+        parent: &Style,
+    ) -> Style {
         let matching: Vec<_> = self
             .rules
             .iter()
             .filter(|rule| rule.selector.pseudo_element().copied() == pseudo)
-            .filter(|rule| css::matches(&rule.selector, element))
+            .filter(|rule| css::matches(&rule.selector, document, element))
             .flat_map(|rule| &rule.declarations)
             .collect();
         let mut style = Style::inherit(parent);
         if pseudo.is_none()
-            && let Some(lang) = element.attribute((roxmltree::NS_XML_URI, "lang"))
+            && let Some(lang) = dom::attribute(document, element, Some(dom::NS_XML), "lang")
         {
             style.lang = Some(lang.to_string());
         }
@@ -878,7 +890,7 @@ impl Stylesheet {
 /// The computed style of every element of a document, and of the pseudo-elements
 /// that have content.
 pub struct Styles {
-    // Hash maps, as roxmltree's `NodeId` is not ordered; elsewhere maps and sets are
+    // Hash maps, as a `NodeId` is not in document order; elsewhere maps and sets are
     // B-trees, whose order makes warnings come out the same every time.
     elements: HashMap<NodeId, Style>,
     pseudo_elements: HashMap<(NodeId, PseudoElement), (Style, Vec<Generated>)>,
@@ -895,14 +907,15 @@ pub struct Styles {
 impl Styles {
     pub fn compute(document: &Document, stylesheet: &Stylesheet) -> Styles {
         struct Walk<'s> {
+            document: &'s Document,
             stylesheet: &'s Stylesheet,
             styles: Styles,
             counters: Counters,
         }
 
         impl Walk<'_> {
-            fn element(&mut self, node: Node, parent: &Style, depth: usize) {
-                let style = self.stylesheet.compute(node, None, parent);
+            fn element(&mut self, node: NodeId, parent: &Style, depth: usize) {
+                let style = self.stylesheet.compute(self.document, node, None, parent);
                 if style.display == Display::None {
                     self.strings(node, &style);
                     // not counted: count the subtree on a copy that is dropped
@@ -920,27 +933,35 @@ impl Styles {
                     self.pseudo(node, PseudoElement::After, &style, depth);
                     self.counters.end(depth);
                 }
-                self.styles.elements.insert(node.id(), style);
+                self.styles.elements.insert(node, style);
             }
 
-            fn strings(&mut self, node: Node, style: &Style) {
+            fn strings(&mut self, node: NodeId, style: &Style) {
                 if style.string_set.is_empty() {
                     return;
                 }
                 let strings = style.string_set.iter().map(|(name, items)| {
-                    (name.clone(), text(&resolve(items, node, &self.counters)))
+                    let parts = resolve(items, self.document, node, &self.counters);
+                    (name.clone(), text(&parts))
                 });
-                self.styles.strings.insert(node.id(), strings.collect());
+                self.styles.strings.insert(node, strings.collect());
             }
 
-            fn children(&mut self, node: Node, style: &Style, depth: usize) {
-                for child in node.children().filter(Node::is_element) {
+            fn children(&mut self, node: NodeId, style: &Style, depth: usize) {
+                let document = self.document;
+                for child in document.children(node).filter(|&c| document.is_element(c)) {
                     self.element(child, style, depth + 1);
                 }
             }
 
-            fn pseudo(&mut self, node: Node, pseudo: PseudoElement, parent: &Style, depth: usize) {
-                let style = self.stylesheet.compute(node, Some(pseudo), parent);
+            fn pseudo(
+                &mut self,
+                node: NodeId,
+                pseudo: PseudoElement,
+                parent: &Style,
+                depth: usize,
+            ) {
+                let style = (self.stylesheet).compute(self.document, node, Some(pseudo), parent);
                 let marker = match &style.list_style_type {
                     ListStyleType::None => vec![],
                     ListStyleType::String(s) => vec![Item::String(s.clone())],
@@ -957,7 +978,7 @@ impl Styles {
                 if style.display != Display::None {
                     self.counters.apply(&style, depth + 1);
                 }
-                let parts = resolve(items, node, &self.counters);
+                let parts = resolve(items, self.document, node, &self.counters);
                 let targets = parts.iter().filter_map(|part| match part {
                     Generated::Reference(Reference::Page(id), _) => Some(id.clone()),
                     _ => None,
@@ -965,11 +986,12 @@ impl Styles {
                 self.styles.targets.extend(targets);
                 self.styles
                     .pseudo_elements
-                    .insert((node.id(), pseudo), (style, parts));
+                    .insert((node, pseudo), (style, parts));
             }
         }
 
         let mut walk = Walk {
+            document,
             stylesheet,
             styles: Styles {
                 elements: HashMap::new(),
@@ -981,11 +1003,11 @@ impl Styles {
             },
             counters: Counters::default(),
         };
-        walk.element(document.root_element(), &Style::default(), 0);
+        walk.element(dom::root_element(document), &Style::default(), 0);
         let mut styles = walk.styles;
         styles.target_ids = document
-            .descendants()
-            .filter_map(|node| Some((node.id(), node.attribute("id")?)))
+            .descendants(document.root())
+            .filter_map(|node| Some((node, dom::attribute(document, node, None, "id")?)))
             .filter(|(_, id)| styles.targets.contains(*id))
             .map(|(node, id)| (node, id.to_string()))
             .collect();
@@ -1037,41 +1059,37 @@ impl Styles {
     /// text collapsed and shortened, one per line. Below `display: none` only the
     /// element itself.
     pub fn dump(&self, document: &Document) -> String {
-        self.dump_node(document.root_element(), 0)
+        self.dump_node(document, dom::root_element(document), 0)
     }
 
     #[cfg(test)]
-    fn dump_node(&self, node: Node, depth: usize) -> String {
+    fn dump_node(&self, document: &Document, node: NodeId, depth: usize) -> String {
         let indent = "  ".repeat(depth);
-        if node.is_element() {
-            let style = self.get(node.id());
+        if document.is_element(node) {
+            let style = self.get(node);
             let children: String = match style.display {
                 Display::None => String::new(),
-                _ => node
-                    .children()
-                    .map(|child| self.dump_node(child, depth + 1))
+                _ => document
+                    .children(node)
+                    .map(|child| self.dump_node(document, child, depth + 1))
                     .collect(),
             };
-            let pseudo = |pseudo: PseudoElement| match self.pseudo(node.id(), pseudo) {
+            let pseudo = |pseudo: PseudoElement| match self.pseudo(node, pseudo) {
                 Some((style, parts)) => format!(
                     "{indent}  {}{}{} {:?}\n",
-                    label(node.document(), node.id()),
+                    label(document, node),
                     name(pseudo),
                     describe(style),
                     show(parts)
                 ),
                 None => String::new(),
             };
-            format!(
-                "{indent}{}{}\n",
-                label(node.document(), node.id()),
-                describe(style)
-            ) + &pseudo(PseudoElement::Marker)
+            format!("{indent}{}{}\n", label(document, node), describe(style))
+                + &pseudo(PseudoElement::Marker)
                 + &pseudo(PseudoElement::Before)
                 + &children
                 + &pseudo(PseudoElement::After)
-        } else if node.is_text() {
-            let text = node.text().unwrap_or_default();
+        } else if let Some(text) = dom::text(document, node) {
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             if text.is_empty() {
                 return String::new();
@@ -1096,14 +1114,11 @@ pub fn name(pseudo: PseudoElement) -> &'static str {
 
 /// The name and classes of the element `element` of `document`, such as `li.a.b`.
 pub fn label(document: &Document, element: NodeId) -> String {
-    let node = document.get_node(element).expect("a node of the document");
-    let classes = node
-        .attribute("class")
+    let classes = dom::attribute(document, element, None, "class")
         .into_iter()
         .flat_map(str::split_whitespace);
-    classes.fold(node.tag_name().name().to_string(), |label, class| {
-        label + "." + class
-    })
+    let name = document.node_name(element).unwrap_or_default();
+    classes.fold(name.to_string(), |label, class| label + "." + class)
 }
 
 #[cfg(test)]
