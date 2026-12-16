@@ -47,6 +47,19 @@ and everything in it) for most lines, then ~para~, ~generic~, ~heading1~ to
 ~heading4~, ~italicx~ and ~boldx~, ~code~ and ~compbrl~, ~list~,
 ~pagenum~, ~note~, ~table~, and MathML actions.
 
+The shipped files are old and mostly empty of formatting. ~html.sem~
+last changed in September 2014: 650 of its 685 lines are ~no~, and of
+the rest about 20 map standard HTML elements (~p~, ~h1~ to ~h5~, ~em~,
+~strong~, ~pre~, ~code~, ~li~, ~a~, ~blockquote~, ~br~); the others
+name elements HTML does not have (~pagenum~, ~titlepage~, ~trnote~,
+~emp~, ~boxline~). It knows nothing of HTML5's sectioning elements or
+of EPUB's ~epub:type~. ~dtbook.sem~ dates from the same time. The
+values of the styles (margins, indents, blank lines) are in
+~preferences.cfg~ and ~nimas.cfg~: liblouisutdml's own defaults, not
+a published formatting standard. ~css/dtbook.css~ and ~css/html.css~
+already cover what the shipped files say, written from the DTBook DTD
+and the HTML standard instead.
+
 A style is a block of settings in a configuration file:
 
 #+begin_example
@@ -96,10 +109,19 @@ rendering) and ~@footnotes~. They also name some things differently:
 
 ** Decision Outcome
 
-Chosen options: "a one-off converter" (1) for liblouisutdml, and
-"borrow by hand" (4) for the Pipeline.
+Chosen options: "borrow by hand" (4) for the Pipeline, and "a one-off
+converter" (1) for liblouisutdml, but only once a user with
+configurations of their own needs it.
 
-*** A converter from liblouisutdml configurations
+The shipped liblouisutdml files are not converted: they are from 2014,
+say little more than which elements are blocks, and the base
+stylesheets already say that. What a converter would carry over is a
+user's own ~.sem~ and ~.cfg~ files, with their house rules. Until such
+a user asks, it is not built; the design below is kept for then.
+Formatting standards are taken from the documents of the braille
+authorities (ADR-0004), not from liblouisutdml's defaults.
+
+*** A converter from liblouisutdml configurations, when needed
 
 A script, outside louis-typeset's binary, reads a semantic-action
 file and the configuration files it is used with, and writes one CSS
@@ -151,8 +173,10 @@ table's ~italic~, if a borrowed stylesheet needs them.
 
 *** Positive Consequences
 
-- A liblouisutdml user gets a working first stylesheet and a list of
-  what is not covered, instead of starting from the examples.
+- Nothing is built for configurations nobody has asked to move.
+- A liblouisutdml user with their own configurations can still get a
+  working first stylesheet and a list of what is not covered, once the
+  converter is built.
 - louis-typeset stays one configuration language: the converter's
   output is ordinary CSS.
 - The comparison of outputs turns into a list of missing features,
@@ -161,6 +185,8 @@ table's ~italic~, if a borrowed stylesheet needs them.
 
 *** Negative Consequences
 
+- Until the converter is built, a liblouisutdml user writes their
+  stylesheet from the base sheets and the examples.
 - A conversion is one-off: a later change to the ~.sem~ file is not
   picked up, and the user maintains the CSS from then on.
 - ~no~ means "the element has no meaning for braille" and does not say
@@ -181,6 +207,8 @@ table's ~italic~, if a borrowed stylesheet needs them.
 - Good, because the result is plain CSS the user owns.
 - Good, because what cannot be converted is listed where it belongs.
 - Bad, because it has to guess block or inline for ~no~.
+- Bad, because for the shipped files it adds nothing: they are from
+  2014 and the base stylesheets cover them.
 
 *** Reading ~.sem~ and ~.cfg~ directly
 
