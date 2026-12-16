@@ -2,7 +2,7 @@
 #+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
 #+language: en
 
-* PROPOSED ADR-0002: A contents list generated from the headings, by an at-rule
+* ACCEPTED ADR-0002: A contents list generated from the headings, by an at-rule
 - Deciders :: CE
 - Date :: [2026-12-16 Wed]
 

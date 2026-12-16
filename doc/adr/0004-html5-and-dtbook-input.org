@@ -2,7 +2,7 @@
 #+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
 #+language: en
 
-* PROPOSED ADR-0004: Read HTML5 as well as XML; ship stylesheets for DTBook and HTML5
+* ACCEPTED ADR-0004: Read HTML5 as well as XML; ship stylesheets for DTBook and HTML5
 - Deciders :: CE
 - Date :: [2026-12-16 Wed]
 
