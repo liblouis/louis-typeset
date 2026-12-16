@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - `css/dtbook.css` numbers list items as `css/html.css` does: `list type="ol"` in the
   style of its `enum`, no marker for `ul` and `pl`, items hanging by two cells.
+- `css/bana.css`, BANA's *Braille Formats 2016* on top of `css/html.css` or
+  `css/dtbook.css`: page numbers, 3-1 paragraphs without word division, centered,
+  cell-5 and cell-7 headings, lists in 1-3 margins with bullets.
 - `css/html.css` numbers list items: `ol` from 1, a nested one too, in the style of
   its `type`; `ul` and `menu` items have no marker; items hang by two cells, and an
   item's first paragraph follows its number.

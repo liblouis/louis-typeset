@@ -72,6 +72,25 @@ area that takes lines from the page body and interacts with keeps, widows and vo
 splitting, so they are left out; notes after the paragraph are the planned
 alternative.
 
+## BANA
+
+`css/bana.css` follows BANA's *Braille Formats 2016* where louis-typeset can; the
+numbers are the manual's rules. Not yet:
+
+- The print page number shares line 1 with the text or running head (1.11.2): the
+  text starts on line 2.
+- Continuation pages repeat the print page number with a letter, `a7`, `b7`
+  (1.11.7), and a page change inside a braille page is a line of dots 36 ending in
+  the new number (1.11.3), unless it falls at the top of the page.
+- Runovers of a nested list are two cells right of its deepest level, `1-5, 3-5`
+  (8.5.1); they are two cells right of their own item's.
+- A list does not begin on the last line, and its first item on the next-to-last
+  only if it fits on it (8.3.5); a heading before a list keeps the first line of
+  its first item with it, not the whole item (8.3.5d).
+- Running heads (1.8), page number prefixes (`p` for front matter, `t` for
+  transcriber's pages), the contents (2.10), transcriber's notes (3), boxes
+  and tables (11).
+
 ## The sample books
 
 *Great Pictures* (`css/greatpainters.css`): note references are plain numbers in the

@@ -1,0 +1,26 @@
+--- page
+                  #G|
+     A CENTERED|
+      HEADING|
+|
+  A PARAGRAPH THAT|
+RUNS OVER|
+  ANOTHER ONE|
+|
+    CELL FIVE|
+_4 A BULLET THAT|
+  RUNS OVER|
+_4 TWO            #A|
+--- page
+                  #G|
+  _4 NESTED|
+|
+  AFTER THE LIST|
+|
+      CELL SEVEN|
+#A4 ONE|
+#B4 TWO|
+|
+|
+|
+                  #B|

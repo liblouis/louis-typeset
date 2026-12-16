@@ -79,6 +79,14 @@ are blocks, what is hidden and where the print page number comes from:
 for DTBook, and
 [css/html.css](https://github.com/liblouis/louis-typeset/blob/main/css/html.css)
 for HTML, read as HTML or as XHTML.
+[css/bana.css](https://github.com/liblouis/louis-typeset/blob/main/css/bana.css)
+goes on top of either: the page, headings, paragraphs and lists of BANA's
+*Braille Formats 2016*, as far as louis-typeset can lay them out. A book's
+stylesheet imports a base sheet, then a formatting standard's, then has its own
+rules:
+
+    @import "html.css";
+    @import "bana.css";
 
 It also has the stylesheets of three sample books. Two are from
 [ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books) and import

@@ -1,0 +1,56 @@
+/* BANA's formats, from Braille Formats: Principles of Print-to-Braille
+ * Transcription, 2016 (https://brailleauthority.org/formats/formats2016.html), with
+ * its 2024 updates; the section numbers below are the manual's. Import it after the
+ * base stylesheet of the document type and before the book's own rules (ADR-0004):
+ *
+ *   @import "html.css";      or "dtbook.css"
+ *   @import "bana.css";
+ *
+ * Its selectors are those HTML and DTBook share (h1 to h6, p, li), and the list
+ * elements of both. What louis-typeset cannot do yet is listed in
+ * doc/Limitations.md, under "BANA". */
+
+/* 1.7.1: 25 lines of 40 cells. 1.11.2: the print page number on line 1 at the right
+   margin; 1.15.1: the braille page number on line 25 at the right margin, after at
+   least three blank cells, on a line it may share with the text (ADR-0003). */
+@page {
+  size: 40 25;
+  margin-top: 1;
+  margin-bottom: 0;
+  @top-left { content: none }
+  @top-right { content: string(print-page) }
+  @bottom-right { content: "   " counter(page) }
+}
+
+/* 1.10.1: words are not divided at the end of a line. 1.9.2: indented paragraphs in
+   3-1 margins, without blank lines between them. */
+* { hyphens: none }
+p { hyphens: none; text-indent: 2; margin-top: 0; margin-bottom: 0 }
+
+/* 4.2: centered headings, then cell-5 headings, then cell-7 headings. 4.3.9: a
+   heading is followed by at least one line of text on its page. */
+h1, h2, h3, h4, h5, h6 { page-break-after: avoid; text-indent: 0 }
+/* 4.4: a blank line before and after, at least three blank cells on either side;
+   none before at the top of a page (4.3.1), where the base sheets start h1. */
+h1 {
+  text-align: center;
+  margin-left: 3;
+  margin-right: 3;
+  margin-top: 0;
+  margin-bottom: 1;
+}
+/* 4.5: a blank line before, blocked in cell 5, no blank line after. */
+h2 { text-align: left; margin-left: 4; margin-top: 1; margin-bottom: 0 }
+/* 4.6: a blank line before, blocked in cell 7. */
+h3, h4, h5, h6 { text-align: left; margin-left: 6; margin-top: 1; margin-bottom: 0 }
+
+/* 8.3.1, 8.5.1: items in 1-3 margins, each level of a nested list two cells further
+   in. 8.3.2: a blank line before and after a list, none around a nested one. */
+li { margin-left: 2; text-indent: -2 }
+ol, ul, menu, list { margin-top: 1; margin-bottom: 1 }
+li ol, li ul, li menu, li list { margin-top: 0; margin-bottom: 0 }
+/* No blank line after a cell-5 or cell-7 heading: before a list (8.3.3a), a blocked
+   paragraph (1.9.3) or a connected cell-7 heading (4.5.7). */
+h2 + *, h3 + *, h4 + *, h5 + *, h6 + * { margin-top: 0 }
+/* 8.6.2: bullets are kept; the table translates "•" as UEB's bullet, dots 456, 256. */
+ul, menu, list[type="ul"] { list-style-type: "• " }

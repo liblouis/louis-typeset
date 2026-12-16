@@ -1,0 +1,9 @@
+/* css/bana.css over css/html.css: print page number at the top right, braille page
+   number on the last line, which the text shares; centered heading with three
+   blank cells on either side and a blank line after, none before at the top of a
+   page; 3-1 paragraphs without blank lines; cell-5 and cell-7 headings with a blank
+   line before and none after; lists in 1-3 margins with a blank line around them,
+   none after a heading, bullets kept */
+@import "../../../css/html.css";
+@import "../../../css/bana.css";
+@page { size: 20 12 }
