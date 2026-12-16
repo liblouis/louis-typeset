@@ -1,0 +1,13 @@
+/* HTML is parsed as browsers do: html, head, body and tbody added, an open p
+   closed; HTML elements in the XHTML namespace, SVG in its own; epub:type a
+   plain attribute named so; lang as well as xml:lang for :lang() */
+@namespace url(http://www.w3.org/1999/xhtml);
+@namespace svg url(http://www.w3.org/2000/svg);
+@namespace epub url(http://www.idpf.org/2007/ops);
+title::before { content: "html " }
+svg|title::before { content: "svg " }
+table > tbody > tr::before { content: "tbody " }
+[epub\:type~=pagebreak]::before { content: "plain epub:type " }
+[epub|type~=pagebreak]::after { content: "namespaced epub:type" }
+p:lang(en)::before { content: "en " }
+p:lang(de)::before { content: "de " }

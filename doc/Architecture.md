@@ -1,6 +1,6 @@
 # Architecture
 
-How louis-typeset turns an XML document and a braille CSS stylesheet into pages of
+How louis-typeset turns an XML or HTML document and a braille CSS stylesheet into pages of
 braille: the stages, the concepts they share, and where new logic belongs. The *why*
 behind the design is in louis-rs's
 [ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org);
@@ -17,7 +17,7 @@ knowledge instead of patching the pages it already made.
 ```
 style.css ──css::parse──▶ Stylesheet ─┐
                                       ├─ Styles::compute ─▶ Styles
-input.xml ──xmloxide───▶ Document ────┘                       │
+input ────xmloxide───▶ Document ────┘                       │
                                                               ▼
                         ┌──────── Block::build ─▶ box tree (blocks, runs of segments)
                         │                              │
@@ -37,8 +37,10 @@ input.xml ──xmloxide───▶ Document ────┘                   
    since braille CSS values are not print CSS values; `style.rs` and `page.rs` read them.
    Selectors are parsed and matched with `selectors` against the document's elements.
    The document is parsed with `xmloxide` and read through its API, by `NodeId`.
-   `dom::parse` replaces entity references by their content and joins adjacent text
-   and CDATA into one text node; `dom::attribute` looks an attribute up by namespace
+   `dom::parse` (XML) replaces entity references by their content and joins adjacent
+   text and CDATA into one text node; `dom::parse_html` parses HTML as the HTML
+   standard does and puts HTML elements in the XHTML namespace, which xmloxide does
+   not; `dom::lang` is an element's `xml:lang`, or `lang` in HTML; `dom::attribute` looks an attribute up by namespace
    as well as name, which xmloxide's own `attribute` does not.
    Before the cascade, `contents::generate` adds the lists of `@-louis-contents`
    to the document, which it takes by value and returns (ADR-0002); every later
@@ -160,7 +162,7 @@ pass, and the layout runs again until it holds.
 
 ## Tests
 
-Each stage has fixtures under `tests/<stage>/<name>/`: `input.xml`, `style.css`, a small
+Each stage has fixtures under `tests/<stage>/<name>/`: `input.xml` (or `input.html`), `style.css`, a small
 `table.utb` without includes where translation is involved, and `expected.txt`, the
 stylesheet's warnings and what the stage prints, with braille written as braille ASCII.
 The fixtures of a stage run in one test, which writes a differing output to `actual.txt`

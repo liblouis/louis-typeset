@@ -26,6 +26,11 @@ still open. What it does is in the [README](../README.md); how, in
   with `generate-toc.xsl`, `-obfl-toc-range`) is not read, so a Pipeline stylesheet
   needs its at-rule changed. Removing `id`s from the copied heading content also
   removes `xml:id`.
+- **HTML input:** the HTML parser's errors are not reported, as browsers do not;
+  a broken document can come out as odd braille rather than an error. The XHTML
+  namespace of HTML elements is put in after parsing, as xmloxide leaves it out.
+  `lang=""`, which pandoc writes for a document without a language, gives a
+  hyphenation warning naming no language.
 - **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
   `list-style` shorthand.
 - **`@import`:** media queries, `layer()` and `supports()` on it; `@layer`. A

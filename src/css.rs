@@ -731,7 +731,7 @@ impl selectors::Element for XmlElement<'_> {
             PseudoClass::Lang(lang) => self
                 .document
                 .ancestors(self.node)
-                .find_map(|n| dom::attribute(self.document, n, Some(dom::NS_XML), "lang"))
+                .find_map(|n| dom::lang(self.document, n))
                 .is_some_and(|value| {
                     value.eq_ignore_ascii_case(lang)
                         || value.len() > lang.len()

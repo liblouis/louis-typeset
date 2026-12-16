@@ -1,6 +1,6 @@
 # louis-typeset
 
-Lays out XML documents into paged braille according to a braille CSS stylesheet,
+Lays out XML and HTML documents into paged braille according to a braille CSS stylesheet,
 using [louis-rs](https://github.com/liblouis/louis-rs) for translation. The output is
 [PEF](https://braillespecs.github.io/pef/pef-specification.html), BRF, or the pages
 as lines of Unicode braille.
@@ -40,6 +40,12 @@ directories `LOUIS_TABLE_PATH` lists. They come with liblouis, for example as
 
 - `--table`: translation tables, comma separated, looked up in `LOUIS_TABLE_PATH`
 - `--css`: the stylesheet
+- `-I`, `--input-format`: how to read the input; by default `html` for a `.html` or
+  `.htm` file, else `xml`:
+  - `xml`: XML, XHTML and EPUB content documents included, parsed strictly
+  - `html`: HTML, parsed as browsers do: missing tags are added and malformed
+    markup is repaired without a warning. HTML elements are in the XHTML
+    namespace, and `epub:type` is a plain attribute of that name
 - `-o`, `--output`: the file to write, instead of standard output
 - `-O`, `--output-format`: the output format; by default the extension of `--output`
   says which (`.pef`, `.brf`), else Unicode braille:
@@ -57,12 +63,21 @@ With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as
 
 Warnings, for example about unsupported CSS, go to standard error.
 
-The repository has two example stylesheets:
-[css/book.css](https://github.com/liblouis/louis-typeset/blob/main/css/book.css) for *Kleinere Novellen* and
-[css/greatpainters.css](https://github.com/liblouis/louis-typeset/blob/main/css/greatpainters.css) for *Great Pictures*, both from
-[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books). Both import
-[css/dtbook.css](https://github.com/liblouis/louis-typeset/blob/main/css/dtbook.css),
-the rules they share.
+The `css/` directory has two base stylesheets to import, which say which elements
+are blocks, what is hidden and where the print page number comes from:
+[css/dtbook.css](https://github.com/liblouis/louis-typeset/blob/main/css/dtbook.css)
+for DTBook, and
+[css/html.css](https://github.com/liblouis/louis-typeset/blob/main/css/html.css)
+for HTML, read as HTML or as XHTML. HTML from other formats, such as
+`pandoc -s -t html5 book.docx -o book.html`, can be typeset with the latter.
+
+It also has the stylesheets of two sample books from
+[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books), both
+importing `css/dtbook.css`:
+[css/book.css](https://github.com/liblouis/louis-typeset/blob/main/css/book.css) for
+*Kleinere Novellen* and
+[css/greatpainters.css](https://github.com/liblouis/louis-typeset/blob/main/css/greatpainters.css)
+for *Great Pictures*.
 
 ## Supported CSS
 
@@ -118,7 +133,8 @@ document state.
   volume }` and `#toc a::after { content: " " leader("⠄") " "
   target-counter(attr(href), page) }`
 
-There is no built-in stylesheet, as HTML has, since the input can be any XML. In
+There is no built-in stylesheet, as browsers have for HTML, since the input can be
+any XML; `css/html.css` and `css/dtbook.css` are there to import. In
 particular, nothing resets the `list-item` counter, so a nested list continues the
 numbering of the list around it, as CSS specifies. To number each list from 1, as
 browsers do, reset it on the list elements, for example `ol, ul { counter-reset:
@@ -129,7 +145,8 @@ list-item }`.
     cargo build --release
     cargo test
 
-The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml`,
+The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml` (or
+`input.html`),
 `style.css`, a small `table.utb` where translation is involved, and
 `expected.txt`. Every fixture runs; one whose output differs gets it in
 `actual.txt` next to `expected.txt` (ignored by git), and the test fails naming all

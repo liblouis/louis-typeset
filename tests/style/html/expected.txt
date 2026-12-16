@@ -1,0 +1,24 @@
+html
+  head
+    title
+      title::before "html "
+      "Buch"
+  body
+    p.x
+      p.x::before "de "
+      "eins"
+      span
+        span::before "plain epub:type "
+    p
+      p::before "en "
+      "two"
+    table
+      tbody
+        tr
+          tr::before "tbody "
+          td
+            "cell"
+    svg
+      title
+        title::before "svg "
+        "picture"

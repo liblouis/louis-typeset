@@ -56,7 +56,7 @@ filing; it helps decide what comes next.
 The most useful contribution after a report is the understanding behind a fix:
 
 - **A fixture.** The tests are directories under `tests/<stage>/<name>/`: an
-  `input.xml`, a `style.css`, the `expected.txt`, and a small `table.utb` where
+  `input.xml` (or `input.html`), a `style.css`, the `expected.txt`, and a small `table.utb` where
   translation is involved. A minimal input and stylesheet that show the problem,
   in that shape, is the best start of a fix; `BLESS=1 cargo test` writes what
   louis-typeset gives today, which you can then correct by hand.

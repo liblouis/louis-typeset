@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-louis-typeset is a binary crate (for now; a library API may follow) that lays out XML into paged braille
+louis-typeset is a binary crate (for now; a library API may follow) that lays out XML or HTML into paged braille
 according to a braille CSS stylesheet, translating with louis-rs. Output is PEF, BRF, or
 Unicode braille text. It is an early prototype meant to replace liblouisutdml.
 
@@ -27,7 +27,7 @@ Running the binary on a real book needs liblouis tables on `LOUIS_TABLE_PATH`
 
 Tests are fixtures, not per-function unit tests. Each stage module has one
 `#[test] fn fixtures()` that runs every directory under `tests/<stage>/<name>/`
-(`input.xml`, `style.css`, `expected.txt`, and `table.utb` — a small table without
+(`input.xml` or `input.html`, `style.css`, `expected.txt`, and `table.utb` — a small table without
 includes — where translation is involved). `expected.txt` is the stylesheet's
 warnings (`warning: ...`) then the stage's dump, with braille as braille ASCII and each
 line ending in `|` (`fixtures::ascii`). A differing fixture writes `actual.txt` next to

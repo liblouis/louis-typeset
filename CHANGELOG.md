@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ordinary CSS (ADR-0002).
 - `@namespace` declares a default namespace and prefixes for selectors, such as
   `[epub|type~=pagebreak]`, each for its own sheet, as CSS Namespaces specifies.
+- HTML input: a `.html` or `.htm` file, or any with `-I`/`--input-format html`, is
+  parsed as the HTML standard says, HTML elements in the XHTML namespace;
+  `:lang()` and hyphenation read HTML's `lang` as well as `xml:lang` (ADR-0004).
+- `css/html.css`, a base stylesheet for HTML and XHTML, as `css/dtbook.css` is for
+  DTBook, with print page numbers from EPUB's page breaks.
 - `-o`/`--output` writes to a file instead of standard output; without
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 

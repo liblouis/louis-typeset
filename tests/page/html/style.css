@@ -1,0 +1,5 @@
+/* HTML input with css/html.css: head, title, style and script are left out; a
+   page break gives the print page number by title or by aria-label */
+@import "../../../css/html.css";
+@page { size: 12 6 }
+p + p { page-break-before: always }

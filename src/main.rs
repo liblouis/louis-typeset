@@ -1,4 +1,4 @@
-//! louis-typeset: lay out XML into paged braille according to braille CSS.
+//! louis-typeset: lay out XML or HTML into paged braille according to braille CSS.
 //! See doc/Architecture.md.
 
 mod boxes;
@@ -21,7 +21,7 @@ use clap::Parser;
 use louis::{BrailleEncoding, Direction, Translator};
 use style::{Styles, Stylesheet};
 
-/// Lay out XML into paged braille according to braille CSS.
+/// Lay out XML or HTML into paged braille according to braille CSS.
 #[derive(Parser)]
 #[command(version)]
 struct Args {
@@ -31,6 +31,9 @@ struct Args {
     /// Braille CSS stylesheet
     #[arg(long)]
     css: String,
+    /// Input format [default: html for a .html or .htm input, else xml]
+    #[arg(short = 'I', long, value_enum)]
+    input_format: Option<InputFormat>,
     /// Output format [default: from the extension of --output (.pef, .brf),
     /// else unicode]
     #[arg(short = 'O', long, value_enum)]
@@ -45,8 +48,16 @@ struct Args {
     /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
     #[arg(long)]
     duplex: bool,
-    /// XML document
+    /// XML or HTML document
     input: String,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum InputFormat {
+    /// XML, XHTML included, parsed strictly
+    Xml,
+    /// HTML, parsed as the HTML standard says, repairing what is malformed
+    Html,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -75,8 +86,18 @@ fn run(args: &Args) -> Result<(), String> {
         eprintln!("{}: {warning}", args.css);
     }
 
-    let xml = read(&args.input)?;
-    let document = dom::parse(&xml).map_err(|e| format!("{}: {e}", args.input))?;
+    let input = read(&args.input)?;
+    let html = match args.input_format {
+        Some(format) => matches!(format, InputFormat::Html),
+        None => std::path::Path::new(&args.input)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm")),
+    };
+    let document = if html {
+        dom::parse_html(&input)
+    } else {
+        dom::parse(&input).map_err(|e| format!("{}: {e}", args.input))?
+    };
     let (document, contents_warnings) = contents::generate(document, stylesheet.contents());
 
     let styles = Styles::compute(&document, &stylesheet);

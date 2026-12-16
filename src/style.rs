@@ -879,7 +879,7 @@ impl Stylesheet {
             .collect();
         let mut style = Style::inherit(parent);
         if pseudo.is_none()
-            && let Some(lang) = dom::attribute(document, element, Some(dom::NS_XML), "lang")
+            && let Some(lang) = dom::lang(document, element)
         {
             style.lang = Some(lang.to_string());
         }

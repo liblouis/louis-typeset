@@ -1,8 +1,9 @@
 //! Parsing the document into xmloxide's tree, which the stages read directly, and
 //! the little xmloxide does not say the way the stages need it.
 //!
-//! After `parse`, entity references are replaced by their content, and adjacent
-//! text and CDATA are one `NodeKind::Text` node. Note that xmloxide's
+//! After `parse` and `parse_html`, entity references are replaced by their content,
+//! and adjacent text and CDATA are one `NodeKind::Text` node. After `parse_html`,
+//! HTML elements are in the XHTML namespace, as the HTML standard's parser puts them. Note that xmloxide's
 //! `descendants(id)` leaves out `id` itself, while `ancestors(id)` starts with it.
 
 use xmloxide::parser::ParseOptions;
@@ -11,6 +12,9 @@ use xmloxide::{Document, NodeId};
 
 /// The namespace of `xml:lang`.
 pub const NS_XML: &str = "http://www.w3.org/XML/1998/namespace";
+
+/// The namespace of HTML elements, in XHTML and, by the HTML standard, in HTML.
+pub const NS_XHTML: &str = "http://www.w3.org/1999/xhtml";
 
 /// The namespace of DTBook.
 pub const NS_DTBOOK: &str = "http://www.daisy.org/z3986/2005/dtbook/";
@@ -28,6 +32,16 @@ pub fn parse(xml: &str) -> Result<Document, String> {
     expand_entities(&mut document);
     join_text(&mut document);
     Ok(document)
+}
+
+/// Parse `html` as the HTML standard says, which repairs what is malformed rather
+/// than fail.
+pub fn parse_html(html: &str) -> Document {
+    let mut document =
+        xmloxide::html5::parse_html5(html).expect("xmloxide's HTML5 parser does not fail");
+    in_xhtml_namespace(&mut document);
+    join_text(&mut document);
+    document
 }
 
 /// The root element of a parsed document.
@@ -61,6 +75,15 @@ pub fn attribute<'d>(
         .map(|a| a.value.as_str())
 }
 
+/// The language `element` itself declares: its `xml:lang`, or the `lang` of an
+/// element in the XHTML namespace, as HTML has it.
+pub fn lang(document: &Document, element: NodeId) -> Option<&str> {
+    attribute(document, element, Some(NS_XML), "lang").or_else(|| {
+        let html = document.node_namespace(element) == Some(NS_XHTML);
+        attribute(document, element, None, "lang").filter(|_| html)
+    })
+}
+
 /// Put the content of each entity reference in its place: xmloxide keeps a
 /// reference as a node with its replacement below it.
 fn expand_entities(document: &mut Document) {
@@ -75,6 +98,38 @@ fn expand_entities(document: &mut Document) {
             document.insert_before(reference, node);
         }
         document.remove_node(reference);
+    }
+}
+
+/// Put the elements in no namespace into the XHTML namespace: xmloxide leaves HTML
+/// elements without one, where the HTML standard's parser puts them in XHTML's. The
+/// namespace cannot be changed in place, so each element is made again, with its
+/// attributes, and its children moved over.
+fn in_xhtml_namespace(document: &mut Document) {
+    let elements: Vec<NodeId> = document
+        .descendants(document.root())
+        .filter(|&id| document.is_element(id) && document.node_namespace(id).is_none())
+        .collect();
+    for element in elements {
+        let NodeKind::Element {
+            name, attributes, ..
+        } = document.node(element).kind.clone()
+        else {
+            continue;
+        };
+        let new = document.create_node(NodeKind::Element {
+            name,
+            prefix: None,
+            namespace: Some(NS_XHTML.to_string()),
+            attributes,
+        });
+        document.insert_before(element, new);
+        let children: Vec<NodeId> = document.children(element).collect();
+        for child in children {
+            document.detach(child);
+            document.append_child(new, child);
+        }
+        document.remove_node(element);
     }
 }
 

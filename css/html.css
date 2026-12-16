@@ -1,0 +1,39 @@
+/* Base stylesheet for HTML books, the counterpart of dtbook.css (ADR-0004): the
+ * page, the print page number, and which elements are blocks, from the HTML
+ * standard's rendering section. Tables are left out, as louis-typeset does not lay
+ * them out yet. House rules belong in the sheet that imports this one.
+ *
+ * It works for HTML parsed as HTML (.html) and for XHTML parsed as XML (EPUB3
+ * content documents). Its selectors name no default namespace, so that they match
+ * either way; EPUB's epub:type is named both ways, as the two parsers give it. */
+@namespace epub url(http://www.idpf.org/2007/ops);
+
+@page {
+  size: 40 25;
+  margin-top: 1;
+  @top-left { content: string(print-page) }
+  @top-right { content: counter(page) }
+}
+
+head, script, style, template, [hidden] { display: none }
+
+/* The print page number: an empty element marked as a page break, the number in
+   its title, or in aria-label, as newer EPUBs have it. */
+[epub|type~=pagebreak], [epub\:type~=pagebreak], [role~=doc-pagebreak] {
+  display: none;
+  string-set: print-page attr(title);
+}
+[epub|type~=pagebreak][aria-label], [epub\:type~=pagebreak][aria-label],
+[role~=doc-pagebreak][aria-label] {
+  string-set: print-page attr(aria-label);
+}
+
+html, body, address, article, aside, blockquote, dd, details, dialog, div, dl, dt,
+fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup,
+hr, legend, li, main, menu, nav, ol, p, pre, search, section, summary,
+ul { display: block }
+h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
+h1, h2, h3, h4, h5, h6 { page-break-after: avoid }
+p { text-indent: 2; hyphens: auto }
+em, i { text-transform: italic }
+code, kbd, samp { text-transform: computer_braille }

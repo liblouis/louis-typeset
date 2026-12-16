@@ -2,7 +2,7 @@
 name = "louis-typeset"
 version = "0.1.0"
 edition = "2024"
-description = "Typeset XML into paged braille with louis-rs and braille CSS"
+description = "Typeset XML and HTML into paged braille with louis-rs and braille CSS"
 license = "LGPL-2.1-or-later"
 repository = "https://github.com/liblouis/louis-typeset"
 keywords = ["braille", "liblouis", "css", "typesetting", "pef"]
