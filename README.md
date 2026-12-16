@@ -150,11 +150,12 @@ document state.
   target-counter(attr(href), page) }`
 
 There is no built-in stylesheet, as browsers have for HTML, since the input can be
-any XML; `css/html.css` and `css/dtbook.css` are there to import. In
-particular, nothing resets the `list-item` counter, so a nested list continues the
-numbering of the list around it, as CSS specifies. To number each list from 1, as
-browsers do, reset it on the list elements, for example `ol, ul { counter-reset:
-list-item }`.
+any XML; `css/html.css` and `css/dtbook.css` are there to import. Without them,
+nothing resets the `list-item` counter, so a nested list continues the numbering of
+the list around it, as CSS specifies. To number each list from 1, as browsers do,
+reset it on the list elements, as `css/html.css` does: `ol, ul { counter-reset:
+list-item }`. `css/html.css` numbers `ol` items as their `type` says and gives `ul`
+items no marker, leaving bullets to the sheet that imports it.
 
 ## Development
 

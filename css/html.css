@@ -30,7 +30,7 @@ head, script, style, template, [hidden] { display: none }
 
 html, body, address, article, aside, blockquote, dd, details, dialog, div, dl, dt,
 fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup,
-hr, legend, li, main, menu, nav, ol, p, pre, search, section, summary,
+hr, legend, main, menu, nav, ol, p, pre, search, section, summary,
 ul { display: block }
 h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3, h4, h5, h6 { page-break-after: avoid }
@@ -39,5 +39,22 @@ br::before { content: "\A"; white-space: pre-line }
 /* pre-line, as louis-typeset has no white-space: pre: lines are kept, their
    indentation is not */
 pre { white-space: pre-line }
+/* Lists: each numbered from 1, a nested one included; an item starts at the margin of
+   its list and its other lines are indented by two cells, so a nested list is two
+   cells further in. Numbered items have their number and ". ", others no marker: a
+   bullet is a braille authority's choice, for the sheet that imports this one. */
+li { display: list-item; margin-left: 2; text-indent: -2 }
+ol, ul, menu { counter-reset: list-item }
+ul, menu { list-style-type: none }
+/* An item's first paragraph is inline, so that it follows the number (the marker is
+   inline, not outside the item as in print); its other paragraphs start at the
+   item's runover margin. */
+li > p:first-child { display: inline }
+li p { text-indent: 0 }
+ol[type="a"] { list-style-type: lower-alpha }
+ol[type="A"] { list-style-type: upper-alpha }
+ol[type="i"] { list-style-type: lower-roman }
+ol[type="I"] { list-style-type: upper-roman }
+ol[type="1"] { list-style-type: decimal }
 em, i { text-transform: italic }
 code, kbd, samp { text-transform: computer_braille }

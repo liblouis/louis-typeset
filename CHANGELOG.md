@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `css/html.css` numbers list items: `ol` from 1, a nested one too, in the style of
+  its `type`; `ul` and `menu` items have no marker; items hang by two cells, and an
+  item's first paragraph follows its number.
 - `white-space: pre-line` makes a newline a forced line break; `css/html.css` and
   `css/dtbook.css` break the line at `br` with `br::before { content: "\A";
   white-space: pre-line }`, and `css/html.css` keeps the lines of `pre`.

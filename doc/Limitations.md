@@ -33,7 +33,9 @@ still open. What it does is in the [README](../README.md); how, in
   `lang=""`, which pandoc writes for a document without a language, gives a
   hyphenation warning naming no language.
 - **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
-  `list-style` shorthand.
+  `list-style` shorthand. `css/html.css` does not read `ol`'s `start` and
+  `reversed` or `li`'s `value`: `counter-reset` takes no `attr()`, and there is no
+  `counter-set`.
 - **`@import`:** media queries, `layer()` and `supports()` on it; `@layer`. A
   declaration the stylesheet does not support is reported with its selector, not with
   the imported file it is in.
