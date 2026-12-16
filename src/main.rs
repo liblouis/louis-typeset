@@ -3,6 +3,7 @@
 
 mod boxes;
 mod brf;
+mod contents;
 mod css;
 mod dom;
 #[cfg(test)]
@@ -76,11 +77,12 @@ fn run(args: &Args) -> Result<(), String> {
 
     let xml = read(&args.input)?;
     let document = dom::parse(&xml).map_err(|e| format!("{}: {e}", args.input))?;
+    let (document, contents_warnings) = contents::generate(document, stylesheet.contents());
 
     let styles = Styles::compute(&document, &stylesheet);
     let (pages, warnings) =
         page::typeset(&document, &styles, &stylesheet, &translator, args.duplex);
-    for warning in warnings {
+    for warning in contents_warnings.into_iter().chain(warnings) {
         eprintln!("{}: {warning}", args.input);
     }
     let extension = args

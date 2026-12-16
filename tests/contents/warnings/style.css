@@ -1,0 +1,5 @@
+/* what is not supported is left out with a warning */
+@-louis-contents toc { headings: h }
+@-louis-contents none { depth: 2 }
+@-louis-contents { headings: h }
+@-louis-contents pseudo { headings: h::before; @top { content: "x" } }

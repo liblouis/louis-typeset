@@ -1,0 +1,9 @@
+/* a generated contents list, moved to the start of each volume by a flow, keeps
+   the entries of the volume's chapters, each with the braille page of its heading */
+@-louis-contents toc { headings: h }
+@page { size: 12 4; margin-top: 1; @top-right { content: counter(page) } }
+@volume { max-length: 3; @begin { content: flow(contents) } }
+#toc { flow: contents; -louis-references: volume }
+ol, li, h, p { display: block }
+a::after { content: " " target-counter(attr(href), page) }
+p + p { page-break-before: always }

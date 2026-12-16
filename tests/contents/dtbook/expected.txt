@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/"><list id="book-toc"><li><a href="#h_1">First</a><list><li><a href="#h_2">Inner</a></li></list></li><li><a href="#h_3">Second</a></li></list><list id="volume-toc"><li><a href="#h_1">First</a></li><li><a href="#h_3">Second</a></li></list><book><bodymatter><level1><h1 id="h_1">First</h1><level2><h2 id="h_2">Inner</h2></level2></level1><level1><h1 id="h_3">Second</h1></level1></bodymatter></book></dtbook>
+

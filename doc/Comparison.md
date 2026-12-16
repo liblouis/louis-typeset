@@ -55,7 +55,7 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
 | Contents per volume | – | ✓ `-obfl-toc-range` | ✓ `-louis-references` |
 | **References** | | | |
 | Page references | – | ✓ `target-counter()` | ✓ `target-counter()` |
-| Generated contents list | ✓ from headings | ✓ from headings | ~ [8] |
+| Generated contents list | ✓ from headings | ✓ from headings | ✓ from headings, `@-louis-contents` [8] |
 | Footnotes | – | ✓ | – |
 | Endnotes | ✓ | ✓ per page, volume or document | ✓ per volume, by `flow` and `@end` |
 | **Other content** | | | |
@@ -94,9 +94,10 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
    under development, and its `volumeSem` setting is not read by the code.
 7. The Pipeline parses `min-length` in `@volume`, but its conversion to OBFL was not
    found to pass it on to Dotify.
-8. louis-typeset fills in a contents list the source already has, with braille page
-   numbers and leaders (`target-counter()`, `leader()`); it does not generate one from
-   the headings.
+8. louis-typeset makes the list's elements from the headings, as the Pipeline's
+   `generate-toc.xsl` does, and lays it out with ordinary CSS: braille page numbers
+   and leaders (`target-counter()`, `leader()`), per volume with
+   `-louis-references`. A list the source already has is laid out the same way.
 9. liblouisutdml can align columns; its manual suggests linearising rows instead.
 10. liblouisutdml accepts `formatFor pef`, but its PEF writer produces no PEF.
 

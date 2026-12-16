@@ -1,0 +1,4 @@
+/* in DTBook the lists are list, in its namespace; two lists come first in the
+   root in source order; a generated id skips one in use */
+@-louis-contents book-toc { headings: h1, h2 }
+@-louis-contents volume-toc { headings: h1 }

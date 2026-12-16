@@ -1,0 +1,10 @@
+warning: @-louis-contents none: unsupported declaration depth: 2
+warning: @-louis-contents none: no headings
+warning: @-louis-contents: needs one id
+warning: @-louis-contents pseudo: unsupported declaration headings: h::before
+warning: @-louis-contents pseudo: @top is not supported
+warning: @-louis-contents pseudo: no headings
+warning: @-louis-contents toc: an element has that id already, so no list is made
+<?xml version="1.0"?>
+<doc><h id="toc">Heading</h></doc>
+

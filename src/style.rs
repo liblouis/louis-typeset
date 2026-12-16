@@ -48,6 +48,7 @@ use std::path::Path;
 use selectors::parser::Selector;
 use xmloxide::{Document, NodeId};
 
+use crate::contents::{self, Contents};
 use crate::css::{self, Impl, PseudoElement};
 use crate::dom;
 use crate::page::Page;
@@ -783,6 +784,8 @@ pub struct Stylesheet {
     /// The pages that volumes' areas name, by name.
     named: BTreeMap<String, Page>,
     volumes: Volumes,
+    /// The contents lists to generate.
+    contents: Vec<Contents>,
 }
 
 impl Stylesheet {
@@ -818,6 +821,8 @@ impl Stylesheet {
         warnings.extend(page_warnings);
         let (volumes, volume_warnings) = Volumes::from_rules(&page_rules);
         warnings.extend(volume_warnings);
+        let (contents, contents_warnings) = contents::from_rules(&page_rules);
+        warnings.extend(contents_warnings);
         // Their warnings are those of `page`'s rules and of their own.
         let named = volumes
             .page_names()
@@ -833,6 +838,7 @@ impl Stylesheet {
             page,
             named,
             volumes,
+            contents,
         };
         (stylesheet, warnings)
     }
@@ -849,6 +855,10 @@ impl Stylesheet {
 
     pub fn volumes(&self) -> &Volumes {
         &self.volumes
+    }
+
+    pub fn contents(&self) -> &[Contents] {
+        &self.contents
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`, inheriting from

@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<html><ol id="toc"><li><a href="#one">One <em>emphasised</em></a><ol><li><a href="#h_1">One.a</a><ol><li><a href="#h_2">One.a.i</a></li></ol></li></ol></li><li><a href="#h_3">Two</a><ol><li><a href="#h_4">Two, a level skipped</a></li><li><a href="#h_5">Two.a</a></li></ol></li></ol><body><h1 id="one">One <em id="e">emphasised</em></h1><p>text</p><h2 id="h_1">One.a</h2><h3 id="h_2">One.a.i</h3><h2 class="skip">Not listed</h2><h1 id="h_3">Two</h1><h3 id="h_4">Two, a level skipped</h3><h2 id="h_5">Two.a</h2></body></html>
+

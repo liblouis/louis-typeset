@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<dtbook xmlns="urn:example:other"><ol id="toc"><li><a href="#h_1">One</a></li></ol><h1 id="h_1">One</h1></dtbook>
+

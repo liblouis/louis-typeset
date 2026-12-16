@@ -12,6 +12,9 @@ use xmloxide::{Document, NodeId};
 /// The namespace of `xml:lang`.
 pub const NS_XML: &str = "http://www.w3.org/XML/1998/namespace";
 
+/// The namespace of DTBook.
+pub const NS_DTBOOK: &str = "http://www.daisy.org/z3986/2005/dtbook/";
+
 /// Parse `xml`; the error says where it went wrong.
 pub fn parse(xml: &str) -> Result<Document, String> {
     // Default attributes from a DTD are not added: the stages see what the

@@ -77,8 +77,9 @@ impl StyleRule {
     }
 }
 
-/// An `@page` or `@volume` rule: its name, its selector as written (empty for none),
-/// its declarations and the at-rules in it, such as margin boxes, each by name.
+/// An `@page`, `@volume` or `@-louis-contents` rule: its name, its prelude as written
+/// (empty for none), its declarations and the at-rules in it, such as margin boxes,
+/// each by name.
 pub struct PageRule {
     name: String,
     prelude: String,
@@ -87,12 +88,13 @@ pub struct PageRule {
 }
 
 impl PageRule {
-    /// `page` or `volume`.
+    /// `page`, `volume` or `-louis-contents`.
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// The selector as written, empty for none.
+    /// The prelude as written, empty for none: the page or volume selector, or the
+    /// contents list's id.
     pub fn prelude(&self) -> &str {
         &self.prelude
     }
@@ -259,7 +261,7 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             input.expect_exhausted()?;
             return Ok((name, url));
         }
-        if name != "page" && name != "volume" {
+        if !["page", "volume", "-louis-contents"].contains(&name.as_str()) {
             return Err(input.new_error_for_next_token());
         }
         let start = input.position();
@@ -386,6 +388,13 @@ impl<'i> RuleBodyItemParser<'i, Item, SelectorParseErrorKind> for Body {
     fn parse_qualified(&self) -> bool {
         false
     }
+}
+
+/// The selectors of the list `text`, as in a style rule's prelude.
+pub fn parse_selectors(text: &str) -> Option<Vec<Selector<Impl>>> {
+    let mut input = Parser::new(text);
+    let list = SelectorList::parse(&SelectorParser, &mut input, ParseRelative::No).ok()?;
+    Some(list.slice().to_vec())
 }
 
 /// Whether `selector` matches `element`; for a selector of a pseudo-element, whether

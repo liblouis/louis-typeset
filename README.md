@@ -103,6 +103,14 @@ document state.
   `@end` places in each volume; `-louis-references: volume` on an element leaves
   out its child blocks whose references all point outside the volume: on a list,
   the entries; on the front matter, a whole contents list with its heading
+- **Contents lists:** `@-louis-contents <id> { headings: h1, h2 }` adds a list made
+  from the headings as the first child of the root element: `ol` (`list` in
+  DTBook), `li`, and `a` with an `href` to the heading and a copy of its content.
+  The list has the rule's id, and each selector in `headings` is a level, the
+  first level 1. Headings without an `id` get one. Style, move and filter the list
+  with ordinary rules, for example `#toc { flow: contents; -louis-references:
+  volume }` and `#toc a::after { content: " " leader("⠄") " "
+  target-counter(attr(href), page) }`
 
 There is no built-in stylesheet, as HTML has, since the input can be any XML. In
 particular, nothing resets the `list-item` counter, so a nested list continues the

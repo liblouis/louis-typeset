@@ -1,7 +1,7 @@
 //! Fixture tests: each directory under a fixture root holds `input.xml`, `style.css`
-//! and `expected.txt`. The expected text is the stylesheet's warnings, each prefixed
-//! `warning: `, then what the stage under test prints. A stage may read more files
-//! from the fixture's directory.
+//! and `expected.txt`. The expected text is the warnings of the stylesheet and of
+//! generating contents lists, each prefixed `warning: `, then what the stage under
+//! test prints. A stage may read more files from the fixture's directory.
 //!
 //! Every fixture runs. One whose output differs gets it in `actual.txt` next to
 //! `expected.txt`, to compare; the test then fails naming them all. With `BLESS` set
@@ -28,8 +28,11 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
             let read = |name| std::fs::read_to_string(dir.join(name));
             let (xml, css) = (read("input.xml").unwrap(), read("style.css").unwrap());
             let document = crate::dom::parse(&xml).unwrap();
-            let (stylesheet, warnings) =
+            let (stylesheet, mut warnings) =
                 Stylesheet::parse(&css, Path::new("style.css"), &mut load(dir));
+            let (document, contents_warnings) =
+                crate::contents::generate(document, stylesheet.contents());
+            warnings.extend(contents_warnings);
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             let actual =
                 warnings + &stage(dir, &document, &Styles::compute(&document, &stylesheet));

@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - With `margin-bottom: 0` and `@bottom-right` the only bottom margin box, the
   body's last line shares its row with the box, as BANA places the braille page
   number; a line that does not fit beside it is broken again, shorter.
+- `@-louis-contents <id> { headings: h1, h2 }` generates a contents list from the
+  headings, as the DAISY Pipeline does: a nested list of links with a copy of each
+  heading, first in the root element, styled, placed and filtered per volume with
+  ordinary CSS (ADR-0002).
 - `-o`/`--output` writes to a file instead of standard output; without
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 

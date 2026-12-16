@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<dtbook><list id="toc"><li><a href="#h_1">One</a></li></list><book><h1 id="h_1">One</h1></book></dtbook>
+

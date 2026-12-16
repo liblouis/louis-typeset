@@ -1,0 +1,1 @@
+<html><body><h1 id="one">One <em id="e">emphasised</em></h1><p>text</p><h2>One.a</h2><h3>One.a.i</h3><h2 class="skip">Not listed</h2><h1>Two</h1><h3>Two, a level skipped</h3><h2>Two.a</h2></body></html>

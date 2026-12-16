@@ -40,6 +40,9 @@ input.xml ──xmloxide───▶ Document ────┘                   
    `dom::parse` replaces entity references by their content and joins adjacent text
    and CDATA into one text node; `dom::attribute` looks an attribute up by namespace
    as well as name, which xmloxide's own `attribute` does not.
+   Before the cascade, `contents::generate` adds the lists of `@-louis-contents`
+   to the document, which it takes by value and returns (ADR-0002); every later
+   stage sees the lists as ordinary elements.
 2. **The cascade** (`style.rs`, `Styles::compute`): one walk over the document gives
    every element its computed `Style`, by specificity, source order and `!important`,
    with inheritance. The same walk computes the counters, so `::before`, `::after` and
@@ -141,6 +144,7 @@ check them.
 | The logic depends on...                                         | Put it in                                     |
 |-----------------------------------------------------------------|-----------------------------------------------|
 | a new CSS property or value                                     | `style.rs` (`Declaration`, `Style`)           |
+| elements added to the document, such as a generated list        | `contents.rs`, before the cascade             |
 | new syntax: an at-rule, a selector, a pseudo-element            | `css.rs`                                      |
 | the document structure, what is a block and what is left out    | `boxes.rs`                                    |
 | the text and the table: emphasis, breaks, hyphenation           | `translate.rs`                                |

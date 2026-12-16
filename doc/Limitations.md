@@ -21,6 +21,11 @@ still open. What it does is in the [README](../README.md); how, in
 
 ## Not yet
 
+- **Generated contents lists:** the list always goes first in the root element, to
+  be placed by `flow`; the DAISY Pipeline's way of asking for one (`@-daisy-xslt`
+  with `generate-toc.xsl`, `-obfl-toc-range`) is not read, so a Pipeline stylesheet
+  needs its at-rule changed. Removing `id`s from the copied heading content also
+  removes `xml:id`.
 - **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
   `list-style` shorthand.
 - **`@import`:** media queries, `layer()` and `supports()` on it; `@layer`. A

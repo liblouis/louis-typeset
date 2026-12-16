@@ -1,0 +1,3 @@
+/* levels nest; a skipped level nests under the nearest lower one; headings
+   without an id get one; the copy keeps elements but not ids; :not() leaves out */
+@-louis-contents toc { headings: h1, h2:not(.skip), h3 }
