@@ -15,11 +15,27 @@ pagenum { string-set: print-page content() }
 
 frontmatter, bodymatter, rearmatter, level, level1, level2, level3, level4, level5,
 level6, h1, h2, h3, h4, h5, h6, hd, bridgehead, doctitle, docauthor, covertitle, p,
-list, li, dl, dt, dd, div, blockquote, imggroup, caption, poem, linegroup, line,
+list, dl, dt, dd, div, blockquote, imggroup, caption, poem, linegroup, line,
 byline, dateline, epigraph, address, author, sidebar, annotation, note { display: block }
 h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3, h4, h5, h6, hd, bridgehead { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 br::before { content: "\A"; white-space: pre-line }
+/* Lists, as in html.css: each numbered from 1, a nested one included; an item starts
+   at the margin of its list and its other lines are indented by two cells. Items of
+   an ordered list have their number and ". ", in the style of the list's enum;
+   others no marker: a bullet is a braille authority's choice, and the items of a
+   preformatted list (pl) carry their own. */
+li { display: list-item; margin-left: 2; text-indent: -2 }
+list { counter-reset: list-item }
+list[type="ul"], list[type="pl"] { list-style-type: none }
+list[enum="a"] { list-style-type: lower-alpha }
+list[enum="A"] { list-style-type: upper-alpha }
+list[enum="i"] { list-style-type: lower-roman }
+list[enum="I"] { list-style-type: upper-roman }
+/* An item's first paragraph follows its marker; its other paragraphs start at the
+   item's runover margin. */
+li > p:first-child { display: inline }
+li p { text-indent: 0 }
 em { text-transform: italic }
 code { text-transform: computer_braille }

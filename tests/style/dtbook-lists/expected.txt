@@ -1,0 +1,40 @@
+dtbook
+  book
+    bodymatter {display: block}
+      level1 {display: block}
+        list {display: block; counter-reset: list-item 0}
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            li::marker {text-indent: -2} "1. "
+            "one"
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            li::marker {text-indent: -2} "2. "
+            "two"
+            list {display: block; text-indent: -2; counter-reset: list-item 0}
+              li {display: list-item; margin-left: 2; text-indent: -2}
+                li::marker {text-indent: -2} "a. "
+                "nested"
+              li {display: list-item; margin-left: 2; text-indent: -2}
+                li::marker {text-indent: -2} "b. "
+                "again"
+        list {display: block; counter-reset: list-item 0}
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            li::marker {text-indent: -2} "I. "
+            "roman"
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            li::marker {text-indent: -2} "II. "
+            "roman"
+        list {display: block; counter-reset: list-item 0}
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            "bullet"
+        list {display: block; counter-reset: list-item 0}
+          hd {display: block; page-break-after: avoid}
+            "a heading"
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            "(x) own marker"
+        list {display: block; counter-reset: list-item 0}
+          li {display: list-item; margin-left: 2; text-indent: -2}
+            li::marker {text-indent: -2} "1. "
+            p {hyphens: auto}
+              "loose"
+            p {display: block; hyphens: auto}
+              "second paragraph"

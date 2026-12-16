@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `css/dtbook.css` numbers list items as `css/html.css` does: `list type="ol"` in the
+  style of its `enum`, no marker for `ul` and `pl`, items hanging by two cells.
 - `css/html.css` numbers list items: `ol` from 1, a nested one too, in the style of
   its `type`; `ul` and `menu` items have no marker; items hang by two cells, and an
   item's first paragraph follows its number.

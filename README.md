@@ -155,7 +155,8 @@ nothing resets the `list-item` counter, so a nested list continues the numbering
 the list around it, as CSS specifies. To number each list from 1, as browsers do,
 reset it on the list elements, as `css/html.css` does: `ol, ul { counter-reset:
 list-item }`. `css/html.css` numbers `ol` items as their `type` says and gives `ul`
-items no marker, leaving bullets to the sheet that imports it.
+items no marker, leaving bullets to the sheet that imports it; `css/dtbook.css`
+does the same for `list type="ol"` by its `enum`, and `ul` and `pl`.
 
 ## Development
 

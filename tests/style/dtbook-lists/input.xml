@@ -1,0 +1,7 @@
+<dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/"><book><bodymatter><level1>
+<list type="ol"><li>one</li><li>two<list type="ol" enum="a"><li>nested</li><li>again</li></list></li></list>
+<list type="ol" enum="I"><li>roman</li><li>roman</li></list>
+<list type="ul"><li>bullet</li></list>
+<list type="pl"><hd>a heading</hd><li>(x) own marker</li></list>
+<list type="ol"><li><p>loose</p><p>second paragraph</p></li></list>
+</level1></bodymatter></book></dtbook>
