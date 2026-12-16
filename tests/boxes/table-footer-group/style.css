@@ -1,0 +1,4 @@
+/* a block with display: table-footer-group comes after its siblings, in any
+   vocabulary, two of them in their own order; one that is last already stays */
+t, r, b { display: block }
+f { display: table-footer-group }

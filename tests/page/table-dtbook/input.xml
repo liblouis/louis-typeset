@@ -1,0 +1,16 @@
+<dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" xml:lang="en"><book><bodymatter><level1>
+<pagenum id="p1">1</pagenum>
+<p>a</p>
+<table>
+<caption>caption</caption>
+<thead><tr><th>name</th><th>born</th></tr></thead>
+<tfoot><tr><td>foot</td><td>x</td></tr></tfoot>
+<tbody>
+<tr><td>franz</td><td><p>1883</p></td></tr>
+<pagenum id="p2">2</pagenum>
+<tr><td>robert</td><td>1878</td></tr>
+<tr><td>max</td><td></td></tr>
+</tbody>
+</table>
+<p>after</p>
+</level1></bodymatter></book></dtbook>

@@ -1,0 +1,28 @@
+--- page
+              #A|
+  A|
+  B|
+  C|
+|
+|
+--- page
+              #B|
+CAPTION|
+NAME2 BORN2|
+  PLACE|
+FRANZ2 #AHHC2|
+  PRAGUE|
+--- page
+              #C|
+ROBERT2 2 BIEL|
+EVA2 #A2 BERN|
+OTTO2 #B2 GENF|
+|
+|
+--- page
+              #D|
+MAX2 ONE|
+  TWO|
+2 THREE|
+  AFTER|
+|

@@ -1,8 +1,7 @@
 /* Base stylesheet for DTBook books, imported by book.css and greatpainters.css: the
  * page, the print page number, and which elements are blocks, from the block elements
- * of the DTBook 2005-3 DTD. Tables are left out, as louis-typeset does not lay them
- * out yet. House rules (indents, blank lines, emphasis of strong) belong in the sheet
- * that imports this one. */
+ * of the DTBook 2005-3 DTD. House rules (indents, blank lines, emphasis of strong)
+ * belong in the sheet that imports this one. */
 @page {
   size: 40 25;
   margin-top: 1;
@@ -16,7 +15,8 @@ pagenum { string-set: print-page content() }
 frontmatter, bodymatter, rearmatter, level, level1, level2, level3, level4, level5,
 level6, h1, h2, h3, h4, h5, h6, hd, bridgehead, doctitle, docauthor, covertitle, p,
 list, dl, dt, dd, div, blockquote, imggroup, caption, poem, linegroup, line,
-byline, dateline, epigraph, address, author, sidebar, annotation, note { display: block }
+byline, dateline, epigraph, address, author, sidebar, annotation, note, table,
+thead, tbody, tr { display: block }
 h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3, h4, h5, h6, hd, bridgehead { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
@@ -37,5 +37,18 @@ list[enum="I"] { list-style-type: upper-roman }
    item's runover margin. */
 li > p:first-child { display: inline }
 li p { text-indent: 0 }
+/* Tables, as in html.css: row by row, as louis-typeset does not align columns; liblouisutdml's
+   manual suggests the same. A row starts at the margin and its other lines are
+   indented by two cells, as a list item's, and it stays on one page; "; " comes
+   before every cell but a row's first, an empty cell too, so that cells can be
+   counted. A caption and the head stay on the page of what follows them, and the foot
+   comes last, wherever the source has it. */
+tfoot { display: table-footer-group }
+tr { margin-left: 2; text-indent: -2; page-break-inside: avoid }
+* + td::before, * + th::before { content: "; " }
+caption, thead { page-break-after: avoid }
+/* as in a list item, a cell's first paragraph stays on the row's line */
+td > p:first-child, th > p:first-child { display: inline }
+td p, th p { text-indent: 0 }
 em { text-transform: italic }
 code { text-transform: computer_braille }

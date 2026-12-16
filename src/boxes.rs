@@ -12,6 +12,9 @@
 //! Generated content is text, references to the page of an element or to the volume,
 //! and leaders.
 //!
+//! An element with `display: table-footer-group` is a block laid out after its
+//! siblings, as DTBook has a table's `tfoot` before its `tbody`.
+//!
 //! Elements with a `flow` are left out of the book; a named flow is a block of those
 //! elements with that flow, in document order. Built for a volume, the child blocks of
 //! an element with `-louis-references: volume` are left out if they have references to
@@ -332,7 +335,7 @@ fn flow(
         match display {
             Display::None => {}
             Display::Inline => items.for_each(|item| push(children, item)),
-            Display::Block | Display::ListItem => {
+            Display::Block | Display::ListItem | Display::TableFooterGroup => {
                 let run = vec![Content::Run(items.collect())];
                 children.push(Content::Block(Block::with_children(
                     node,
@@ -356,7 +359,13 @@ fn flow(
     }
     generated(PseudoElement::Marker, children);
     generated(PseudoElement::Before, children);
-    for child in document.children(node) {
+    let footer = |child: NodeId| {
+        document.is_element(child) && styles.get(child).display() == Display::TableFooterGroup
+    };
+    let mut content: Vec<NodeId> = document.children(node).collect();
+    // Stable, so that only footers move.
+    content.sort_by_key(|&child| footer(child));
+    for child in content {
         if let Some(text) = dom::text(document, child) {
             push(
                 children,
@@ -371,10 +380,11 @@ fn flow(
                 Display::None if anchored(child) => push(children, Inline::Anchor(child)),
                 Display::None => {}
                 Display::Inline => flow(document, child, styles, in_volume, children),
-                Display::Block | Display::ListItem if left_out(child) => {}
-                Display::Block | Display::ListItem => children.push(Content::Block(Block::new(
-                    document, child, styles, in_volume,
-                ))),
+                Display::Block | Display::ListItem | Display::TableFooterGroup
+                    if left_out(child) => {}
+                Display::Block | Display::ListItem | Display::TableFooterGroup => children.push(
+                    Content::Block(Block::new(document, child, styles, in_volume)),
+                ),
             }
         }
     }

@@ -60,6 +60,8 @@ pub enum Display {
     Inline,
     Block,
     ListItem,
+    /// A block after its siblings, wherever it is among them.
+    TableFooterGroup,
     None,
 }
 
@@ -464,6 +466,7 @@ impl Declaration {
                 "inline" => Display::Inline,
                 "block" => Display::Block,
                 "list-item" => Display::ListItem,
+                "table-footer-group" => Display::TableFooterGroup,
                 "none" => Display::None,
                 _ => return None,
             }),
@@ -1177,6 +1180,7 @@ fn describe(style: &Style) -> String {
     if style.display != initial.display {
         let display = match style.display {
             Display::ListItem => "list-item".to_string(),
+            Display::TableFooterGroup => "table-footer-group".to_string(),
             display => format!("{display:?}").to_lowercase(),
         };
         parts.push(format!("display: {display}"));

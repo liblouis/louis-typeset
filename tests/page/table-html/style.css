@@ -1,0 +1,6 @@
+/* Tables with css/html.css, row by row: "; " before every cell but a row's first, an
+   empty one included; runovers indented by two cells; a cell's first paragraph on the
+   row's line, its second on a line of its own; the caption and the head not left at
+   the end of a page; a row not divided between pages */
+@import "../../../css/html.css";
+@page { size: 16 6 }

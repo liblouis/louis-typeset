@@ -1,0 +1,19 @@
+doc
+  t
+    r
+      "head"
+    r
+      "body"
+    r
+      "more"
+    f
+      "foot"
+      b
+        "block"
+    f
+      "second foot"
+  t
+    r
+      "body"
+    f
+      "foot"

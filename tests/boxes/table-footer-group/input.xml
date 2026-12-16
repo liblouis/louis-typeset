@@ -1,0 +1,4 @@
+<doc>
+<t><r>head</r> <f>foot <b>block</b></f> <f>second foot</f> <r>body</r> <r>more</r></t>
+<t><r>body</r> <f>foot</f></t>
+</doc>

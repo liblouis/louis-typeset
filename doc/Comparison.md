@@ -61,7 +61,7 @@ supported, ~ partly supported, – not supported; the notes below the table say 
 | Footnotes | – | ✓ | – |
 | Endnotes | ✓ | ✓ per page, volume or document | ✓ per volume, by `flow` and `@end` |
 | **Other content** | | | |
-| Tables | ~ [9] | ✓ by row or column, or as lists | – |
+| Tables | ~ [9] | ✓ by row or column, or as lists | ~ row by row [12] |
 | Lists | ~ hanging indent | ✓ | ✓ list markers and counter styles |
 | Mathematics | ✓ MathML, with liblouis math tables | ✓ MathML, through liblouisutdml or MathCAT | – (to be delegated to MathCAT) |
 | Music | – | – | – (out of scope) |
@@ -104,6 +104,8 @@ supported, ~ partly supported, – not supported; the notes below the table say 
 10. liblouisutdml accepts `formatFor pef`, but its PEF writer produces no PEF.
 11. `css/bana.css`; what it leaves out is listed in
     [Limitations.md](Limitations.md#bana).
+12. By the base stylesheets, a row's cells one after the other; columns are not
+    aligned.
 
 ## In short
 
@@ -117,7 +119,7 @@ supported, ~ partly supported, – not supported; the notes below the table say 
 - **louis-typeset** is a small command-line prototype on the same braille CSS model as
   the Pipeline, without the OBFL step. It reads DTBook and HTML, and covers pages,
   volumes with front and back matter, page references and generated contents lists;
-  tables, footnotes and per-language translation tables are not implemented yet.
+  aligned tables, footnotes and per-language translation tables are not implemented yet.
   Mathematics is to be delegated to MathCAT; music and back-translation are out of
   scope.
 

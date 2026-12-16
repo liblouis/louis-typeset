@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `css/html.css` and `css/dtbook.css` lay tables out row by row: each row starts a
+  line, its cells separated by "; ", and stays on one page; a caption and the table's
+  head stay on the page of what follows, and the foot comes last.
+- `display: table-footer-group` lays an element out after its siblings, for DTBook's
+  `tfoot`, which comes before the body in the source.
 - `css/dtbook.css` numbers list items as `css/html.css` does: `list type="ol"` in the
   style of its `enum`, no marker for `ul` and `pl`, items hanging by two cells.
 - `css/bana.css`, BANA's *Braille Formats 2016* on top of `css/html.css` or

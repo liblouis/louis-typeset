@@ -115,7 +115,8 @@ document state.
   namespace, `*|p` in any. Without a default namespace a type selector matches in
   any namespace. As in CSS, a declaration holds for its own sheet only, after
   `@import` and before all other rules
-- **Boxes:** `display` (`block`, `inline`, `list-item`, `none`), `margin-*`,
+- **Boxes:** `display` (`block`, `inline`, `list-item`, `none`, and
+  `table-footer-group`: a block after its siblings, for `tfoot`), `margin-*`,
   `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
   it between the block's margins, kept on the page of the block),
@@ -165,6 +166,10 @@ reset it on the list elements, as `css/html.css` does: `ol, ul { counter-reset:
 list-item }`. `css/html.css` numbers `ol` items as their `type` says and gives `ul`
 items no marker, leaving bullets to the sheet that imports it; `css/dtbook.css`
 does the same for `list type="ol"` by its `enum`, and `ul` and `pl`.
+
+Tables have no layout of their own: both sheets put each row on a line, its cells
+separated by "; ". Another separator takes one rule, such as
+`* + td::before, * + th::before { content: ", " }`.
 
 ## Development
 

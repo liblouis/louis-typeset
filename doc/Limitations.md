@@ -8,10 +8,28 @@ still open. What it does is in the [README](../README.md); how, in
 
 | Left out                          | Add when                                          |
 |-----------------------------------|---------------------------------------------------|
-| tables                            | a document or a user needs them                   |
+| tables with aligned columns       | a document or a user needs them; see below        |
 | a translation table per language  | it is settled how a table is chosen; see below    |
 | a library API                     | another program needs to typeset in-process       |
 | footnotes at the foot of the page | a braille code or a user asks for them; see below |
+
+## Tables
+
+The base stylesheets lay a table out row by row, its cells separated by "; ", as
+liblouisutdml's manual suggests. Not yet:
+
+- `colspan` and `rowspan` are not read, so the cells after a spanning one seem to be
+  in the wrong column. SBS's
+  [dtbook2sbsform](https://github.com/sbsdev/dtbook2sbsform) repeats the spanning
+  cell's text in every place it covers when row by row, and leaves the other places
+  empty when aligned.
+- A cell's column heading is not repeated with it.
+- `table-footer-group` places the foot after the body once; it does not repeat it on
+  every page, as CSS allows, nor is the head repeated.
+- Aligned columns. dtbook2sbsform makes each column as wide as its widest cell, two
+  blank cells between them, underlines the heading row and fills up short cells with
+  guide dots, and also gives the table with rows and columns exchanged. It does not
+  wrap cells, so what to do with a table wider than the page is open.
 
 ## Out of scope
 
@@ -91,7 +109,9 @@ numbers are the manual's rules. Not yet:
   its first item with it, not the whole item (8.3.5d).
 - Running heads (1.8), page number prefixes (`p` for front matter, `t` for
   transcriber's pages), the contents (2.10), transcriber's notes (3), boxes
-  and tables (11).
+  and tables (11). Tables come out as in the base stylesheets, all row by row; BANA has
+  that for wide tables only (11.17), with a colon after the first column, three dots 5
+  for an empty cell and a transcriber's note.
 
 ## The sample books
 

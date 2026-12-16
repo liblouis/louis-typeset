@@ -1,0 +1,14 @@
+--- page
+#A            #A|
+  A|
+CAPTION|
+NAME2 BORN|
+FRANZ2 #AHHC|
+ROBERT2 #AHGH|
+--- page
+#B            #B|
+MAX2|
+FOOT2 X|
+  AFTER|
+|
+|

@@ -1,0 +1,4 @@
+/* Tables with css/dtbook.css, row by row as with css/html.css; a pagenum between rows
+   sets the print page; the foot, before the body in the source, comes last */
+@import "../../../css/dtbook.css";
+@page { size: 16 6 }

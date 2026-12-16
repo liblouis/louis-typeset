@@ -1,7 +1,7 @@
 /* Base stylesheet for HTML books, the counterpart of dtbook.css (ADR-0004): the
  * page, the print page number, and which elements are blocks, from the HTML
- * standard's rendering section. Tables are left out, as louis-typeset does not lay
- * them out yet. House rules belong in the sheet that imports this one.
+ * standard's rendering section. House rules belong in the sheet that imports this
+ * one.
  *
  * It works for HTML parsed as HTML (.html) and for XHTML parsed as XML (EPUB3
  * content documents). Its selectors name no default namespace, so that they match
@@ -28,10 +28,10 @@ head, script, style, template, [hidden] { display: none }
   string-set: print-page attr(aria-label);
 }
 
-html, body, address, article, aside, blockquote, dd, details, dialog, div, dl, dt,
-fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup,
-hr, legend, main, menu, nav, ol, p, pre, search, section, summary,
-ul { display: block }
+html, body, address, article, aside, blockquote, caption, dd, details, dialog, div, dl,
+dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup,
+hr, legend, main, menu, nav, ol, p, pre, search, section, summary, table, tbody,
+thead, tr, ul { display: block }
 h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3, h4, h5, h6 { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
@@ -56,5 +56,18 @@ ol[type="A"] { list-style-type: upper-alpha }
 ol[type="i"] { list-style-type: lower-roman }
 ol[type="I"] { list-style-type: upper-roman }
 ol[type="1"] { list-style-type: decimal }
+/* Tables, row by row, as louis-typeset does not align columns; liblouisutdml's
+   manual suggests the same. A row starts at the margin and its other lines are
+   indented by two cells, as a list item's, and it stays on one page; "; " comes
+   before every cell but a row's first, an empty cell too, so that cells can be
+   counted. A caption and the head stay on the page of what follows them, and the foot
+   comes last, wherever the source has it. */
+tfoot { display: table-footer-group }
+tr { margin-left: 2; text-indent: -2; page-break-inside: avoid }
+* + td::before, * + th::before { content: "; " }
+caption, thead { page-break-after: avoid }
+/* as in a list item, a cell's first paragraph stays on the row's line */
+td > p:first-child, th > p:first-child { display: inline }
+td p, th p { text-indent: 0 }
 em, i { text-transform: italic }
 code, kbd, samp { text-transform: computer_braille }
