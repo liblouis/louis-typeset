@@ -10,8 +10,10 @@ Commercial tools are left out.
 The table was compiled in December 2026 from the sources, not by running the tools:
 liblouisutdml at its commit of 2026-11-27 (last release 2.12.0) with its manual
 `doc/liblouisutdml.texi`, the DAISY Pipeline at its commit of 2026-09-04 (release 1.15.5)
-with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly supported,
-– not supported; the notes below the table say what "partly" means.
+with its Dotify fork, and louis-typeset at its commit of 2026-12-16 (last release 0.1.0,
+which lacks some of what is listed; see the [changelog](../CHANGELOG.md)). ✓ means
+supported, ~ partly supported, – not supported; the notes below the table say what
+"partly" means.
 
 ## Features
 
@@ -24,10 +26,10 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
 | Interfaces | CLI (`file2brl`), C library | CLI, web service, Java client | CLI |
 | **Input** | | | |
 | DTBook | ✓ | ✓ | ✓ |
-| HTML | ✓ | ✓ | ~ [1] |
-| EPUB 3 | – | ✓ | – |
+| HTML | ✓ | ✓ | ✓ HTML5 and XHTML |
+| EPUB 3 | – | ✓ | – [1] |
 | Other XML | ✓ DocBook, ODF, Word XML and others, by semantic-action files | ✓ ZedAI; OBFL directly | ~ [1] |
-| Configuration | `.cfg` files and semantic-action files mapping elements to styles | braille CSS (also Sass), formatting standards such as BANA's | braille CSS |
+| Configuration | `.cfg` files and semantic-action files mapping elements to styles | braille CSS (also Sass), formatting standards such as BANA's | braille CSS, with base stylesheets for DTBook and HTML, and BANA's formats in part [11] |
 | **Translation** | | | |
 | Translator | liblouis | liblouis, or Dotify's own | louis-rs (liblouis tables) |
 | Contractions across inline elements | ✓ | ✓ | ✓ |
@@ -61,7 +63,7 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
 | **Other content** | | | |
 | Tables | ~ [9] | ✓ by row or column, or as lists | – |
 | Lists | ~ hanging indent | ✓ | ✓ list markers and counter styles |
-| Mathematics | ✓ MathML, with liblouis math tables | ✓ MathML, through liblouisutdml or MathCAT | – (out of scope) |
+| Mathematics | ✓ MathML, with liblouis math tables | ✓ MathML, through liblouisutdml or MathCAT | – (to be delegated to MathCAT) |
 | Music | – | – | – (out of scope) |
 | Images | ~ alt text | ~ alt text | ~ alt text, by `attr(alt)` |
 | **Output** | | | |
@@ -73,9 +75,9 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
 
 ## Notes
 
-1. louis-typeset reads any XML and styles it with CSS selectors over element names, so
-   HTML in XML syntax works, but only DTBook has been tried, and there is no HTML parser
-   for HTML that is not well-formed XML.
+1. louis-typeset reads any XML, but has base stylesheets only for DTBook and HTML; for
+   other XML the user writes the whole stylesheet. It does not open an EPUB package,
+   but reads the XHTML content documents in it one at a time.
 2. liblouisutdml passes italic, bold and underline to liblouis as typeforms; nested
    emphasis is cut to the innermost level.
 3. A hyphenation point is kept only where no translation rule spans it, so a broken
@@ -83,7 +85,7 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
    braille.
 4. From the source's page break elements, with `string-set` and `string()`; page ranges
    and continuation letters are not implemented.
-5. New since louis-typeset 0.1.0. With `margin-bottom: 0` and `@bottom-right` the only
+5. With `margin-bottom: 0` and `@bottom-right` the only
    bottom margin box, the body's last line shares its row with the box, as in the
    Pipeline, where it becomes OBFL `allow-text-flow`; the gap before the number is the
    content's leading blanks. A line that does not fit is broken again, shorter, as in
@@ -100,6 +102,8 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
    `-louis-references`. A list the source already has is laid out the same way.
 9. liblouisutdml can align columns; its manual suggests linearising rows instead.
 10. liblouisutdml accepts `formatFor pef`, but its PEF writer produces no PEF.
+11. `css/bana.css`; what it leaves out is listed in
+    [Limitations.md](Limitations.md#bana).
 
 ## In short
 
@@ -111,9 +115,10 @@ with its Dotify fork, and louis-typeset 0.1.0. ✓ means supported, ~ partly sup
   for formatting standards. It is a Java framework with a web service, configured with
   braille CSS.
 - **louis-typeset** is a small command-line prototype on the same braille CSS model as
-  the Pipeline, without the OBFL step. It covers pages, volumes with front and back matter
-  and page references; tables, footnotes, generated contents lists and per-language
-  tables are not implemented yet, and mathematics, music and back-translation are out of
+  the Pipeline, without the OBFL step. It reads DTBook and HTML, and covers pages,
+  volumes with front and back matter, page references and generated contents lists;
+  tables, footnotes and per-language translation tables are not implemented yet.
+  Mathematics is to be delegated to MathCAT; music and back-translation are out of
   scope.
 
 ## Sources

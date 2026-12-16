@@ -15,8 +15,10 @@ still open. What it does is in the [README](../README.md); how, in
 
 ## Out of scope
 
-- Mathematics, chemistry and music. For mathematics, MathCAT (MathML to braille, in
-  Rust) would be the way, if it is ever wanted.
+- Translating mathematics: that should be delegated to
+  [MathCAT](https://github.com/daisy/MathCAT) (MathML to braille, in Rust), which is
+  not done yet.
+- Chemistry and music.
 - Back-translation: louis-typeset typesets braille, it does not read it back.
 
 ## Not yet
