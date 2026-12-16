@@ -31,7 +31,7 @@ struct Args {
     /// Braille CSS stylesheet
     #[arg(long)]
     css: String,
-    /// Input format [default: html for a .html or .htm input, else xml]
+    /// Input format [default: html for a .html or .htm file, else xml]
     #[arg(short = 'I', long, value_enum)]
     input_format: Option<InputFormat>,
     /// Output format [default: from the extension of --output (.pef, .brf),
@@ -48,7 +48,8 @@ struct Args {
     /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
     #[arg(long)]
     duplex: bool,
-    /// XML or HTML document
+    /// XML or HTML document; - or none for standard input
+    #[arg(default_value = "-", hide_default_value = true)]
     input: String,
 }
 
@@ -86,7 +87,13 @@ fn run(args: &Args) -> Result<(), String> {
         eprintln!("{}: {warning}", args.css);
     }
 
-    let input = read(&args.input)?;
+    let stdin = args.input == "-";
+    let name = if stdin { "standard input" } else { &args.input };
+    let input = if stdin {
+        std::io::read_to_string(std::io::stdin()).map_err(|e| format!("{name}: {e}"))?
+    } else {
+        read(&args.input)?
+    };
     let html = match args.input_format {
         Some(format) => matches!(format, InputFormat::Html),
         None => std::path::Path::new(&args.input)
@@ -96,7 +103,7 @@ fn run(args: &Args) -> Result<(), String> {
     let document = if html {
         dom::parse_html(&input)
     } else {
-        dom::parse(&input).map_err(|e| format!("{}: {e}", args.input))?
+        dom::parse(&input).map_err(|e| format!("{name}: {e}"))?
     };
     let (document, contents_warnings) = contents::generate(document, stylesheet.contents());
 
@@ -104,7 +111,7 @@ fn run(args: &Args) -> Result<(), String> {
     let (pages, warnings) =
         page::typeset(&document, &styles, &stylesheet, &translator, args.duplex);
     for warning in contents_warnings.into_iter().chain(warnings) {
-        eprintln!("{}: {warning}", args.input);
+        eprintln!("{name}: {warning}");
     }
     let extension = args
         .output

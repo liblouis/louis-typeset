@@ -44,13 +44,14 @@ blocks and hides the head; a stylesheet of your own that imports it can do more.
 Other formats can go through pandoc first:
 
     louis-typeset --table en-ueb-g2.ctb --css css/html.css -o page.pef page.html
-    pandoc -s -t html5 notes.md -o notes.html
-    louis-typeset --table en-ueb-g2.ctb --css css/html.css notes.html
+    pandoc -s -t html5 notes.md | louis-typeset --table en-ueb-g2.ctb --css css/html.css -I html
+
+The input is a file, or standard input if it is `-` or left out.
 
 - `--table`: translation tables, comma separated, looked up in `LOUIS_TABLE_PATH`
 - `--css`: the stylesheet
 - `-I`, `--input-format`: how to read the input; by default `html` for a `.html` or
-  `.htm` file, else `xml`:
+  `.htm` file, else `xml`, standard input included:
   - `xml`: XML, XHTML and EPUB content documents included, parsed strictly
   - `html`: HTML, parsed as browsers do: missing tags are added and malformed
     markup is repaired without a warning. HTML elements are in the XHTML
