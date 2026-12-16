@@ -73,6 +73,8 @@ Rules that span modules:
   accepted CSS (revisit `release.toml`'s comment once a library API exists).
 - `doc/adr/`: Org-mode ADRs; copy `0000-template.org` to the next number and update the
   table in `doc/adr/README.org`. The founding design is louis-rs's ADR-0017.
-- `css/book.css` and `css/greatpainters.css` are the stylesheets for the two sample books
-  (from sbsdev/ebraille-sample-books), both importing `css/dtbook.css`; changes are
-  checked by diffing their full output before and after.
+- `css/book.css` and `css/greatpainters.css` are the stylesheets for two sample books
+  (from sbsdev/ebraille-sample-books), both importing `css/dtbook.css`, and
+  `css/verwandlung.css` for a third, Project Gutenberg's HTML5 *Die Verwandlung*
+  (fetched as its first lines say), importing `css/html.css`; changes are checked by
+  diffing their full output before and after.

@@ -99,13 +99,15 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-and say in the description whether the two sample books from
-[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books) come out
-the same as on `main`, and if not, why:
+and say in the description whether the three sample books, two from
+[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books) and one
+from [Project Gutenberg](https://www.gutenberg.org/ebooks/22367), come out the same
+as on `main`, and if not, why:
 
 ```sh
 louis-typeset --table de-g2.ctb --css css/book.css dtbook/kleinere_novellen/kleinere_novellen.xml
 louis-typeset --table en-ueb-g2.ctb --css css/greatpainters.css dtbook/greatpainters/greatpainters.xml
+louis-typeset --table de-g2.ctb --css css/verwandlung.css verwandlung.html
 ```
 
 ### Code written with an AI assistant

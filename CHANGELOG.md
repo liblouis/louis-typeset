@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `css/verwandlung.css`, a third sample: Kafka's *Die Verwandlung* from Project
+  Gutenberg's HTML5 edition, with `css/html.css` and a generated contents list.
 - `border-top` and `border-bottom` with one braille cell draw a line of it above or
   below a block, for underlined headings and box lines; the line stays on the page
   of its block.

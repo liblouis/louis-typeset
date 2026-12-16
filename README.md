@@ -13,9 +13,10 @@ element boundaries (`wo<em>rd</em>`): each block's text is translated in one cal
 the braille is split back to the elements.
 
 Status: an early prototype, so its options and the CSS it takes may still change.
-It typesets two sample books, a German DTBook novel in contracted braille
-(`de-g2.ctb`), in volumes with a contents list per volume, and an English one
-(`en-us-g2.ctb`) with pictures and endnotes. The design and its reasoning are in
+It typesets three sample books: a German DTBook novel in contracted braille
+(`de-g2.ctb`), in volumes with a contents list per volume, an English one
+(`en-us-g2.ctb`) with pictures and endnotes, and a German HTML5 novella from
+Project Gutenberg with a generated contents list. The design and its reasoning are in
 louis-rs's
 [ADR-0017](https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org);
 [doc/Limitations.md](https://github.com/liblouis/louis-typeset/blob/main/doc/Limitations.md) lists what is not done yet.
@@ -37,6 +38,14 @@ directories `LOUIS_TABLE_PATH` lists. They come with liblouis, for example as
     export LOUIS_TABLE_PATH=/usr/share/liblouis/tables
     louis-typeset --table de-g2.ctb --css css/book.css -o book.pef book.xml
     louis-typeset --table de-g2.ctb --css css/book.css book.xml | less
+
+Any HTML can be typeset with `css/html.css` alone, which makes the usual elements
+blocks and hides the head; a stylesheet of your own that imports it can do more.
+Other formats can go through pandoc first:
+
+    louis-typeset --table en-ueb-g2.ctb --css css/html.css -o page.pef page.html
+    pandoc -s -t html5 notes.md -o notes.html
+    louis-typeset --table en-ueb-g2.ctb --css css/html.css notes.html
 
 - `--table`: translation tables, comma separated, looked up in `LOUIS_TABLE_PATH`
 - `--css`: the stylesheet
@@ -68,16 +77,19 @@ are blocks, what is hidden and where the print page number comes from:
 [css/dtbook.css](https://github.com/liblouis/louis-typeset/blob/main/css/dtbook.css)
 for DTBook, and
 [css/html.css](https://github.com/liblouis/louis-typeset/blob/main/css/html.css)
-for HTML, read as HTML or as XHTML. HTML from other formats, such as
-`pandoc -s -t html5 book.docx -o book.html`, can be typeset with the latter.
+for HTML, read as HTML or as XHTML.
 
-It also has the stylesheets of two sample books from
-[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books), both
-importing `css/dtbook.css`:
+It also has the stylesheets of three sample books. Two are from
+[ebraille-sample-books](https://github.com/sbsdev/ebraille-sample-books) and import
+`css/dtbook.css`:
 [css/book.css](https://github.com/liblouis/louis-typeset/blob/main/css/book.css) for
 *Kleinere Novellen* and
 [css/greatpainters.css](https://github.com/liblouis/louis-typeset/blob/main/css/greatpainters.css)
-for *Great Pictures*.
+for *Great Pictures*. The third,
+[css/verwandlung.css](https://github.com/liblouis/louis-typeset/blob/main/css/verwandlung.css),
+imports `css/html.css` and is for Kafka's *Die Verwandlung* in
+[Project Gutenberg's HTML5 edition](https://www.gutenberg.org/ebooks/22367), which
+is not well-formed XML; the stylesheet's first lines say how to fetch and typeset it.
 
 ## Supported CSS
 

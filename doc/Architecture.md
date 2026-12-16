@@ -167,7 +167,7 @@ Each stage has fixtures under `tests/<stage>/<name>/`: `input.xml` (or `input.ht
 stylesheet's warnings and what the stage prints, with braille written as braille ASCII.
 The fixtures of a stage run in one test, which writes a differing output to `actual.txt`
 and names every fixture that differs; `BLESS=1` writes it to `expected.txt` instead. The
-two sample books are checked by comparing their whole output before and after a change.
+sample books are checked by comparing their whole output before and after a change.
 
 ## Further reading
 

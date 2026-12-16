@@ -1,0 +1,25 @@
+/* Stylesheet for Die Verwandlung (HTML5, German), from Project Gutenberg:
+   curl -L -o verwandlung.html https://www.gutenberg.org/cache/epub/22367/pg22367-images.html
+   louis-typeset --table de-g2.ctb --css css/verwandlung.css verwandlung.html
+
+   Project Gutenberg's header and footer are left out, and with them its name: the
+   text itself is in the public domain. */
+@import "html.css";
+
+@-louis-contents toc { headings: body > h2 }
+
+/* Project Gutenberg's header and footer, and the printed book's title page apart
+   from the title */
+#pg-header, #pg-footer, .center { display: none }
+
+/* print page numbers, <a class="pagenum" title="5" id="Page_5"> at the start of the
+   page; the copies in the contents list set none */
+a.pagenum { display: none; string-set: print-page attr(title) }
+#toc a.pagenum { string-set: none }
+
+/* the chapters, "I." to "III." */
+h2 { display: block; page-break-before: right; text-align: center; margin-bottom: 1 }
+
+#toc { display: block; page-break-after: right }
+#toc li { display: block; margin-left: 2; text-indent: -2 }
+#toc a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }
