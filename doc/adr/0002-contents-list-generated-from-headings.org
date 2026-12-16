@@ -4,7 +4,7 @@
 
 * PROPOSED ADR-0002: A contents list generated from the headings, by an at-rule
 - Deciders :: CE
-- Date :: [2026-12-14 Mon]
+- Date :: [2026-12-16 Wed]
 
 Technical Story: not scheduled. [[file:../Comparison.md][doc/Comparison.md]] marks generated
 contents lists as partly supported: louis-typeset fills in a contents
@@ -113,8 +113,10 @@ handles unchanged, and follows the Pipeline's structure.
 
 How: a new first stage, after the stylesheet is parsed and before the
 cascade, from one document to the next, which adds the list and the
-missing ~id~s, in memory, on a document tree of louis-typeset's own
-(option B in [[*Changing the document][Changing the document]] below). Its fixtures go under
+missing ~id~s, in memory, on xmloxide's tree (option D in
+[[*Changing the document][Changing the document]] below). The stage takes the document by value
+and returns it changed: ~Document~ is not ~Clone~, and moving it means
+no other stage sees it before or after. Its fixtures go under
 ~tests/contents/~, and the ~--output-format unicode~ output of the
 sample books does not change unless their stylesheets ask for a list.
 
@@ -129,9 +131,9 @@ sample books does not change unless their stylesheets ask for a list.
 
 *** Negative Consequences
 
-- The stages read a tree of louis-typeset's own, not roxmltree's
-  read-only one, so about 50 places move to its node handle, and the
-  tree is code to maintain: see [[*Changing the document][Changing the document]].
+- The document is parsed with xmloxide rather than roxmltree, which
+  ADR-0004 decides on for reading HTML5; this record depends on that
+  change. See [[*Changing the document][Changing the document]].
 - ~@-louis-contents~ is louis-typeset's own: it is not in the braille
   CSS specification, so it goes into the README's supported CSS and
   the CHANGELOG as an addition to the accepted CSS.
@@ -192,16 +194,20 @@ B. Our own tree: roxmltree still parses, then a walk copies its result
    contents stage changes in memory.
 C. [[https://github.com/faassen/xot][xot]], a mutable XML tree, filled from roxmltree's parse in the
    same way.
+D. [[https://crates.io/crates/xmloxide][xmloxide]], which parses and can change its tree: the parser of
+   [[file:0004-html5-and-dtbook-input.org][ADR-0004]], for XML and HTML5 alike.
 
-Whichever is chosen, roxmltree stays the parser: xot (0.31) rejects
-any ~<!DOCTYPE>~, even ~<!DOCTYPE html>~, with ~DtdUnsupported~, and
-DTBook files start with one. With B or C, the about 50 places in
-~css.rs~, ~style.rs~, ~boxes.rs~ and ~translate.rs~ that use
-~roxmltree::Node~ move to the new node handle; the selectors adapter
-~XmlElement~ already wraps a node, so matching barely changes.
+With A, B or C roxmltree stays the parser: xot (0.31) rejects any
+~<!DOCTYPE>~, even ~<!DOCTYPE html>~, with ~DtdUnsupported~, and DTBook
+files start with one. With B, C or D, the places in ~css.rs~,
+~style.rs~ and ~boxes.rs~ that hold a ~roxmltree::Node~ move to the new
+node handle; the selectors adapter ~XmlElement~ already wraps a node,
+so matching barely changes.
 
-Chosen: B, our own tree, because the tree code is small and C would
-bring many crates into the build for it; A is left out.
+Chosen: D, xmloxide, because ADR-0004 brings it in to read HTML5, so
+changing the document needs no tree of our own and no second
+dependency. B was chosen before ADR-0004; it stays the fallback if
+xmloxide is not adopted. A is left out.
 
 *** A. Edit the text and parse again
 
@@ -232,7 +238,32 @@ bring many crates into the build for it; A is left out.
 - Bad, because its own parser goes unused, since it cannot read the
   input.
 
+*** D. xmloxide
+
+A spike on a DTBook document with its ~<!DOCTYPE>~ did what the
+contents stage does: created ~list~, ~li~ and ~a~ in the root's
+namespace, set ~href~ and an ~id~, deep-copied a heading's content
+(~em~ included) into the ~a~, and put the list first in the root.
+
+- Good, because the parser of ADR-0004 does it: no tree of our own, no
+  copy from one tree to another, and no further dependency (xmloxide
+  needs only ~encoding_rs~).
+- Good, because it reads a ~<!DOCTYPE>~ without fetching the DTD.
+- Good, because a ~NodeId~ stays valid through the changes, so ids
+  taken before them still name the same nodes.
+- Good, because later changes to the document, such as notes placed
+  after the paragraph that refers to them, get the same place, as with
+  B.
+- Bad, because its changing API is low-level: copied children have to
+  be detached before they are moved (it panics otherwise),
+  ~create_element~ and ~set_attribute~ take no namespace (elements are
+  made with ~create_node~ and a ~NodeKind::Element~), and ~id~s are
+  taken out of a copy by a walk. A few helpers in the stage cover it.
+- Bad, because ~Document~ is not ~Clone~: the stage owns the document
+  it changes, and keeping the unchanged one too means parsing twice.
+
 ** Links
 
 - Builds on [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][louis-rs ADR-0017]]
 - Related to [[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]]
+- Depends on [[file:0004-html5-and-dtbook-input.org][ADR-0004]], for the parser

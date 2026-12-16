@@ -1,0 +1,264 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* PROPOSED ADR-0004: Read HTML5 as well as XML; ship stylesheets for DTBook and HTML5
+- Deciders :: CE
+- Date :: [2026-12-16 Wed]
+
+Technical Story: writing ~css/dtbook.css~ for the sample books raised
+the worry that every input format needs its own stylesheet for every
+formatting standard.
+
+** Context and Problem Statement
+
+louis-typeset takes any XML and a braille CSS stylesheet. A stylesheet
+selects on the input's elements, so it is written for one input
+vocabulary and encodes one formatting standard. With /N/ vocabularies
+and /M/ standards that is /N × M/ stylesheets to write and keep in
+step.
+
+Which inputs should louis-typeset read, and which stylesheets should
+it ship, so that this stays manageable?
+
+*** How large N and M are
+
+- Input: in this field two vocabularies matter, DTBook and HTML5 (as
+  plain HTML and as the XHTML of EPUB3). The DAISY Pipeline's braille
+  scripts start from these (~dtbook-to-pef~, ~html-to-pef~,
+  ~epub3-to-pef~), plus ZedAI; eBraille is based on HTML. The sample
+  books this project typesets come from ~sbsdev/ebraille-sample-books~,
+  as DTBook.
+- Standards: a handful, each published by a national braille
+  authority:
+  - United States and Canada: BANA, [[https://www.brailleauthority.org/braille-formats-principles-print-braille-transcription-2016][Braille Formats: Principles of
+    Print-to-Braille Transcription]].
+  - Australia: ABA, [[https://brailleaustralia.org/about-braille/formatting/][Rules and Guidelines for Formatting Braille]].
+  - United Kingdom: UKAAF's UEB presentation guidelines and RNIB's
+    Braillists' Manual.
+  - Spain: Comisión Braille Española (ONCE), [[https://www.once.es/servicios-sociales/braille/comision-braille-espanola/documentos-tecnicos/documentos-tecnicos-relacionados-con-el-braille/documentos-tecnicos-b-3-normas-para-la-transcripcion][Normas para la
+    transcripción y adaptación de textos en sistema braille]].
+  - French-speaking countries: the layout part of the /Code braille
+    français uniformisé/ (CBFU), and in France the CEBF's transcription
+    norms approved in 2014.
+  - The Pipeline ships one, ~bana.css~.
+- So /N × M/ is about a dozen sheets at most, and less with ~@import~ (see
+  the decision outcome).
+
+DTBook took most of its element names from HTML: ~h1~ to ~h6~, ~p~,
+~em~, ~strong~, ~li~, ~blockquote~, ~table~, ~code~. Rules written
+against those names hold for both. What differs is a short list: the
+print page number (~pagenum~ against ~epub:type="pagebreak"~), lists
+(~list~ against ~ul~ and ~ol~), sections (~level~, ~level1~ ... against
+~section~), ~sidebar~ against ~aside~, and notes.
+
+*** Other formats
+
+pandoc reads docx, ODT, Markdown, LaTeX, DocBook, JATS, EPUB and HTML,
+and writes HTML5 (~-t html5~) and EPUB3. It does not read DTBook.
+Converting to HTML5 with pandoc is a way into louis-typeset for any of
+those formats, without stylesheets of their own.
+
+*** Parsing HTML5
+
+louis-typeset parses with ~roxmltree~, which reads only XML, and HTML5
+as found (pandoc's ~-t html5~ output included) is not guaranteed to be
+XML. ~xmloxide~ (0.6, pure Rust) has an XML parser and a WHATWG HTML5
+parser that both build the same ~Document~. A spike implemented
+~selectors::Element~ on it in about 110 lines, nearly a copy of the
+~roxmltree~ one in ~css.rs~, and matched the same selectors over one
+small book written as XHTML and as HTML5. The two trees differ where
+HTML5 says they must:
+
+- The HTML5 parser inserts ~html~, ~head~, ~body~ and ~tbody~, and
+  closes a ~p~ at a block that cannot be inside it. Malformed input is
+  repaired, not rejected.
+- ~epub:type~ is an attribute in the ops namespace with local name
+  ~type~ when parsed as XML, and an attribute in no namespace with
+  local name ~epub:type~ when parsed as HTML5: the HTML standard
+  namespaces attributes only on SVG and MathML elements. By CSS
+  Selectors no one selector matches both: ~[epub|type]~ matches the
+  first, ~[epub\:type]~ the second. Browsers behave the same: the first
+  matches in XHTML, the second in ~text/html~.
+- xmloxide leaves HTML5 elements without a namespace, where the HTML
+  standard puts them in the XHTML namespace. With a default
+  ~@namespace~, ~p~ would then match XHTML but not HTML5.
+- louis-typeset does not parse ~@namespace~ today. Its selector parser
+  maps no prefix, so ~[epub|type]~ is a parse error; with no default
+  namespace, a type selector such as ~p~ matches in any namespace,
+  which is why ~css/dtbook.css~ works on namespaced DTBook.
+- HTML5 knows named character references (~&nbsp;~); XML without a DTD
+  knows five.
+
+** Decision Drivers
+
+- Read the inputs that matter in this field: DTBook and HTML5.
+- Write a formatting standard once where its rules allow, not once per
+  input vocabulary.
+- Keep louis-typeset generic: any XML still works with a stylesheet
+  written for it.
+- Match selectors as CSS does, so a stylesheet behaves as it would in a
+  browser, an EPUB reading system or the DAISY Pipeline (ADR-0001).
+- Keep the print page number: braille needs it.
+
+** Considered Options
+
+1. Read XML and HTML5; ship base stylesheets for DTBook and HTML5, with
+   the standards layered on them by ~@import~
+2. Read HTML5 only, as the one vocabulary; convert everything else to
+   it with pandoc or the Pipeline
+3. pandoc's JSON AST as the input
+4. Read XML only; a stylesheet per vocabulary and standard, as now
+
+** Decision Outcome
+
+Chosen option: "1", because /N/ and /M/ are small, ~@import~ keeps the
+sheets from multiplying, and the two vocabularies that matter are read
+as they are, without a conversion that loses what one has and the
+other has not.
+
+The shipped stylesheets come in layers:
+
+#+begin_example
+css/dtbook.css   ─┐  format base: which elements are blocks, the print page number
+css/html.css     ─┤
+                  ├─ css/bana.css, css/aba.css, ...: one sheet per standard
+book.css ─────────┘  a book's own rules, importing a base and a standard
+#+end_example
+
+- A format base maps its vocabulary: which elements are blocks, what
+  is hidden, and where the print page number comes from (~pagenum~ in
+  DTBook, ~epub:type="pagebreak"~ in HTML5), into the same named string.
+- A standard sheet selects on the element names DTBook and HTML5
+  share, so one sheet serves both. Where a standard needs a rule for
+  an element only one vocabulary has, it goes into a small sheet for
+  that standard and format, imported beside the standard. That is the
+  exception.
+- The sheets grow as they are needed; none is written ahead of a book
+  that uses it. Each pair of format and standard shipped gets a fixture,
+  so a standard sheet that drifts towards one vocabulary is caught.
+- Other formats reach louis-typeset through pandoc's HTML5 output. The
+  README says how; it is a route, not the plan.
+
+Reading the input:
+
+- Input is parsed with xmloxide: ~.html~ and ~.htm~ with the HTML5
+  parser, anything else with the XML parser, with a command-line
+  option to choose. XML input stays strict.
+- Selectors match each parser's tree as CSS Selectors says, with no
+  rule of louis-typeset's own: an attribute is matched by its namespace
+  and local name, as the parser left them. A stylesheet meant for both
+  parsers names both forms:
+
+  #+begin_src css
+  @namespace epub "http://www.idpf.org/2007/ops";
+  [epub|type~=pagebreak], [epub\:type~=pagebreak] { display: none }
+  #+end_src
+- ~@namespace~ is supported, for prefixes and a default namespace.
+  Without it ~epub:type~ cannot be selected in EPUB3 read as XML, so it
+  comes before the parser changes.
+- The HTML standard's parser creates every HTML element in the XHTML
+  namespace, ~http://www.w3.org/1999/xhtml~, though HTML source never
+  declares it: in a browser ~document.body.namespaceURI~ is that URI.
+  xmloxide's HTML5 parser leaves the namespace of HTML elements empty
+  and sets one only on SVG and MathML elements. louis-typeset fills it
+  in: in a document from the HTML5 parser, an element with no namespace
+  is read as being in the XHTML namespace. This follows the standard
+  rather than departing from it. Without it, a stylesheet with
+  ~@namespace url(http://www.w3.org/1999/xhtml)~ would match XHTML
+  input but nothing in HTML5 input. The gap is to be reported to
+  xmloxide, and the workaround goes once it is fixed there.
+
+*** Positive Consequences
+
+- A formatting standard is mostly one sheet, for DTBook and HTML5
+  alike.
+- DTBook is read as it is, with nothing lost to a conversion: producer
+  notes, sidebars and line groups keep their elements.
+- HTML from eBraille, pandoc and the web is read without a step through
+  XHTML.
+- Browser devtools can check a stylesheet's selectors on HTML5 input,
+  since they match the tree a browser builds.
+- xmloxide's tree can be changed, so the contents list of ADR-0002
+  needs no tree of louis-typeset's own.
+
+*** Negative Consequences
+
+- A new dependency, xmloxide, in place of roxmltree. The box tree and
+  the stages after it refer to elements by ~NodeId~ only, so they change
+  little; a thin ~Node~ type over ~&Document~ and ~NodeId~ is needed only
+  where a node handle is, in selector matching (~css.rs~) and the
+  cascade (~style.rs~ and the walk in ~boxes.rs~). How conformant its
+  HTML5 parser is, and how it reports XML errors, is not checked yet.
+- Keeping a standard sheet to the shared element names is a discipline
+  of whoever writes it, checked by the fixtures, not by the code.
+- Two format bases to keep in step where they mean the same thing.
+- The HTML5 parser repairs malformed input without telling; a broken
+  document can come out as odd braille rather than an error.
+- A stylesheet meant for both parsers selects ~table tr~ rather than
+  ~table > tr~, because of the inserted ~tbody~, and names a prefixed
+  attribute twice, as ~[epub|type]~ and ~[epub\:type]~.
+- A format pandoc converts loses what HTML has no element for; whether
+  pandoc keeps an empty ~<span epub:type="pagebreak">~ is not checked.
+
+** Pros and Cons of the Options
+
+*** 1. XML and HTML5, base sheets for DTBook and HTML5
+
+See the decision outcome. Two ways to let one selector match
+~epub:type~ under both parsers were set aside, as each is a rule of
+louis-typeset's own on top of CSS:
+
+- When reading XML, also match an attribute in the ops namespace by
+  the name ~epub:type~, so ~[epub\:type]~ matches both.
+- When reading HTML5, put a prefixed attribute such as ~epub:type~ in
+  its namespace, so ~[epub|type]~ matches both.
+
+A stylesheet written to either would behave differently in a browser,
+in an EPUB reading system and in the DAISY Pipeline.
+
+- Good, because both vocabularies that matter are read as they are.
+- Good, because ~@import~ keeps the standards to one sheet each, mostly.
+- Good, because the Pipeline's ~dtbook-to-pef~ and ~html-to-pef~ take
+  the same two inputs.
+- Bad, because there are two format bases, and the HTML5 parser is a
+  new dependency.
+
+*** 2. HTML5 only
+
+The previous version of this record. DTBook is converted to EPUB3 with
+the Pipeline's ~dtbook-to-epub3~ before louis-typeset.
+
+- Good, because there is one format base.
+- Good, because pandoc, the Pipeline and eBraille all produce it.
+- Bad, because DTBook, one of the two inputs that matter, is read only
+  after a conversion by another tool.
+- Bad, because the conversion loses what HTML has no element for:
+  producer notes, sidebars, abbreviation expansions, finer table
+  structure, unless they are kept in ~class~ or ~epub:type~.
+
+*** 3. pandoc's JSON AST
+
+- Good, because it is exactly what pandoc's readers produce, with
+  nothing lost to a writer.
+- Bad, because CSS selects on a tree of elements; the AST would have to
+  be turned into one, which is what pandoc's HTML writer does already.
+- Bad, because DTBook and eBraille do not go through pandoc.
+
+*** 4. XML only, a stylesheet per vocabulary and standard
+
+- Good, because nothing changes.
+- Bad, because HTML5 that is not well-formed XML cannot be read.
+- Bad, because without layering each standard is written again for
+  each vocabulary.
+
+** Links
+
+- Builds on [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][louis-rs ADR-0017]]
+- Related to [[file:0001-stylesheets-from-liblouisutdml-and-pipeline.org][ADR-0001]]
+- [[file:0002-contents-list-generated-from-headings.org][ADR-0002]] changes the document on xmloxide's tree
+- [[https://pandoc.org/MANUAL.html][pandoc manual]], readers and writers
+- [[https://www.w3.org/TR/epub-ssv-11/][EPUB 3 Structural Semantics Vocabulary]], ~pagebreak~
+- [[https://html.spec.whatwg.org/multipage/parsing.html][HTML Standard, parsing HTML documents]]
+- [[https://www.w3.org/TR/css3-namespace/][CSS Namespaces]] and [[https://www.w3.org/TR/selectors-4/#attribute-selectors][Selectors 4, attribute selectors]]
+- [[https://crates.io/crates/xmloxide][xmloxide]]
