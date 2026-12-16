@@ -1,0 +1,311 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* ACCEPTED ADR-0005: Tables in aligned columns, row by row when they do not fit
+- Deciders :: CE
+- Date :: [2026-12-16 Wed]
+
+Technical Story: not scheduled; to be built when a book needs it.
+[[file:../Limitations.md][doc/Limitations.md]] lists tables with aligned columns as left out, and
+the base stylesheets lay every table out row by row.
+
+** Context and Problem Statement
+
+A table is laid out row by row now: each row is a paragraph of its
+cells with ~"; "~ between them. That takes no more than CSS rules, and
+it suits a table too wide for the page. A small table reads better in
+columns, where a finger can follow a column down, and BANA allows the
+row by row form only where columns do not work.
+
+A braille line has some 28 to 40 cells, so many tables do not fit in
+columns. How does a stylesheet ask for columns, how wide are they, and
+what becomes of a table that does not fit?
+
+*** What BANA asks for
+
+[[https://brailleauthority.org/formats/2016manual-web/section11.html][Braille Formats 2016, section 11]]:
+
+- Columns are as wide as their widest entry or heading, with two blank
+  cells between them (§11.2.5). Widths may differ from page to page.
+- A heading, a row heading or an entry takes at most two lines
+  (§11.4.1, §11.5.1, §11.6.1). A table that needs more takes another
+  format.
+- An entry's second line is indented by two cells (§11.6.1a).
+- Below the headings, a separation line as wide as the column: dot 5,
+  then dots 25 (§11.4.2). Headings end on the same line (§11.4.1d).
+- Guide dots (dot 5) fill up short entries and stand for empty ones
+  (§11.6.1f, §11.6.4).
+- Entries begin on the line the row heading ends on (§11.5.2).
+- A page ends between rows if possible (§11.2.6d), and a table
+  continued on a new page repeats its column headings (§11.4.4).
+- A row may be on the last line if it stays clear of the three blank
+  cells before the page number (§11.2.6e), the test of [[file:0003-page-number-on-a-line-of-text.org][ADR-0003]].
+- For wide tables: facing pages, vertical division, interchanged
+  columns and rows, listed, linear and stairstep formats
+  (§11.13-11.18). Linear (§11.17) is nearly what we do now.
+
+*** Prior art
+
+- SBS's [[https://github.com/sbsdev/dtbook2sbsform][dtbook2sbsform]] writes each table three times: row by row, in
+  columns, and in columns with rows and columns exchanged. A column is
+  as wide as its widest cell, two blank cells follow it, heading rows
+  are underlined with dots 25, and short cells are filled up with
+  dots 3. It does not wrap cells or look at the page width.
+- SBS's DAISY Pipeline module lays tables out row by row only.
+- The DAISY Pipeline turns ~display: table~ into an OBFL table, with
+  ~-obfl-table-col-spacing~ between columns. To fall back to a list, a
+  stylesheet describes several layouts with
+  ~:-obfl-alternate-scenario()~ and gives each a cost; the cheapest is
+  taken.
+- Dotify, which lays that table out, starts with every column at the
+  full width and takes cells away one at a time, from the column where
+  it costs least, laying the table out for each try. Words that do not
+  fit are cut, at a high cost.
+
+** Decision Drivers
+
+- A table should never come out unreadable because it is wide: no cut
+  words, nothing beyond the margin.
+- Standard CSS where it has the words.
+- Stages are pure, the box tree is built once, and a run is the unit
+  of translation.
+- SBS and BANA both want columns for small tables.
+- A transcriber should be able to tell why a table came out as it did.
+
+** Considered Options
+
+What happens to a table that does not fit:
+
+1. The stylesheet decides for each table; one that does not fit gets a
+   warning
+2. Columns where they fit, otherwise row by row
+3. Several layouts in the stylesheet, the cheapest taken, as in the
+   Pipeline
+
+How columns get their widths:
+
+- A. A crate, such as ~tabled~
+- B. The natural widths, narrowed as far as entries of two lines allow
+- C. A search for the lowest cost, as in Dotify
+
+** Decision Outcome
+
+Chosen options: "2" and "B". 2, because it makes every table readable
+without the stylesheet knowing how wide each one is. B, because it is
+BANA's rule, and its result can be explained in a sentence.
+
+*** The stylesheet
+
+#+begin_src css
+table { display: table; border-spacing: 2 }
+thead { display: table-header-group }
+tbody { display: table-row-group }
+tfoot { display: table-footer-group }
+tr { display: table-row; margin-left: 2; text-indent: -2 }
+td, th { display: table-cell; -louis-cell-separator: "; " }
+thead th { border-bottom: ⠒ }
+#+end_src
+
+- These rules go in ~css/html.css~ and ~css/dtbook.css~, so columns
+  are the default.
+- ~display: table~ asks for columns where they fit. With ~display:
+  block~ on the table it is always row by row.
+- ~border-spacing~ is the number of blank cells between columns.
+- ~-louis-cell-separator~ is the text before a cell, other than the
+  first in its row, when the row is laid out as a paragraph. It
+  replaces ~* + td::before~, as generated content would be there in
+  columns too. BANA's colon after the first column is
+  ~td:nth-child(2) { -louis-cell-separator: ": " }~.
+- ~margin-left~ and ~text-indent~ of a row apply to the row as a
+  paragraph, and to each cell inside its column, so that second lines
+  are indented by two cells in both. CSS gives a row no margin; this
+  is our reading.
+- ~border-bottom~ on a cell is a line as wide as the column,
+  ~-louis-underline~ one as wide as the text. Both are there already
+  for blocks. They go below the tallest cell of the row. Row by row a
+  cell is inline, and has neither.
+- Borders of rows and row groups count only row by row. In columns
+  they are left out, as CSS does where cells have ~border-spacing~. A
+  sheet can so have one kind of line for each layout.
+- ~text-align: right~ on a cell lines up numbers.
+
+For SBS, ~css/book.css~ changes the separator and the lines. Row by row
+they are those of SBS's Pipeline module, as now; in columns, those of
+dtbook2sbsform:
+
+#+begin_src css
+td, th { -louis-cell-separator: " ⠒⠒ " }
+tbody, tfoot { border-top: ⠒ }
+thead th { border-bottom: none; -louis-underline: ⠒ }
+#+end_src
+
+*** Box tree and translation
+
+- ~boxes.rs~ builds a table both ways: as rows of cells, each cell a
+  block, and as the blocks it makes now, one run per row. ~Content~
+  gets a third kind, a table holding the two.
+- Both are translated. A row as a paragraph has to be one run:
+  ~en-ueb-g2.ctb~ translates "; " by itself with a grade 1 indicator,
+  which it does not have after a word. Joining translated cells would
+  be wrong braille.
+- Nothing becomes a new fact: ~flow~ knows the width, and picks one of
+  the two. Marks come only from the one it picks.
+
+*** Widths
+
+In a new module, ~table.rs~, called from ~flow.rs~:
+
+1. A column's natural width is that of its widest cell on one line.
+   If the columns and the spacing fit, these are the widths.
+2. Otherwise a column's least width is the smallest at which each of
+   its cells takes at most two lines and no word is cut. If even the
+   least widths do not fit, the table is laid out row by row, with a
+   warning.
+3. In between, the widest column that can still be narrowed gives up
+   a cell, the first of several equally wide, until the table fits.
+
+Cells are broken into lines by ~flow~'s own line breaking, so they
+keep hyphenation points and leaders, and contractions are never split.
+The widths hold for the whole table, not for each page as in BANA,
+since ~flow~ does not know where pages end.
+
+*** The warning
+
+It goes where the other warnings go, to standard error, and not into
+the book: one line for each table that does not fit, such as
+
+: table "Fünf Länder im Vergleich": too wide for columns, laid out row by row
+
+The name is the table's caption, or else its ~id~, or else the text of
+its first cell. ~flow~ returns no warnings today; it will return them
+next to its lines, as ~translate~ does, and ~typeset~ passes on those
+of the last pass. A table with ~display: block~ gives none, so a
+transcriber who has looked at a table can silence it that way.
+
+A note to the reader, as BANA asks for a changed format, is the
+transcriber's to write.
+
+*** Rows and pages
+
+- A row's lines are its cells' lines side by side, each padded to its
+  column. A line carries the marks of all its cells, from left to
+  right. Its lines are kept together.
+- Such a line has no ~Origin~, so it cannot be broken again for a
+  shared last line; if it does not fit there, the row goes to the next
+  page, as BANA asks.
+- The rows of a ~table-header-group~ are repeated when the table goes
+  on on a new page. Each line of the table's body shares the header's
+  lines through an ~Rc~; ~paginate~ puts them first on a page that
+  starts with such a line, and has that much less room. Their marks
+  are not repeated.
+- ~colspan~ and ~rowspan~ are read from the attributes, which HTML and
+  DTBook name alike. A spanning cell is laid over the columns it
+  covers and does not count for their widths; if it needs more than
+  two lines there, the table goes row by row. Row by row, its text is
+  repeated for each column it covers, as dtbook2sbsform does, so that
+  cells can be counted.
+
+*** In steps
+
+1. Columns, the fallback, the separator, borders below headings.
+   Useful by itself.
+2. Repeated headings.
+3. ~colspan~ and ~rowspan~. Until then, a table that has them goes row
+   by row, as now.
+4. Guide dots, by a property naming their cell, such as
+   ~-louis-guide-dots: ⠐~. A ~leader()~ will not do: it would be there
+   row by row too.
+
+*** Left out
+
+- BANA's dot 5 at the start of the separation line, as a border is one
+  cell repeated, and its rule that entries begin where the row heading
+  ends (§11.5.2).
+- Exchanging rows and columns, dividing a table, facing pages. They
+  need a transcriber's judgement and note.
+- The listed format, each entry with its column heading. It is a change
+  to the document, as a generated contents list is ([[file:0002-contents-list-generated-from-headings.org][ADR-0002]]), and
+  would have a record of its own.
+
+*** Positive Consequences
+
+- Small tables come out in columns, and wide ones stay readable.
+- The rows that exist now become the fallback, and are not thrown
+  away.
+- Mostly standard CSS, with one new property in the first step.
+- The number of passes does not change.
+
+*** Negative Consequences
+
+- Tables are translated twice, and a warning about an undefined
+  character in one could come twice unless it is made unique.
+- Two tables in a book can look different because one is a cell too
+  wide. A stylesheet that wants them alike sets ~display: block~.
+- ~flow~ returns warnings, so its callers and its fixtures change.
+- A book with many wide tables gives many warnings.
+- A sheet that sets the separator with ~* + td::before~, as
+  ~css/book.css~ does, has to change.
+- ~Line~ and ~paginate~ learn about repeated headings.
+- The limit of two lines is BANA's, and fixed until another authority
+  needs a different one.
+
+** Pros and Cons of the Options
+
+*** 1. The stylesheet decides for each table
+
+For instance ~table.wide { display: block }~.
+
+- Good, because it is the least code, and nothing is decided behind
+  the transcriber's back.
+- Bad, because sources do not say which tables are wide, and it
+  depends on the braille table and the page size.
+- Bad, because a table nobody looked at has cut words.
+
+Option 2 still allows it.
+
+*** 2. Columns where they fit, otherwise row by row
+
+See the decision outcome.
+
+- Good, because it needs nothing from the source.
+- Good, because the choice depends only on the width, which ~flow~
+  has.
+- Bad, because each table is built and translated both ways.
+
+*** 3. Several layouts, the cheapest taken
+
+- Good, because any number of layouts can compete, and a stylesheet
+  can weigh length against clarity.
+- Good, because the Pipeline has it.
+- Bad, because each layout needs a cascade of its own, as the
+  selectors depend on the layout.
+- Bad, because costs are hard to write, and the result hard to
+  foresee.
+
+*** A. A crate, such as ~tabled~
+
+- Good, because borders, spans and padding are there.
+- Bad, because it takes finished strings and wraps them itself. It
+  knows nothing of hyphenation points, contractions, leaders or marks,
+  so we would break the lines first and leave it the padding.
+
+*** B. Natural widths, narrowed as far as two lines allow
+
+- Good, because it is BANA's rule, and short to write.
+- Bad, because it does not look for the fewest lines: narrowing a
+  different column can save some.
+
+*** C. A search for the lowest cost
+
+- Good, because it finds shorter tables.
+- Bad, because the whole table is laid out for every try.
+- Bad, because a small change in one cell can change every column.
+
+** Links
+
+- Builds on [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][louis-rs ADR-0017]]
+- Related to [[file:0003-page-number-on-a-line-of-text.org][ADR-0003]], for lines that can be broken again
+- [[https://brailleauthority.org/formats/2016manual-web/section11.html][BANA Braille Formats 2016, section 11]]
+- [[https://www.w3.org/TR/CSS22/tables.html][CSS 2.2, Tables]]
+- [[https://github.com/sbsdev/dtbook2sbsform][dtbook2sbsform]], ~xsl/dtbook2sbsform.xsl~ and ~xsl/table-utils.xsl~

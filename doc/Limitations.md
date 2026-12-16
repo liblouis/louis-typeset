@@ -29,7 +29,8 @@ liblouisutdml's manual suggests. Not yet:
 - Aligned columns. dtbook2sbsform makes each column as wide as its widest cell, two
   blank cells between them, underlines the heading row and fills up short cells with
   guide dots, and also gives the table with rows and columns exchanged. It does not
-  wrap cells, so what to do with a table wider than the page is open.
+  wrap cells. [ADR-0005](adr/0005-tables-in-aligned-columns.org) decides for
+  columns where they fit and rows otherwise.
 
 ## Out of scope
 
