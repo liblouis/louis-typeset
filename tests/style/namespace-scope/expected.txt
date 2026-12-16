@@ -1,0 +1,8 @@
+warning: imported.css: line 1: cannot parse a|p::before {
+warning: line 5: cannot parse @import "late.css";
+warning: line 7: cannot parse @namespace b url(urn:b);
+doc
+  p
+    p::before "own "
+    "text"
+    p::after " imported, any namespace"

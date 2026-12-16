@@ -48,7 +48,7 @@ pub fn from_rules(rules: &[PageRule]) -> (Vec<Contents>, Vec<String>) {
         }
         let mut headings = None;
         for d in rule.declarations() {
-            match (d.name(), css::parse_selectors(d.value())) {
+            match (d.name(), css::parse_selectors(d.value(), rule.namespaces())) {
                 ("headings", Some(selectors))
                     if selectors.iter().all(|s| s.pseudo_element().is_none()) =>
                 {

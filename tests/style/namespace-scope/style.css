@@ -1,0 +1,7 @@
+/* @namespace holds for its own sheet only, not for one it imports or is
+   imported by; it must come before rules other than @import, and @import before it */
+@import "imported.css";
+@namespace a url(urn:a);
+@import "late.css";
+a|p::before { content: "own " }
+@namespace b url(urn:b);

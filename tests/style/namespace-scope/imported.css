@@ -1,0 +1,2 @@
+a|p::before { content: "imported " }
+p::after { content: " imported, any namespace" }

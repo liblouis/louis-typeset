@@ -1,0 +1,21 @@
+warning: line 13: cannot parse x|p {
+html
+  p
+    p::before "default "
+    "xhtml"
+    p::after " any"
+  span
+    span::before "epub "
+    span::after " any type"
+  span
+    span::before "no namespace "
+    "plain type"
+    span::after " any type"
+  p
+    p::before "o "
+    "other"
+    p::after " any"
+  p
+    p::before "none "
+    "none"
+    p::after " any"

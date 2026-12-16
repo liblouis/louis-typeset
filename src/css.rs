@@ -11,6 +11,7 @@
 //! the pseudo-elements `::marker`, `::before` and `::after`.
 
 use std::borrow::Borrow;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::ptr::NonNull;
@@ -83,6 +84,8 @@ impl StyleRule {
 pub struct PageRule {
     name: String,
     prelude: String,
+    /// Those of the sheet the rule is in, for selectors in its declarations.
+    namespaces: Namespaces,
     declarations: Vec<Declaration>,
     at_rules: Vec<(String, Vec<Declaration>)>,
 }
@@ -103,10 +106,22 @@ impl PageRule {
         &self.declarations
     }
 
+    pub fn namespaces(&self) -> &Namespaces {
+        &self.namespaces
+    }
+
     /// The at-rules in the rule, each by name.
     pub fn at_rules(&self) -> &[(String, Vec<Declaration>)] {
         &self.at_rules
     }
+}
+
+/// The namespaces a stylesheet's `@namespace` rules declare, for its own selectors
+/// only, as CSS scopes them: not for the sheets it imports.
+#[derive(Debug, Clone, Default)]
+pub struct Namespaces {
+    default: Option<String>,
+    prefixes: BTreeMap<String, String>,
 }
 
 /// Reads a stylesheet that `@import` names, by its path.
@@ -136,16 +151,11 @@ fn parse_sheet(
     sheet: &mut (Vec<StyleRule>, Vec<PageRule>, Vec<String>),
 ) {
     let mut input = Parser::new(css);
-    // `@import` must come before all other rules.
-    let mut other_rules = false;
-    for rule in StyleSheetParser::new(&mut input, &mut TopLevel) {
+    let mut top = TopLevel::default();
+    for rule in StyleSheetParser::new(&mut input, &mut top) {
         let warnings = &mut sheet.2;
         match rule {
-            Ok(Rule::Import(url)) if other_rules => {
-                warnings.push(format!(
-                    "{prefix}@import {url} after other rules is ignored"
-                ));
-            }
+            Ok(Rule::Namespace) => {}
             Ok(Rule::Import(url)) => {
                 let target = normalize(&path.parent().unwrap_or(Path::new("")).join(&url));
                 if target == path || importing.contains(&target) {
@@ -163,7 +173,6 @@ fn parse_sheet(
                 }
             }
             Ok(Rule::Style(rule, nested)) => {
-                other_rules = true;
                 for name in nested {
                     warnings.push(format!(
                         "{prefix}{}: nested @{name} is not supported",
@@ -173,7 +182,6 @@ fn parse_sheet(
                 sheet.0.push(rule);
             }
             Ok(Rule::Page(rule)) => {
-                other_rules = true;
                 sheet.1.push(rule);
             }
             Err((_, source, location)) => warnings.push(format!(
@@ -208,11 +216,23 @@ enum Rule {
     Page(PageRule),
     /// The URL of an `@import`.
     Import(String),
+    /// An `@namespace`, already taken into the sheet's namespaces.
+    Namespace,
 }
 
 type Error = ParseError<SelectorParseErrorKind>;
 
-struct TopLevel;
+/// Parses a sheet's top-level rules, keeping the namespaces it declares. `@import`
+/// must come before all other rules and `@namespace` before all but `@import`; one
+/// that comes later is invalid, and reported as a rule that cannot be parsed.
+#[derive(Default)]
+struct TopLevel {
+    namespaces: Namespaces,
+    /// Whether an `@namespace` has come.
+    namespace_rules: bool,
+    /// Whether a rule other than `@import` and `@namespace` has come.
+    other_rules: bool,
+}
 
 impl<'i> QualifiedRuleParser<'i> for TopLevel {
     type Prelude = (String, SelectorList<Impl>);
@@ -221,7 +241,11 @@ impl<'i> QualifiedRuleParser<'i> for TopLevel {
 
     fn parse_prelude(&mut self, input: &mut Parser<'i>) -> Result<Self::Prelude, Error> {
         let start = input.position();
-        let selectors = SelectorList::parse(&SelectorParser, input, ParseRelative::No)?;
+        self.other_rules = true;
+        let parser = SelectorParser {
+            namespaces: &self.namespaces,
+        };
+        let selectors = SelectorList::parse(&parser, input, ParseRelative::No)?;
         Ok((input.slice_from(start).trim().to_string(), selectors))
     }
 
@@ -245,7 +269,8 @@ impl<'i> QualifiedRuleParser<'i> for TopLevel {
 }
 
 impl<'i> AtRuleParser<'i> for TopLevel {
-    /// The rule's name and its selector.
+    /// The rule's name and its prelude: the selector, the URL of an `@import`, or an
+    /// `@namespace`'s prefix (empty for the default) and URL, a space between.
     type Prelude = (String, String);
     type AtRule = Rule;
     type Error = SelectorParseErrorKind;
@@ -261,9 +286,18 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             input.expect_exhausted()?;
             return Ok((name, url));
         }
+        if name == "namespace" {
+            let prefix = input
+                .try_parse(|input| input.expect_ident_cloned())
+                .map_or(String::new(), |prefix| prefix.to_string());
+            let url = input.expect_url_or_string()?.to_string();
+            input.expect_exhausted()?;
+            return Ok((name, format!("{prefix} {url}")));
+        }
         if !["page", "volume", "-louis-contents"].contains(&name.as_str()) {
             return Err(input.new_error_for_next_token());
         }
+        self.other_rules = true;
         let start = input.position();
         while input.next().is_ok() {}
         Ok((name, input.slice_from(start).trim().to_string()))
@@ -275,13 +309,14 @@ impl<'i> AtRuleParser<'i> for TopLevel {
         _: &ParserState,
         input: &mut Parser<'i>,
     ) -> Result<Rule, Error> {
-        if name == "import" {
+        if name == "import" || name == "namespace" {
             return Err(input.new_error_for_next_token());
         }
         let (declarations, at_rules) = body(input);
         Ok(Rule::Page(PageRule {
             name,
             prelude,
+            namespaces: self.namespaces.clone(),
             declarations,
             at_rules,
         }))
@@ -289,13 +324,26 @@ impl<'i> AtRuleParser<'i> for TopLevel {
 
     fn rule_without_block(
         &mut self,
-        (name, url): (String, String),
+        (name, prelude): (String, String),
         _: &ParserState,
     ) -> Result<Rule, ()> {
-        if name == "import" {
-            Ok(Rule::Import(url))
-        } else {
-            Err(())
+        match name.as_str() {
+            "import" if self.other_rules || self.namespace_rules => Err(()),
+            "import" => Ok(Rule::Import(prelude)),
+            "namespace" if self.other_rules => Err(()),
+            "namespace" => {
+                self.namespace_rules = true;
+                let (prefix, url) = prelude.split_once(' ').ok_or(())?;
+                match prefix {
+                    "" => self.namespaces.default = Some(url.to_string()),
+                    _ => {
+                        let prefixes = &mut self.namespaces.prefixes;
+                        prefixes.insert(prefix.to_string(), url.to_string());
+                    }
+                }
+                Ok(Rule::Namespace)
+            }
+            _ => Err(()),
         }
     }
 }
@@ -390,10 +438,12 @@ impl<'i> RuleBodyItemParser<'i, Item, SelectorParseErrorKind> for Body {
     }
 }
 
-/// The selectors of the list `text`, as in a style rule's prelude.
-pub fn parse_selectors(text: &str) -> Option<Vec<Selector<Impl>>> {
+/// The selectors of the list `text`, as in a style rule's prelude, with the prefixes
+/// of `namespaces`.
+pub fn parse_selectors(text: &str, namespaces: &Namespaces) -> Option<Vec<Selector<Impl>>> {
     let mut input = Parser::new(text);
-    let list = SelectorList::parse(&SelectorParser, &mut input, ParseRelative::No).ok()?;
+    let parser = SelectorParser { namespaces };
+    let list = SelectorList::parse(&parser, &mut input, ParseRelative::No).ok()?;
     Some(list.slice().to_vec())
 }
 
@@ -516,11 +566,22 @@ impl ToCss for PseudoElement {
     }
 }
 
-struct SelectorParser;
+struct SelectorParser<'n> {
+    namespaces: &'n Namespaces,
+}
 
-impl<'i> selectors::Parser<'i> for SelectorParser {
+impl<'i> selectors::Parser<'i> for SelectorParser<'_> {
     type Impl = Impl;
     type Error = SelectorParseErrorKind;
+
+    fn default_namespace(&self) -> Option<CssString> {
+        self.namespaces.default.as_deref().map(CssString::from)
+    }
+
+    fn namespace_for_prefix(&self, prefix: &CssString) -> Option<CssString> {
+        let url = self.namespaces.prefixes.get(&prefix.0)?;
+        Some(CssString::from(url.as_str()))
+    }
 
     fn parse_pseudo_element(&self, name: &str) -> Result<PseudoElement, Error> {
         match name.to_ascii_lowercase().as_str() {

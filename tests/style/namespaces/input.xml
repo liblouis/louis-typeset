@@ -1,0 +1,7 @@
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+  <p>xhtml</p>
+  <span epub:type="pagebreak" title="1"/>
+  <span type="pagebreak">plain type</span>
+  <p xmlns="urn:other">other</p>
+  <p xmlns="">none</p>
+</html>

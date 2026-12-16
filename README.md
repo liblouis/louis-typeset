@@ -73,6 +73,12 @@ document state.
   rules, takes in the rules of another sheet, found relative to the importing one;
   the importing sheet's own rules come after them and so win at equal specificity.
   Media queries, `layer()` and `supports()` on `@import` are not supported
+- **Namespaces:** `@namespace epub url(http://www.idpf.org/2007/ops)` declares a
+  prefix for selectors such as `[epub|type~=pagebreak]` or `epub|switch`, and
+  `@namespace url(...)` a default namespace for type selectors; `|p` selects in no
+  namespace, `*|p` in any. Without a default namespace a type selector matches in
+  any namespace. As in CSS, a declaration holds for its own sheet only, after
+  `@import` and before all other rules
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`), `margin-*`,
   `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of

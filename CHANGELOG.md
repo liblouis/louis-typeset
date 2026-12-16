@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   headings, as the DAISY Pipeline does: a nested list of links with a copy of each
   heading, first in the root element, styled, placed and filtered per volume with
   ordinary CSS (ADR-0002).
+- `@namespace` declares a default namespace and prefixes for selectors, such as
+  `[epub|type~=pagebreak]`, each for its own sheet, as CSS Namespaces specifies.
 - `-o`/`--output` writes to a file instead of standard output; without
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 

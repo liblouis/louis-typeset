@@ -1,7 +1,7 @@
 warning: house.css: @import ./base/../base/structure.css imports itself
 warning: base/structure.css: @import structure.css imports itself
 warning: @import missing.css: No such file or directory (os error 2)
-warning: @import late.css after other rules is ignored
+warning: line 5: cannot parse @import "late.css";
 doc
   h {display: block; margin-top: 1; margin-left: 4}
     "heading"

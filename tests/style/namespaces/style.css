@@ -1,0 +1,13 @@
+/* a default namespace applies to type selectors, not to attributes; a prefix
+   names a namespace, | no namespace, *| any; an undeclared prefix drops the rule */
+@namespace url(http://www.w3.org/1999/xhtml);
+@namespace epub "http://www.idpf.org/2007/ops";
+@namespace o url(urn:other);
+p::before { content: "default " }
+o|p::before { content: "o " }
+|p::before { content: "none " }
+*|p::after { content: " any" }
+[epub|type~=pagebreak]::before { content: "epub " }
+[type~=pagebreak]::before { content: "no namespace " }
+[*|type]::after { content: " any type" }
+x|p { display: none }
