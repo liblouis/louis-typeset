@@ -15,3 +15,4 @@ When you add a record or change its status, update its row in the table below to
 | [[file:0003-page-number-on-a-line-of-text.org][ADR-0003]] | Text shares the last line with the braille page number                     | ACCEPTED |
 | [[file:0004-html5-and-dtbook-input.org][ADR-0004]] | Read HTML5 as well as XML; ship stylesheets for DTBook and HTML5         | ACCEPTED |
 | [[file:0005-tables-in-aligned-columns.org][ADR-0005]] | Tables in aligned columns, row by row when they do not fit               | ONHOLD   |
+| [[file:0006-follow-braille-css.org][ADR-0006]] | Follow the Braille CSS specification, and extend it only with a prefix    | ACCEPTED |

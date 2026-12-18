@@ -34,6 +34,36 @@ liblouisutdml's manual suggests. Not yet:
   [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft has no
   tables yet, and the table values of `display` used here come from print CSS.
 
+## Braille CSS
+
+louis-typeset follows the
+[Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft of 29
+January 2021 ([ADR-0006](adr/0006-follow-braille-css.org)). Of what the draft defines,
+these are not supported yet:
+
+- **Boxes:** `padding-*`, `border-left` and `border-right`, the `margin`, `padding`
+  and `border` shorthands, `left` and `right`.
+- **Text:** `line-height`, `word-spacing`, `letter-spacing`, `hyphenate-character`,
+  `white-space: pre-wrap`, and `text-transform: none` for text that is braille
+  already.
+- **Counters and references:** `counter-set`, `@counter-style`, `target-string()`,
+  `target-text()`.
+- **Pages:** `@page :first` and `:blank`, `size: auto`, the `page` property on
+  elements, `:top-of-page`, and `string()`'s `start-except-last`,
+  `last-except-start`, `page-` and `spread-` keywords.
+- **Volumes:** `@volume:last` and `:nth()`, the `volume` property,
+  `volume-break-before`, `-after` and `-inside`.
+- **Flows:** `flow()`'s `document` and `volume` argument, `::alternate` and
+  `::duplicate`.
+- **Media:** `@media embossed`: any `@media` rule is dropped, with the rules in it.
+
+Where louis-typeset disagrees with the draft:
+
+- Tables use print CSS's `display` values and `border-spacing`; the draft has no
+  tables yet ([ADR-0005](adr/0005-tables-in-aligned-columns.org) is on hold).
+- `string(name, first-except)` is CSS GCPM's keyword, not the draft's.
+- `list-style-type` takes any string, where the draft allows a braille string only.
+
 ## Out of scope
 
 - Translating mathematics: that should be delegated to

@@ -1,0 +1,150 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* ACCEPTED ADR-0006: Follow the Braille CSS specification, and extend it only with a prefix
+- Deciders :: CE
+- Date :: [2026-12-18 Fri]
+
+Technical Story: [[https://github.com/liblouis/louis-typeset/issues/9][issue #9]] asked which CSS louis-typeset supports, and why
+~text-transform: italic~ is not print CSS. louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]] chose "a
+subset of braille CSS", but nothing in louis-typeset said which, nor
+what to do where the specification has nothing to say.
+
+** Context and Problem Statement
+
+louis-typeset reads braille CSS: properties and values that mean
+braille, lengths in cells and lines, ~text-transform~ naming
+translation modes. The [[https://braillespecs.github.io/braille-css/20210129/][Braille CSS]] specification (Unofficial Draft,
+29 January 2021) describes that language, and the DAISY Pipeline
+implements it. Its sections on selectors, the cascade, tables,
+footnotes, endnotes, generated lists and original pagination are
+placeholders, each an open issue.
+
+louis-typeset has grown features in those gaps: tables with print
+CSS's ~display: table~ values and ~border-spacing~ ([[file:0005-tables-in-aligned-columns.org][ADR-0005]]), contents
+lists by ~@-louis-contents~ ([[file:0002-contents-list-generated-from-headings.org][ADR-0002]]), the page number sharing the
+last line ([[file:0003-page-number-on-a-line-of-text.org][ADR-0003]]). Some are prefixed, some are not. Measured
+against the draft, louis-typeset agrees where it implements a feature,
+leaves much of the draft out, and disagrees in a few places (below).
+
+Which language does louis-typeset follow, how far, and how does it
+extend it?
+
+** Decision Drivers
+
+- Stylesheets should work in other braille CSS processors, the DAISY
+  Pipeline first, and theirs in louis-typeset, as far as the features
+  go.
+- A stylesheet author should be able to tell from a name whether a
+  feature is standard or louis-typeset's own.
+- An extension made without the specification may later clash with
+  what the specification decides.
+- Braille CSS is a draft; louis-typeset is a prototype. Neither should
+  wait for the other.
+
+** Considered Options
+
+- Follow the Braille CSS draft; extensions take a ~-louis-~ prefix;
+  gaps in the draft are taken to the draft
+- Print CSS where it has a property, braille CSS where it has not
+- Follow the DAISY Pipeline's dialect as implemented, ~-obfl-~
+  extensions included
+- An own dialect, close to braille CSS where convenient
+
+** Decision Outcome
+
+Chosen option: "Follow the Braille CSS draft", because it is the only
+one that keeps stylesheets portable and says where louis-typeset's own
+features begin.
+
+- *Reference.* The draft of 29 January 2021 is the reference until a
+  newer dated version replaces it. The README links it.
+- *Where the draft defines a feature*, louis-typeset implements it as
+  specified or not at all. A feature it leaves out is dropped with a
+  warning and listed in [[file:../Limitations.md][doc/Limitations.md]]. A deliberate deviation needs
+  a reason recorded there or in an ADR.
+- *Where the draft is ambiguous*, the DAISY Pipeline's reading is
+  followed, as ADR-0003 does for a margin box beside the text.
+- *Where the draft says nothing:*
+  - standard CSS with no braille meaning of its own is used as CSS has
+    it: ~@import~, ~@namespace~, Selectors Level 4;
+  - a new property, value, at-rule or pseudo-element takes the
+    ~-louis-~ prefix, as the draft allows for vendor extensions;
+  - a whole area the draft leaves open (tables, notes, generated
+    lists) is raised with the draft's editors at [[https://github.com/braillespecs/braille-css][braillespecs/braille-css]]
+    before louis-typeset settles its syntax. Until then a prototype
+    goes under ~-louis-~ names or stays on hold, as ADR-0005 does.
+
+*** Where louis-typeset disagrees with the draft today
+
+1. Tables use print CSS's unprefixed ~display~ values (~table~,
+   ~table-row~, ~table-cell~, ~table-header-group~, ~table-row-group~,
+   ~table-footer-group~) and ~border-spacing~; the draft has no tables.
+   ADR-0005 is on hold; the row by row rules of the base stylesheets
+   stay until the draft, or a ~-louis-~ syntax, replaces them.
+2. ~string(name, first-except)~ comes from CSS GCPM. The draft has
+   ~start-except-last~, ~last-except-start~ and the ~page-~ and
+   ~spread-~ keywords instead.
+3. ~list-style-type~ takes any string and translates it; the draft
+   allows a braille string only.
+4. ~@media~ is rejected, so the rules of a sheet inside
+   ~@media embossed~, as the draft and many Pipeline sheets have them,
+   are lost.
+
+These are to be brought in line, or kept with a recorded reason.
+
+*** Positive Consequences
+
+- A name says whether a feature is standard: unprefixed means the
+  draft or CSS, ~-louis-~ means louis-typeset.
+- Pipeline stylesheets carry over as far as the features go, and the
+  differences are listed in one place.
+- Gaps found here can improve the draft rather than fork it.
+
+*** Negative Consequences
+
+- Coordinating takes time: tables wait for it.
+- The draft is unofficial and dated 2021; its open issues may be
+  settled differently by the editors, or not at all.
+- The disagreements above need work or a recorded reason each.
+
+** Pros and Cons of the Options
+
+*** Follow the Braille CSS draft
+
+- Good, because stylesheets are portable to and from the Pipeline.
+- Good, because the prefix marks louis-typeset's own features.
+- Bad, because the draft has gaps louis-typeset needs filled, and
+  filling them takes coordination.
+
+*** Print CSS where it has a property
+
+- Good, because HTML authors know the names, such as ~display: table~.
+- Bad, because print CSS's values mean print: ~text-transform~,
+  ~font-style~ and lengths in ~em~ have no braille meaning, so the
+  same name would mean different things by property.
+- Bad, because it disagrees with the draft wherever the two overlap.
+
+*** The DAISY Pipeline's dialect
+
+- Good, because it is implemented and used for real books.
+- Bad, because its ~-obfl-~ extensions are tied to OBFL and Dotify,
+  which louis-typeset does not use.
+- Bad, because an implementation changes without a document to follow.
+
+*** An own dialect
+
+- Good, because nothing needs coordinating.
+- Bad, because stylesheets would not carry over, and authors would
+  learn yet another language; liblouisutdml's configuration files are
+  what louis-typeset is meant to replace.
+
+** Links
+
+- Braille CSS, Unofficial Draft 29 January 2021:
+  https://braillespecs.github.io/braille-css/20210129/
+- Its repository and issues: https://github.com/braillespecs/braille-css
+- louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]], which chose braille CSS
+- Puts on hold [[file:0005-tables-in-aligned-columns.org][ADR-0005]]
+- What is left out: [[file:../Limitations.md][doc/Limitations.md]], section "Braille CSS"
