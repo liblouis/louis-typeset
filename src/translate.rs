@@ -23,6 +23,11 @@
 //! forced line breaks is translated in a call of its own, and each forced line break
 //! becomes a blank cell, where a line always breaks.
 //!
+//! A zero width space (U+200B) is removed before translation, and a line may break
+//! where it was, with no cell for it, as Braille CSS has it: unless a rule translates
+//! across it, as for a hyphenation point, or a space beside it is a break point
+//! already.
+//!
 //! A reference becomes its number, the page its target is on or the volume, as far as
 //! it is known, else nothing; it is translated with the text around it. A leader becomes
 //! one cell in the braille, a placeholder that line breaking expands.
@@ -48,6 +53,9 @@ use crate::style::{Hyphens, Reference, Styles, label};
 const LEADER: u32 = 0xF0000;
 
 const SOFT_HYPHEN: char = '\u{AD}';
+
+/// A place a line may break, with no cell of its own, as Braille CSS has it.
+const ZERO_WIDTH_SPACE: char = '\u{200B}';
 
 /// The hyphenation dictionaries, by `xml:lang` value.
 type Dictionaries = BTreeMap<String, Standard>;
@@ -255,8 +263,12 @@ fn dictionary(lang: &str) -> Option<Standard> {
 
 /// Whether `text` is braille already: braille cells and white space only.
 fn is_braille(text: &str) -> bool {
-    text.chars()
-        .all(|c| c.is_whitespace() || c == SOFT_HYPHEN || ('\u{2800}'..='\u{28FF}').contains(&c))
+    text.chars().all(|c| {
+        c.is_whitespace()
+            || c == SOFT_HYPHEN
+            || c == ZERO_WIDTH_SPACE
+            || ('\u{2800}'..='\u{28FF}').contains(&c)
+    })
 }
 
 /// A warning per element name with `text-transform: none` and text that is not braille.
@@ -334,6 +346,8 @@ fn translate_run(
     let mut leaders = Vec::new();
     // The characters of `text` that are forced line breaks.
     let mut forced = BTreeSet::new();
+    // Before which characters of `text` a zero width space was.
+    let mut zero_width = BTreeSet::new();
     // The characters of `text` that are braille already, kept as they are.
     let mut kept = BTreeSet::new();
     for inline in run {
@@ -362,7 +376,9 @@ fn translate_run(
         let style = styles.of(segment.node(), segment.pseudo());
         let start = owners.len();
         for c in segment_text.chars() {
-            if c == SOFT_HYPHEN {
+            if c == ZERO_WIDTH_SPACE {
+                zero_width.insert(owners.len());
+            } else if c == SOFT_HYPHEN {
                 if style.hyphens() != Hyphens::None {
                     soft.insert(owners.len());
                 }
@@ -440,7 +456,7 @@ fn translate_run(
     let chars: Vec<char> = text.chars().collect();
     let space = |i: usize| chars.get(i) == Some(&' ') && !forced.contains(&i);
     let leader_before = |i: usize| leaders.iter().any(|&(l, _)| l == i);
-    let breaks = chars
+    let mut breaks: Vec<(Range<usize>, bool)> = chars
         .iter()
         .enumerate()
         .filter(|&(i, _)| {
@@ -454,6 +470,18 @@ fn translate_run(
         .map(|(i, _)| (start(at(i))..end(at(i + 1)), forced.contains(&i)))
         .filter(|(space, forced)| *forced || !space.is_empty())
         .collect();
+    // A zero width space is a break point with no cells, where its neighbours start
+    // their own braille, but not beside a space or a forced line break, which are
+    // break points already.
+    let white = |i: usize| chars[i] == ' ';
+    breaks.extend(
+        zero_width
+            .iter()
+            .filter(|&&i| 0 < i && i < chars.len())
+            .filter(|&&i| starts_own(i) && !white(i) && !white(i - 1))
+            .map(|&i| (start(at(i))..start(at(i)), false)),
+    );
+    breaks.sort_by_key(|(space, _)| space.start);
     let mut hyphens: Vec<usize> = points
         .into_iter()
         .filter(|&i| starts_own(i))

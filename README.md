@@ -153,6 +153,8 @@ document state.
 - **Hyphenation:** `hyphens` (`none`, `manual`, `auto`), by `xml:lang`, with
   embedded TeX patterns; `hyphenate-character` (a cell, or `auto` for the
   translation of a hyphen)
+- **Line breaks:** a line may break at a zero width space (U+200B), which has no
+  cell, unless a translation rule spans it
 - **Pages:** `@page` with `size`, `margin-top`, `margin-bottom` and the margin boxes
   `@top-*` and `@bottom-*`; their `content` takes `counter(page)`,
   `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right`,

@@ -1,0 +1,5 @@
+/* a zero width space has no cell, and a line may break there, but not where a rule
+   translates across it (ph is one cell); beside a space it changes nothing; in
+   braille text under text-transform: none, every one is a break point */
+p { display: block; margin-bottom: 1 }
+p.braille { text-transform: none }

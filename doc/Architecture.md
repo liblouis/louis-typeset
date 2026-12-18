@@ -118,7 +118,7 @@ leader, or an anchor. A run is the unit of translation. `Block` is generic over 
 type, so `map_runs` turns a tree of runs into a tree of `Braille` without rebuilding it.
 
 **`Braille`.** A translated run: its cells, and positions into them: the ranges of the
-spaces a line may break at, the hyphenation points, the anchors and the leaders. Line
+spaces a line may break at (empty for a zero width space), the hyphenation points, the anchors and the leaders. Line
 breaking works on these positions, not on blank cells, since a blank cell is not
 necessarily a word gap.
 

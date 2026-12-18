@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- A line may break at a zero width space (U+200B), which gives no blank cell
+  any more, as Braille CSS has it (#4).
 - `volume-break-before`, `volume-break-after` and `volume-break-inside`: forced,
   preferred and avoided volume breaks.
 - `@volume:last` and `@volume:nth(<n>)`: lengths and `@begin`/`@end` for the last
