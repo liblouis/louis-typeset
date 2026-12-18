@@ -163,6 +163,9 @@ document state.
   broken again, shorter
 - **Breaks:** `page-break-before`, `page-break-after` (`always`, `avoid`, `left`,
   `right`), `page-break-inside: avoid`, `orphans`, `widows`
+- **Named pages:** `page: <name>` puts a block on pages of that name, styled by
+  `@page <name>` with its own size, margins and margin boxes; a change of page starts
+  a page, and `auto` is the page of the nearest ancestor with one
 - **Named strings:** `string-set` (print page numbers in the margin), and
   `string(name, ...)` with `first`, `start`, `last`, `start-except-last` and
   `last-except-start`, each also with `page-` before it

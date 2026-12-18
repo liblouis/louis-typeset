@@ -158,6 +158,9 @@ pub struct Style {
     flow: Option<String>,
     /// `-louis-references: volume`.
     references_in_volume: bool,
+    /// The named page the element goes on, `None` for the unnamed one. Its used value,
+    /// so inherited: `auto` takes the parent's.
+    page: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -405,6 +408,11 @@ impl Style {
         self.references_in_volume
     }
 
+    /// The named page the element goes on, `None` for the unnamed one.
+    pub fn page(&self) -> Option<&str> {
+        self.page.as_deref()
+    }
+
     /// The style an element starts from: the inherited properties of its parent, the
     /// initial values of the others.
     fn inherit(parent: &Style) -> Style {
@@ -454,6 +462,8 @@ enum Declaration {
     CounterReset(Vec<(String, i32)>),
     CounterSet(Vec<(String, i32)>),
     CounterIncrement(Vec<(String, i32)>),
+    /// `None` for `auto`.
+    Page(Option<String>),
 }
 
 impl Declaration {
@@ -589,6 +599,13 @@ impl Declaration {
                 },
             }),
             "counter-reset" => Declaration::CounterReset(counters(value, 0)?),
+            "page" => Declaration::Page(match value {
+                "auto" => None,
+                name if !name.is_empty() && !name.contains(char::is_whitespace) => {
+                    Some(name.to_string())
+                }
+                _ => return None,
+            }),
             "counter-set" => Declaration::CounterSet(counters(value, 0)?),
             "counter-increment" => Declaration::CounterIncrement(counters(value, 1)?),
             _ => return None,
@@ -630,6 +647,7 @@ impl Declaration {
             Declaration::CounterReset(v) => style.counter_reset = v,
             Declaration::CounterSet(v) => style.counter_set = v,
             Declaration::CounterIncrement(v) => style.counter_increment = v,
+            Declaration::Page(v) => style.page = v,
         }
     }
 }
@@ -933,7 +951,7 @@ struct Rule {
 pub struct Stylesheet {
     rules: Vec<Rule>,
     page: Page,
-    /// The pages that volumes' areas name, by name.
+    /// The named pages, those of `@page` rules with a name or that volumes' areas name.
     named: BTreeMap<String, Page>,
     volumes: Volumes,
     /// The contents lists to generate.
@@ -975,9 +993,18 @@ impl Stylesheet {
         warnings.extend(volume_warnings);
         let (contents, contents_warnings) = contents::from_rules(&page_rules);
         warnings.extend(contents_warnings);
-        // Their warnings are those of `page`'s rules and of their own.
-        let named = volumes
-            .page_names()
+        // The pages that volumes' areas or elements name, those with an `@page` rule of
+        // their own: the others are the page of `@page`. Their warnings are those of
+        // `page`'s rules and of their own.
+        let ruled = page_rules
+            .iter()
+            .filter(|rule| rule.name() == "page")
+            .filter_map(|rule| rule.prelude().split(':').next())
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        let names: BTreeSet<&str> = volumes.page_names().chain(ruled).collect();
+        let named = names
+            .into_iter()
             .map(|name| {
                 (
                     name.to_string(),
@@ -1044,6 +1071,10 @@ impl Stylesheet {
             if !style.text_transform.contains(keyword) {
                 style.text_transform.push(keyword.clone());
             }
+        }
+        // `auto` is the page of the nearest ancestor with a name
+        if style.page.is_none() {
+            style.page = parent.page.clone();
         }
         style
     }
@@ -1386,6 +1417,9 @@ fn describe(style: &Style) -> String {
     }
     if style.avoid_break_inside {
         parts.push("page-break-inside: avoid".into());
+    }
+    if let Some(page) = &style.page {
+        parts.push(format!("page: {page}"));
     }
     if let Some(flow) = &style.flow {
         parts.push(format!("flow: {flow}"));

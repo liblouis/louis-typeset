@@ -48,8 +48,8 @@ these are not supported yet:
   already.
 - **Counters:** `@counter-style`.
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
-  `:first` and `:blank`, `size: auto`, the `page` property on
-  elements, `:top-of-page`, and `string()`'s `spread-` keywords.
+  `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`
+  keywords.
 - **Volumes:** `@volume:last` and `:nth()`, the `volume` property,
   `volume-break-before`, `-after` and `-inside`.
 - **Flows:** `flow()`'s `document` and `volume` argument, `::alternate` and

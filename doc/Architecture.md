@@ -75,7 +75,8 @@ input ────xmloxide───▶ Document ────┘                 
    the rest of its run, by `flow::rebreak` on the `Origin` the line carries, or
    carried to the next page. Margin boxes are filled from the page
    number, the volume and the named strings, and translated. Double-sided, a break to a
-   side inserts a blank page. Pagination returns the pages, which pages follow a forced
+   side inserts a blank page. Each page is of the named page of its first line, which
+   carries it from its block's `page`. Pagination returns the pages, which pages follow a forced
    break, and the facts: the page each target is on.
 7. **The fixpoint** (`page.rs`, `typeset`): steps 4 to 6 run again with the facts of the
    pass before, the first pass with none, until the facts no longer change, at most

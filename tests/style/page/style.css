@@ -1,0 +1,8 @@
+/* page: auto is the page of the nearest ancestor with one, the unnamed page at the
+   root; a later page: auto gives the parent's page back; a value of two words is
+   dropped */
+section, p { display: block }
+section { page: front }
+p.other { page: index }
+p.auto { page: index; page: auto }
+p.bad { page: two words }

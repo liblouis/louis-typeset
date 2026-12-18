@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- The `page` property: a block goes on pages of the named page, with that page's size,
+  margins and margin boxes, starting a page where the page changes.
 - `@page :blank`: margin boxes for a page left blank by a page break to a side, or
   after an odd number of front matter pages, double-sided.
 - `@page :first`: margin boxes for the first page of each volume, the first of its

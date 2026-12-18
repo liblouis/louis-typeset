@@ -1,0 +1,9 @@
+/* an element on a named page starts a page of that name, and so does the first
+   one after it on another page; siblings on the same page share pages. A named page
+   has its own size, margins and margin boxes, and its lines are as wide as it is; a
+   name without an @page rule is the page of @page, but still starts a page */
+@page { size: 12 4; margin-top: 1; @top-right { content: counter(page) } }
+@page wide { size: 16 3; margin-top: 1; @top-left { content: "wide" } }
+p, section { display: block }
+section.wide { page: wide }
+section.plain { page: plain }

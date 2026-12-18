@@ -19,6 +19,9 @@
 //! centered between the margins, and its marks, keeps and the marks of the lines
 //! after it are worked out again.
 //!
+//! A line also carries the named page it goes on, from its block's `page`, and is as
+//! wide as that page; a line on another page than the line before starts a page.
+//!
 //! A line also says whether a page may end after it. It may not inside a run where
 //! that leaves fewer than `orphans` lines of it before the break or fewer than `widows`
 //! after; inside a block with `page-break-inside: avoid`; and between a block with
@@ -71,6 +74,8 @@ pub enum Line {
         keep: bool,
         /// For a line of a run, where it comes from.
         origin: Option<Origin>,
+        /// The named page it goes on, `None` for the unnamed one.
+        page: Option<String>,
     },
     /// A forced page break: `Always`, `Left` or `Right`.
     PageBreak(PageBreak),
@@ -119,18 +124,25 @@ pub struct Origin {
 /// The fewest cells on either side of a hyphenation.
 const MIN_PART: usize = 2;
 
-/// The lines of `block`, `width` cells wide; `hyphen` ends a hyphenated line.
-pub fn flow(block: &Tree, styles: &Styles, width: usize, hyphen: &[char]) -> Vec<Line> {
+/// The lines of `block`, each as wide as `width` says for the named page it goes on;
+/// `hyphen` ends a hyphenated line.
+pub fn flow(
+    block: &Tree,
+    styles: &Styles,
+    width: &dyn Fn(Option<&str>) -> usize,
+    hyphen: &[char],
+) -> Vec<Line> {
     let settings = Settings {
-        width,
+        width: width(None),
         hyphen: hyphen.into(),
     };
-    resolve(layout(block, styles, &settings, 0, 0, false))
+    resolve(layout(block, styles, &settings, width, 0, 0, false))
 }
 
 enum Event {
-    /// A line, with its origin if it is a line of a run; a border has none.
-    Line(String, Option<Origin>),
+    /// A line, with its origin if it is a line of a run, a border having none, and the
+    /// named page it goes on.
+    Line(String, Option<Origin>, Option<String>),
     /// No page break between the line before and the line after.
     Keep,
     Marks(Marks),
@@ -138,22 +150,29 @@ enum Event {
     PageBreak(PageBreak),
 }
 
-/// `left` and `right` are the margins of the blocks around `block`, and `avoid`
-/// whether one of them has `page-break-inside: avoid`.
+/// `settings` are those of the blocks around `block`, which takes the width of its own
+/// named page from `width`; `left` and `right` are the margins of the blocks around
+/// `block`, and `avoid` whether one of them has `page-break-inside: avoid`.
 fn layout(
     block: &Tree,
     styles: &Styles,
     settings: &Settings,
+    width: &dyn Fn(Option<&str>) -> usize,
     left: usize,
     right: usize,
     avoid: bool,
 ) -> Vec<Event> {
     let style = styles.of(block.node(), block.pseudo());
+    let page = style.page().map(str::to_string);
+    let settings = &Settings {
+        width: width(style.page()),
+        ..settings.clone()
+    };
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
     let avoid = avoid || style.avoid_break_inside();
     let content = block.children().iter().flat_map(|content| match content {
-        Content::Block(child) => layout(child, styles, settings, left, right, avoid),
+        Content::Block(child) => layout(child, styles, settings, width, left, right, avoid),
         Content::Run(braille) => {
             let anchors = braille.anchors().iter();
             let run = Run {
@@ -181,9 +200,12 @@ fn layout(
                         let run = run.clone();
                         let origin = Origin { run, at, k, own };
                         let keep = keep.then_some(Event::Keep);
-                        [Event::Marks(marks), Event::Line(text, Some(origin))]
-                            .into_iter()
-                            .chain(keep)
+                        [
+                            Event::Marks(marks),
+                            Event::Line(text, Some(origin), page.clone()),
+                        ]
+                        .into_iter()
+                        .chain(keep)
                     })
                     .collect(),
             }
@@ -218,12 +240,12 @@ fn layout(
                 cell,
                 settings.width.saturating_sub(left + right),
             ));
-            Event::Line(cells.collect(), None)
+            Event::Line(cells.collect(), None, page.clone())
         })
     };
     // From the leftmost cell of text on the block's lines to the rightmost.
     let text = content.iter().filter_map(|event| match event {
-        Event::Line(cells, Some(_)) => Some(cells),
+        Event::Line(cells, Some(_), _) => Some(cells),
         _ => None,
     });
     let extent = text.fold(None, |extent: Option<(usize, usize)>, cells| {
@@ -233,7 +255,7 @@ fn layout(
     });
     let underline = style.underline().zip(extent).map(|(cell, (start, end))| {
         let cells = std::iter::repeat_n(BLANK, start).chain(std::iter::repeat_n(cell, end - start));
-        Event::Line(cells.collect(), None)
+        Event::Line(cells.collect(), None, page.clone())
     });
     let top = border(style.border_top())
         .into_iter()
@@ -268,7 +290,16 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             }
             Event::Keep => keep = page_break.is_none(),
             Event::Marks(set) => strings.extend(set),
-            Event::Line(text, origin) => {
+            Event::Line(text, origin, page) => {
+                // A line on another named page than the one before starts a page.
+                let last_page = lines.iter().rev().find_map(|line| match line {
+                    Line::Text { page, .. } => Some(page),
+                    Line::PageBreak(_) => None,
+                });
+                if last_page.is_some_and(|last| *last != page) {
+                    page_break = page_break.or(Some(PageBreak::Always));
+                    keep = false;
+                }
                 if let Some(Line::Text { keep: last, .. }) = lines.last_mut() {
                     *last = keep;
                 }
@@ -282,6 +313,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                     marks: Vec::new(),
                     keep,
                     origin: None,
+                    page: page.clone(),
                 };
                 lines.extend((0..margin).map(|_| blank()));
                 // The run's own marks come last.
@@ -295,6 +327,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                     marks,
                     keep: false,
                     origin,
+                    page,
                 });
                 (margin, page_break, keep) = (0, None, false);
             }
@@ -319,6 +352,7 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
     let Some(Line::Text {
         marks: first_marks,
         origin: Some(first),
+        page,
         ..
     }) = lines.first()
     else {
@@ -360,6 +394,7 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
                 marks,
                 keep,
                 origin: Some(Origin { run, at, k, own }),
+                page: page.clone(),
             }
         })
         .collect();
@@ -633,7 +668,7 @@ mod tests {
                 &|_| None,
             );
             let hyphen: Vec<char> = translator.translate("-").chars().collect();
-            crate::fixtures::ascii(&dump(&flow(&block, styles, 20, &hyphen)))
+            crate::fixtures::ascii(&dump(&flow(&block, styles, &|_| 20, &hyphen)))
         });
     }
 }

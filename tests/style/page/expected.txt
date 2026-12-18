@@ -1,0 +1,13 @@
+warning: p.bad: unsupported declaration page: two words
+doc
+  p {display: block}
+    "a"
+  section {display: block; page: front}
+    p {display: block; page: front}
+      "b"
+    p.other {display: block; page: index}
+      "c"
+    p.auto {display: block; page: front}
+      "d"
+  p.bad {display: block}
+    "e"

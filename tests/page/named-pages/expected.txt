@@ -1,0 +1,19 @@
+--- page
+          #A|
+A|
+|
+|
+--- page
+WIDE          #B|
+BBB CCC DDD EEE|
+F|
+--- page
+          #C|
+G|
+|
+|
+--- page
+          #D|
+H|
+|
+|
