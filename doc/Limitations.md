@@ -51,7 +51,7 @@ these are not supported yet:
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
   `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`
   keywords.
-- **Volumes:** `@volume:last` and `:nth()`, the `volume` property,
+- **Volumes:** `@volume:nth()`, the `volume` property,
   `volume-break-before`, `-after` and `-inside`.
 - **Flows:** `::alternate` and `::duplicate`. `flow(name)` without a second argument
   holds all the flow's elements, as `document`: the draft's default is not settled,

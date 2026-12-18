@@ -1,0 +1,23 @@
+warning: @volume: unsupported declaration color: red
+=== volume 1
+--- page
+V#A OF #B   #A|
+ONE|
+A|
+--- page
+V#A OF #B   #A|
+MORE|
+|
+=== volume 2
+--- page
+V#B OF #B   #B|
+TWO|
+B|
+--- page
+V#B OF #B   #C|
+THREE|
+C|
+--- page
+V#B OF #B   #A|
+THE END|
+|

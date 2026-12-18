@@ -23,6 +23,9 @@
 //!
 //! `@volume:first` applies to the first volume, over `@volume`: its lengths and its
 //! areas, for a title page or a full contents list in the first volume only.
+//! `@volume:last` applies to the last volume in the same way. A book of one volume is
+//! in both, the later rule winning, as in CSS. The split tries the fewest volumes
+//! first, so for each number of volumes it knows which one is last.
 
 use std::ops::Range;
 
@@ -32,6 +35,9 @@ use crate::css::PageRule;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Volumes {
     first: Settings,
+    last: Settings,
+    /// Of the one volume of a book in one, both the first and the last.
+    only: Settings,
     rest: Settings,
 }
 
@@ -119,8 +125,8 @@ impl Settings {
 
 impl Volumes {
     /// The volume settings the `@volume` rules give, later declarations winning and
-    /// those of `@volume:first` over the others for the first volume, with a warning
-    /// for everything not supported.
+    /// those of `@volume:first` and `@volume:last` over the others for the first and the
+    /// last volume, with a warning for everything not supported.
     pub fn from_rules(rules: &[PageRule]) -> (Volumes, Vec<String>) {
         let mut warnings = Vec::new();
         let rules: Vec<(String, &PageRule)> = rules
@@ -128,50 +134,69 @@ impl Volumes {
             .filter(|rule| rule.name() == "volume")
             .map(|rule| (rule.prelude().split_whitespace().collect(), rule))
             .collect();
-        let selected = |prelude: &'static str| {
-            rules
+        // The rules without a selector, then those with one of `selectors`, in order,
+        // with the warnings of the rules with a selector in `warn`, so that each rule
+        // gives its warnings once.
+        let mut cascade = |selectors: &[&str], warn: &[&str]| {
+            let plain = rules.iter().filter(|(p, _)| p.is_empty());
+            let selected = rules
                 .iter()
-                .filter(move |(p, _)| p == prelude)
-                .map(|(_, rule)| *rule)
+                .filter(|(p, _)| selectors.contains(&p.as_str()));
+            let mut ignored = Vec::new();
+            let mut settings = Settings::default();
+            for (prelude, rule) in plain.chain(selected) {
+                // with its warnings, unless another cascade gives them
+                settings = match warn.contains(&prelude.as_str()) {
+                    true => settings.read(rule, &mut warnings),
+                    false => settings.read(rule, &mut ignored),
+                };
+            }
+            settings
         };
-        let rest = selected("").fold(Settings::default(), |settings, rule| {
-            settings.read(rule, &mut warnings)
-        });
-        let first = selected(":first").fold(rest.clone(), |settings, rule| {
-            settings.read(rule, &mut warnings)
-        });
+        let rest = cascade(&[], &[""]);
+        let first = cascade(&[":first"], &[":first"]);
+        let last = cascade(&[":last"], &[":last"]);
+        let only = cascade(&[":first", ":last"], &[]);
         for (prelude, _) in rules
             .iter()
-            .filter(|(p, _)| !matches!(p.as_str(), "" | ":first"))
+            .filter(|(p, _)| !matches!(p.as_str(), "" | ":first" | ":last"))
         {
             warnings.push(format!(
-                "@volume {prelude}: volume selectors other than :first are not supported"
+                "@volume {prelude}: volume selectors other than :first and :last are not supported"
             ));
         }
-        (Volumes { first, rest }, warnings)
+        let volumes = Volumes {
+            first,
+            last,
+            only,
+            rest,
+        };
+        (volumes, warnings)
     }
 
-    /// The settings of volume `k`, from 0.
-    fn settings(&self, k: usize) -> &Settings {
-        match k {
-            0 => &self.first,
-            _ => &self.rest,
+    /// The settings of volume `k` of `count`, from 0.
+    fn settings(&self, k: usize, count: usize) -> &Settings {
+        match (k == 0, k + 1 == count) {
+            (true, true) => &self.only,
+            (true, false) => &self.first,
+            (false, true) => &self.last,
+            (false, false) => &self.rest,
         }
     }
 
-    /// The front matter of volume `k`, from 0.
-    pub fn begin(&self, k: usize) -> &Area {
-        &self.settings(k).begin
+    /// The front matter of volume `k` of `count`, from 0.
+    pub fn begin(&self, k: usize, count: usize) -> &Area {
+        &self.settings(k, count).begin
     }
 
-    /// The back matter of volume `k`, from 0.
-    pub fn end(&self, k: usize) -> &Area {
-        &self.settings(k).end
+    /// The back matter of volume `k` of `count`, from 0.
+    pub fn end(&self, k: usize, count: usize) -> &Area {
+        &self.settings(k, count).end
     }
 
     /// The names of the pages of all areas.
     pub fn page_names(&self) -> impl Iterator<Item = &str> {
-        let settings = [&self.first, &self.rest];
+        let settings = [&self.first, &self.last, &self.only, &self.rest];
         settings
             .into_iter()
             .flat_map(|s| [s.begin.page(), s.end.page()])
@@ -184,12 +209,12 @@ impl Volumes {
     pub fn split(&self, forced: &[bool], duplex: bool) -> Vec<Range<usize>> {
         let pages = forced.len();
         let one = || std::iter::once(0..pages).collect();
-        if self.first.max_length.is_none_or(|max| pages <= max) {
+        if self.only.max_length.is_none_or(|max| pages <= max) {
             return one();
         }
-        // The fewest and most pages of volume `k`, from 0.
-        let limits = |k: usize, with_min: bool| {
-            let settings = self.settings(k);
+        // The fewest and most pages of volume `k` of `count`, from 0.
+        let limits = |k: usize, count: usize, with_min: bool| {
+            let settings = self.settings(k, count);
             let max = settings.max_length.unwrap_or(pages);
             let min = match with_min {
                 true => settings.min_length.clamp(1, max),
@@ -205,8 +230,8 @@ impl Volumes {
         };
         (2..=pages)
             .find_map(|count| {
-                split(pages, count, |k| limits(k, true), cost)
-                    .or_else(|| split(pages, count, |k| limits(k, false), cost))
+                split(pages, count, |k| limits(k, count, true), cost)
+                    .or_else(|| split(pages, count, |k| limits(k, count, false), cost))
             })
             .unwrap_or_else(one)
     }
@@ -305,6 +330,8 @@ mod tests {
         };
         Volumes {
             first: settings.clone(),
+            last: settings.clone(),
+            only: settings.clone(),
             rest: settings,
         }
     }
@@ -370,6 +397,27 @@ mod tests {
             volumes.split(&chapters(20, &[]), false),
             vec![0..4, 4..12, 12..20]
         );
+    }
+
+    #[test]
+    fn last_volume_lengths() {
+        let (volumes, warnings) = Volumes::from_rules(
+            &crate::css::parse(
+                "@volume { max-length: 10 } @volume:last { max-length: 4 }",
+                std::path::Path::new(""),
+                &mut |_| Err(String::new()),
+            )
+            .1,
+        );
+        assert!(warnings.is_empty());
+        // a last volume of 4 pages at most, the others of 10
+        assert_eq!(
+            volumes.split(&chapters(20, &[]), false),
+            vec![0..8, 8..16, 16..20]
+        );
+        // a book of one volume is in its last volume too
+        assert_eq!(volumes.split(&chapters(4, &[]), false), vec![0..4]);
+        assert_eq!(volumes.split(&chapters(8, &[]), false), vec![0..4, 4..8]);
     }
 
     #[test]

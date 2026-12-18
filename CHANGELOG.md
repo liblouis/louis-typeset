@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `@volume:last`: lengths and `@begin`/`@end` for the last volume, over `@volume`.
 - `flow()`'s second argument in `@begin` and `@end`: `flow(name, volume)` holds the
   elements of the flow that would be in the volume, such as its notes;
   `flow(name, document)` all of them, as `flow(name)` does.

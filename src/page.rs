@@ -630,8 +630,9 @@ pub fn typeset(
     // blank page if need be, so that the book's pages go on starting on a right page.
     let areas: Vec<_> = (0..ranges.len())
         .map(|k| {
-            let (front, front_warnings) = area(k, volumes.begin(k), true);
-            let (back, back_warnings) = area(k, volumes.end(k), false);
+            let count = ranges.len();
+            let (front, front_warnings) = area(k, volumes.begin(k, count), true);
+            let (back, back_warnings) = area(k, volumes.end(k, count), false);
             for warning in front_warnings.into_iter().chain(back_warnings) {
                 if !warnings.contains(&warning) {
                     warnings.push(warning);

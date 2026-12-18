@@ -1,0 +1,9 @@
+/* "the end" in the last volume only, by @volume:last over @volume; its max-length
+   for the last volume; an unsupported declaration in it warns once */
+@page { size: 14 3; margin-top: 1; @top-left { content: "v" counter(volume) " of " counter(volumes) } @top-right { content: counter(page) } }
+@volume { max-length: 3; @end { content: flow(more) } }
+@volume:last { max-length: 2; @end { content: flow(end) }; color: red }
+more { flow: more }
+end { flow: end }
+more, end, h, p { display: block }
+h { page-break-before: always }

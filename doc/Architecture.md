@@ -149,7 +149,7 @@ target, by id, and of each element in a named flow, where it would be. The fixpo
 
 **`Volume`, `Area`.** A volume is its pages, each a list of lines. An `Area` is
 `@begin` or `@end`: the flows it places and the named page they go on. `@volume:first`
-gives the first volume its own lengths and areas.
+and `@volume:last` give the first and the last volume their own lengths and areas.
 
 **Warnings.** Every stage that can meet something it does not support returns warnings
 next to its result instead of printing them, so the stages stay pure and the tests can
