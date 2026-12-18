@@ -1,0 +1,16 @@
+warning: p.bad: unsupported declaration padding-left: -1
+warning: p.bad: unsupported declaration padding: 1.5
+BEFORE|
+ 7777777777777777777|
+|
+|
+   INSIDE THE BOX|
+|
+ GGGGGGGGGGGGGGGGGGG|
+   TEXT INDENTED|
+   THREE CELLS|
+|
+|
+|
+TWO BLANK LINES|
+BAD|

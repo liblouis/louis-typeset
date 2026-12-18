@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `padding-top`, `padding-bottom`, `padding-left`, `padding-right` and the `padding`
+  shorthand.
 - `--coverage`: lists the elements no rule of the stylesheet matches, the
   selectors that match no element, and the declarations that have no effect, such
   as a margin on an inline element (#12).

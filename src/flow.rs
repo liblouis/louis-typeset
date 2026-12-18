@@ -45,10 +45,13 @@
 //!
 //! `border-top` and `border-bottom` are lines of their cell between the block's
 //! margins, above and below its content, inside its vertical margins, and kept with
-//! the content: margins do not collapse across them. `-louis-underline` is a line of
-//! its cell under the block's text, before a bottom border: from the leftmost cell of
-//! text on any of the block's lines, those of its child blocks included, to the
-//! rightmost.
+//! the content: margins do not collapse across them. Padding is inside the borders:
+//! `padding-top` and `padding-bottom` are blank lines kept with the content, across
+//! which margins do not collapse either, and `padding-left` and `padding-right` move
+//! the content and the blocks inside it, not the borders. `-louis-underline` is a line
+//! of its cell under the block's text, before a bottom padding and border: from the
+//! leftmost cell of text on any of the block's lines, those of its child blocks
+//! included, to the rightmost.
 //!
 //! A leader's placeholder is expanded to its cells, as many as fill the line to the
 //! right margin; a second leader on a line is left out.
@@ -204,12 +207,17 @@ fn layout(
     let own = settings(style);
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
+    // The content and the blocks inside start at the padding, the borders at the margin.
+    let content_left = left + style.padding_left() as usize;
+    let content_right = right + style.padding_right() as usize;
     let avoid = Avoid {
         page: avoid.page || style.avoid_break_inside(),
         volume: avoid.volume || style.avoid_volume_break_inside(),
     };
     let content = block.children().iter().flat_map(|content| match content {
-        Content::Block(child) => layout(child, styles, settings, left, right, avoid),
+        Content::Block(child) => {
+            layout(child, styles, settings, content_left, content_right, avoid)
+        }
         Content::Run(braille) => {
             let anchors = braille.anchors().iter();
             let run = Rc::new(Run {
@@ -218,8 +226,8 @@ fn layout(
                     .map(|(p, node)| (*p, marks_of(styles, *node)))
                     .collect(),
                 settings: own.clone(),
-                left,
-                right,
+                left: content_left,
+                right: content_right,
                 indent: style.text_indent(),
                 align: style.text_align(),
                 orphans: style.orphans() as usize,
@@ -309,11 +317,21 @@ fn layout(
         let cells = std::iter::repeat_n(BLANK, start).chain(std::iter::repeat_n(cell, end - start));
         Event::Line(cells.collect(), None, page.clone())
     });
+    // Blank lines between the borders and the content, kept with the block; they do
+    // not collapse with margins.
+    let padding = |count: u32| {
+        std::iter::repeat_n(
+            Event::Line(String::new(), None, page.clone()),
+            count as usize,
+        )
+    };
     let top = border(style.border_top())
         .into_iter()
+        .chain(padding(style.padding_top()))
         .flat_map(|b| [b, Event::Keep]);
     let bottom = underline
         .into_iter()
+        .chain(padding(style.padding_bottom()))
         .chain(border(style.border_bottom()))
         .flat_map(|b| [Event::Keep, b]);
     let inside: Vec<Event> = top.chain(content).chain(bottom).collect();

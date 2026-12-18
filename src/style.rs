@@ -175,6 +175,11 @@ pub struct Style {
     margin_bottom: u32,
     margin_left: u32,
     margin_right: u32,
+    /// Blank lines and cells between the block's borders and its content.
+    padding_top: u32,
+    padding_bottom: u32,
+    padding_left: u32,
+    padding_right: u32,
     /// The cell of a line above the block, from `border-top`.
     border_top: Option<char>,
     /// The cell of a line below the block, from `border-bottom`.
@@ -405,6 +410,22 @@ impl Style {
         self.margin_right
     }
 
+    pub fn padding_top(&self) -> u32 {
+        self.padding_top
+    }
+
+    pub fn padding_bottom(&self) -> u32 {
+        self.padding_bottom
+    }
+
+    pub fn padding_left(&self) -> u32 {
+        self.padding_left
+    }
+
+    pub fn padding_right(&self) -> u32 {
+        self.padding_right
+    }
+
     pub fn border_top(&self) -> Option<char> {
         self.border_top
     }
@@ -535,6 +556,12 @@ enum Declaration {
     MarginRight(u32),
     /// The `margin` shorthand: top, right, bottom, left.
     Margin([u32; 4]),
+    PaddingTop(u32),
+    PaddingBottom(u32),
+    PaddingLeft(u32),
+    PaddingRight(u32),
+    /// The `padding` shorthand: top, right, bottom, left.
+    Padding([u32; 4]),
     /// The `border` shorthand, its left and right `none`: top, bottom.
     Border(Option<char>, Option<char>),
     BorderTop(Option<char>),
@@ -578,6 +605,11 @@ impl Declaration {
             Declaration::MarginLeft(_) => "margin-left",
             Declaration::MarginRight(_) => "margin-right",
             Declaration::Margin(_) => "margin",
+            Declaration::PaddingTop(_) => "padding-top",
+            Declaration::PaddingBottom(_) => "padding-bottom",
+            Declaration::PaddingLeft(_) => "padding-left",
+            Declaration::PaddingRight(_) => "padding-right",
+            Declaration::Padding(_) => "padding",
             Declaration::Border(..) => "border",
             Declaration::BorderTop(_) => "border-top",
             Declaration::BorderBottom(_) => "border-bottom",
@@ -593,6 +625,20 @@ impl Declaration {
     }
 
     fn parse(name: &str, value: &str) -> Option<Declaration> {
+        // one to four whole numbers, as `margin` and `padding` take them
+        let sides = |value: &str| {
+            let values: Vec<u32> = value
+                .split_whitespace()
+                .map(|v| v.parse().ok())
+                .collect::<Option<_>>()?;
+            Some(match values[..] {
+                [all] => [all; 4],
+                [vertical, horizontal] => [vertical, horizontal, vertical, horizontal],
+                [top, horizontal, bottom] => [top, horizontal, bottom, horizontal],
+                [top, right, bottom, left] => [top, right, bottom, left],
+                _ => return None,
+            })
+        };
         let volume_break = |value| match value {
             "auto" => Some(VolumeBreak::Auto),
             "always" => Some(VolumeBreak::Always),
@@ -632,19 +678,12 @@ impl Declaration {
             "margin-right" => Declaration::MarginRight(value.parse().ok()?),
             // one to four values, as in CSS: top, right, bottom, left, a missing one
             // the same as the one across from it
-            "margin" => {
-                let values: Vec<u32> = value
-                    .split_whitespace()
-                    .map(|v| v.parse().ok())
-                    .collect::<Option<_>>()?;
-                Declaration::Margin(match values[..] {
-                    [all] => [all; 4],
-                    [vertical, horizontal] => [vertical, horizontal, vertical, horizontal],
-                    [top, horizontal, bottom] => [top, horizontal, bottom, horizontal],
-                    [top, right, bottom, left] => [top, right, bottom, left],
-                    _ => return None,
-                })
-            }
+            "margin" => Declaration::Margin(sides(value)?),
+            "padding-top" => Declaration::PaddingTop(value.parse().ok()?),
+            "padding-bottom" => Declaration::PaddingBottom(value.parse().ok()?),
+            "padding-left" => Declaration::PaddingLeft(value.parse().ok()?),
+            "padding-right" => Declaration::PaddingRight(value.parse().ok()?),
+            "padding" => Declaration::Padding(sides(value)?),
             "border-top" => Declaration::BorderTop(border(value)?),
             "border-bottom" => Declaration::BorderBottom(border(value)?),
             // as `margin`, but only with left and right `none`: they are not drawn
@@ -776,6 +815,14 @@ impl Declaration {
             Declaration::Margin([top, right, bottom, left]) => {
                 (style.margin_top, style.margin_right) = (top, right);
                 (style.margin_bottom, style.margin_left) = (bottom, left);
+            }
+            Declaration::PaddingTop(v) => style.padding_top = v,
+            Declaration::PaddingBottom(v) => style.padding_bottom = v,
+            Declaration::PaddingLeft(v) => style.padding_left = v,
+            Declaration::PaddingRight(v) => style.padding_right = v,
+            Declaration::Padding([top, right, bottom, left]) => {
+                (style.padding_top, style.padding_right) = (top, right);
+                (style.padding_bottom, style.padding_left) = (bottom, left);
             }
             Declaration::BorderTop(v) => style.border_top = v,
             Declaration::BorderBottom(v) => style.border_bottom = v,
@@ -1659,6 +1706,10 @@ fn describe(style: &Style) -> String {
         ("margin-bottom", style.margin_bottom),
         ("margin-left", style.margin_left),
         ("margin-right", style.margin_right),
+        ("padding-top", style.padding_top),
+        ("padding-bottom", style.padding_bottom),
+        ("padding-left", style.padding_left),
+        ("padding-right", style.padding_right),
     ] {
         if value != 0 {
             parts.push(format!("{name}: {value}"));

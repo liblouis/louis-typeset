@@ -139,7 +139,8 @@ document state.
   `@import` and before all other rules
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`, and
   `table-footer-group`: a block after its siblings, for `tfoot`), `margin-*` and
-  the `margin` shorthand,
+  the `margin` shorthand, `padding-*` and the `padding` shorthand (blank lines and
+  cells between the borders and the content, which do not collapse with margins),
   `text-indent`, `text-align` (`left`, `center`, `right`), `line-height` in whole
   lines (blank lines after each line of the block), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of

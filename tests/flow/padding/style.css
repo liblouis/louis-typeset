@@ -1,0 +1,11 @@
+/* padding: blank lines and cells between the borders, which stay at the margins,
+   and the content, nested blocks included; padding lines do not collapse with
+   margins, as a child's margin-top does not collapse through its parent's
+   padding-top; the shorthand takes one to four values; a negative or fractional
+   value is dropped */
+p, div { display: block }
+div { margin-left: 1; border-top: ⠶; border-bottom: ⠛; padding: 1 2 }
+div p { margin-top: 1 }
+p.sides { padding: 0 1 0 3 }
+p.top { padding-top: 1; margin-top: 2 }
+p.bad { padding-left: -1; padding: 1.5 }
