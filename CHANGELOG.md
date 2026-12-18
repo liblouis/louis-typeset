@@ -103,8 +103,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `@page :blank` gives others; it had none. `css/html.css`, `css/dtbook.css` and
   `css/bana.css` clear theirs with `@page :blank`, so books typeset with them come
   out the same.
-- `string(name, first-except)`, CSS GCPM's keyword, is no longer accepted: Braille
-  CSS has `start-except-last` and `last-except-start` instead.
+- `string(name, first-except)`, CSS GCPM's keyword, is no longer accepted, as
+  Braille CSS does not have it; its `start-except-last` and `last-except-start` are
+  for ranges of print pages. A running head that `first-except` left off the page
+  whose heading sets it cannot be written with Braille CSS's keywords: the
+  declaration is dropped with a warning, and the margin box shows nothing.
 - One output format option, `-O`/`--output-format pef|brf|unicode`, replaces
   `--text` and `--brf`.
 - The default output is Unicode braille instead of PEF: `louis-typeset …
