@@ -128,7 +128,8 @@ document state.
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`, and
   `table-footer-group`: a block after its siblings, for `tfoot`), `margin-*` and
   the `margin` shorthand,
-  `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
+  `text-indent`, `text-align` (`left`, `center`, `right`), `line-height` in whole
+  lines (blank lines after each line of the block), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
   it between the block's margins, kept on the page of the block), and the `border`
   shorthand with its left and right `none`, such as `border: ⠒ none`,

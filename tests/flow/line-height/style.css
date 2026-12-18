@@ -1,0 +1,8 @@
+/* line-height: n adds n - 1 blank lines after every line of a block, the last one
+   included; it is inherited; margins and borders are not affected, and a margin
+   adds to the spacing; values that are not whole lines, or more than 255, are dropped */
+p, section { display: block }
+section { line-height: 2; border-top: ⠒ }
+p.three { line-height: 3; margin-bottom: 1 }
+p.bad { line-height: 1.5 }
+p.big { line-height: 256 }

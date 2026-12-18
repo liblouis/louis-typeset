@@ -1,0 +1,8 @@
+<doc xml:lang="en-US">
+  <section>
+    <p>one two three four five six</p>
+    <p class="three">seven</p>
+  </section>
+  <p class="bad">eight</p>
+  <p class="big">nine</p>
+</doc>

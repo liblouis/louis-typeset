@@ -1,0 +1,8 @@
+/* pages of 12 by 5, no bottom margin, the page number sharing the last line; with
+   line-height: 2, a line on the last row that does not fit beside the number is broken
+   again with the rest of its run, its spacing after each line; the spacing a page
+   ends on is dropped, not carried to the next page; orphans and widows count lines,
+   not spacing, and keep a line with the next across its spacing */
+@page { size: 12 5; margin-bottom: 0; @bottom-right { content: "  " counter(page) } }
+p { display: block; line-height: 2 }
+p.loose { orphans: 1; widows: 1 }

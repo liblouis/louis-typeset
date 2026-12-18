@@ -19,6 +19,11 @@
 //! centered between the margins, and its marks, keeps and the marks of the lines
 //! after it are worked out again.
 //!
+//! With `line-height: n`, each line of a run is followed by n - 1 blank lines of its
+//! run, its spacing, which keep with the next line as the line does and are broken
+//! again with it; a page that ends on spacing drops the rest of it, as it drops blank
+//! lines at the top of a page.
+//!
 //! A line also carries the named page it goes on, from its block's `page`, and is as
 //! wide as that page; a line on another page than the line before starts a page.
 //!
@@ -108,6 +113,8 @@ pub struct Run {
     widows: usize,
     /// Whether a block around the run has `page-break-inside: avoid`.
     avoid: bool,
+    /// The blank lines after each line, from `line-height`.
+    spacing: u8,
 }
 
 /// Where a line of a run comes from: the run, where in it the line starts, the
@@ -144,6 +151,7 @@ pub fn flow(
     resolve(layout(block, styles, &settings, 0, 0, false))
 }
 
+#[derive(Clone)]
 enum Event {
     /// A line, with its origin if it is a line of a run, a border having none, and the
     /// named page it goes on.
@@ -189,6 +197,7 @@ fn layout(
                 orphans: style.orphans() as usize,
                 widows: style.widows() as usize,
                 avoid,
+                spacing: style.line_height() - 1,
             };
             let lines = run_lines(&run, Position::default(), 0, None).unwrap_or_default();
             match lines.is_empty() {
@@ -197,16 +206,23 @@ fn layout(
                     .into_iter()
                     .enumerate()
                     .flat_map(|(k, (text, marks, keep, at))| {
-                        let own = 0..marks.len();
-                        let run = run.clone();
-                        let origin = Origin { run, at, k, own };
+                        let origin = |own| {
+                            let run = run.clone();
+                            Some(Origin { run, at, k, own })
+                        };
+                        // The line, then its spacing: blank lines of the run, with no
+                        // marks, that keep with the next as the line does.
+                        let line = Event::Line(text, origin(0..marks.len()), page.clone());
+                        let blank = Event::Line(String::new(), origin(0..0), page.clone());
+                        let lines = [line]
+                            .into_iter()
+                            .chain(std::iter::repeat_n(blank, run.spacing.into()));
                         let keep = keep.then_some(Event::Keep);
-                        [
-                            Event::Marks(marks),
-                            Event::Line(text, Some(origin), page.clone()),
-                        ]
-                        .into_iter()
-                        .chain(keep)
+                        let lines = lines.flat_map(|line| [line].into_iter().chain(keep.clone()));
+                        [Event::Marks(marks)]
+                            .into_iter()
+                            .chain(lines)
+                            .collect::<Vec<_>>()
                     })
                     .collect(),
             }
@@ -246,7 +262,7 @@ fn layout(
     };
     // From the leftmost cell of text on the block's lines to the rightmost.
     let text = content.iter().filter_map(|event| match event {
-        Event::Line(cells, Some(_), _) => Some(cells),
+        Event::Line(cells, Some(_), _) if !cells.is_empty() => Some(cells),
         _ => None,
     });
     let extent = text.fold(None, |extent: Option<(usize, usize)>, cells| {
@@ -334,11 +350,11 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             }
         }
     }
-    // Strings set after the last line belong to it.
+    // Strings set after the last line with cells belong to it.
     if let Some(Line::Text { marks, .. }) = lines
         .iter_mut()
         .rev()
-        .find(|l| matches!(l, Line::Text { .. }))
+        .find(|l| matches!(l, Line::Text { cells, .. } if !cells.is_empty()))
     {
         marks.extend(strings);
     }
@@ -351,6 +367,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
 /// of it fits before `limit` but by cutting a word.
 pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
     let Some(Line::Text {
+        cells,
         marks: first_marks,
         origin: Some(first),
         page,
@@ -359,46 +376,69 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
     else {
         return None;
     };
+    // A blank line of the run's spacing has nothing to break.
+    if cells.is_empty() {
+        return None;
+    }
     let run = &first.run;
     let ours = |line: &Line| matches!(line, Line::Text { origin: Some(o), .. } if Rc::ptr_eq(&o.run.braille, &run.braille));
     let count = lines.iter().take_while(|line| ours(line)).count();
-    let Line::Text {
+    let keep_of = |line: &Line| matches!(line, Line::Text { keep: true, .. });
+    // The keep after the run, on its last line, its spacing's if it has any.
+    let final_keep = keep_of(&lines[count - 1]);
+    let Some(Line::Text {
         marks: last_marks,
         keep: last_keep,
         origin: Some(last),
         ..
-    } = &lines[count - 1]
+    }) = lines[..count]
+        .iter()
+        .rfind(|line| matches!(line, Line::Text { cells, .. } if !cells.is_empty()))
     else {
-        unreachable!("a line of the run");
+        unreachable!("the run's first line has cells");
     };
     // Marks set before the run and after it stay on its first and last line.
     let before = &first_marks[..first.own.start];
     let after = &last_marks[last.own.end..];
     let new = run_lines(run, first.at, first.k, Some(limit))?;
     let n = new.len();
-    let lines = new
-        .into_iter()
-        .enumerate()
-        .map(|(i, (text, own, keep, at))| {
-            let before = if i == 0 { before } else { &[] };
-            let after = if i + 1 == n { after } else { &[] };
-            let marks: Marks = before.iter().chain(&own).chain(after).cloned().collect();
-            let keep = match i + 1 == n {
-                true => *last_keep,
-                false => keep || run.avoid,
-            };
-            let own = before.len()..before.len() + own.len();
-            let k = first.k + i;
+    let mut lines = Vec::new();
+    for (i, (text, own, keep, at)) in new.into_iter().enumerate() {
+        let is_last = i + 1 == n;
+        let before = if i == 0 { before } else { &[] };
+        let after = if is_last { after } else { &[] };
+        let marks: Marks = before.iter().chain(&own).chain(after).cloned().collect();
+        let keep = match is_last {
+            true => *last_keep,
+            false => keep || run.avoid,
+        };
+        let k = first.k + i;
+        let origin = |own| {
             let run = run.clone();
-            Line::Text {
-                cells: text,
-                marks,
-                keep,
-                origin: Some(Origin { run, at, k, own }),
+            Some(Origin { run, at, k, own })
+        };
+        let own = before.len()..before.len() + own.len();
+        lines.push(Line::Text {
+            cells: text,
+            marks,
+            keep,
+            origin: origin(own),
+            page: page.clone(),
+        });
+        // Its spacing, as `layout` lays it out.
+        for s in 0..run.spacing {
+            lines.push(Line::Text {
+                cells: String::new(),
+                marks: Vec::new(),
+                keep: match is_last && s + 1 == run.spacing {
+                    true => final_keep,
+                    false => keep,
+                },
+                origin: origin(0..0),
                 page: page.clone(),
-            }
-        })
-        .collect();
+            });
+        }
+    }
     Some((lines, count))
 }
 

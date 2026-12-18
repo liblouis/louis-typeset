@@ -178,6 +178,8 @@ pub struct Style {
     avoid_break_inside: bool,
     /// Inherited; 2 if `None`.
     orphans: Option<u32>,
+    /// In whole lines, inherited; 1 if `None`.
+    line_height: Option<u8>,
     /// Inherited; 2 if `None`.
     widows: Option<u32>,
     /// Inherited cumulatively, as braille CSS specifies.
@@ -408,6 +410,10 @@ impl Style {
     }
 
     /// The fewest lines of a block left at the bottom of a page.
+    pub fn line_height(&self) -> u8 {
+        self.line_height.unwrap_or(1)
+    }
+
     pub fn orphans(&self) -> u32 {
         self.orphans.unwrap_or(2)
     }
@@ -467,6 +473,7 @@ impl Style {
         Style {
             text_indent: parent.text_indent,
             orphans: parent.orphans,
+            line_height: parent.line_height,
             widows: parent.widows,
             text_align: parent.text_align,
             list_style_type: parent.list_style_type.clone(),
@@ -501,6 +508,7 @@ enum Declaration {
     Flow(Option<String>),
     ReferencesInVolume(bool),
     Orphans(u32),
+    LineHeight(u8),
     Widows(u32),
     TextTransform(TextTransform),
     Content(Content),
@@ -611,6 +619,8 @@ impl Declaration {
                 "document" => false,
                 _ => return None,
             }),
+            // whole lines only: a braille page has no half lines
+            "line-height" => Declaration::LineHeight(value.parse().ok().filter(|&n| n > 0)?),
             "orphans" => Declaration::Orphans(lines(value)?),
             "widows" => Declaration::Widows(lines(value)?),
             "text-transform" => Declaration::TextTransform(match value {
@@ -699,6 +709,7 @@ impl Declaration {
             Declaration::AvoidBreakInside(v) => style.avoid_break_inside = v,
             Declaration::Flow(v) => style.flow = v,
             Declaration::ReferencesInVolume(v) => style.references_in_volume = v,
+            Declaration::LineHeight(v) => style.line_height = Some(v),
             Declaration::Orphans(v) => style.orphans = Some(v),
             Declaration::Widows(v) => style.widows = Some(v),
             // combined with the parent's in `Stylesheet::compute`
@@ -1494,6 +1505,9 @@ fn describe(style: &Style) -> String {
     }
     if style.references_in_volume {
         parts.push("-louis-references: volume".into());
+    }
+    if let Some(value) = style.line_height {
+        parts.push(format!("line-height: {value}"));
     }
     for (name, value) in [("orphans", style.orphans), ("widows", style.widows)] {
         if let Some(value) = value {

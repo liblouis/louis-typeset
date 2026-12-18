@@ -67,7 +67,8 @@ input ────xmloxide───▶ Document ────┘                 
    leaders.
 5. **Flow** (`flow.rs`): the translated tree into `Line`s of a page's width. Lines break
    greedily at the break points of the translation, hyphenating a word that does not fit.
-   Margins collapse; indents, alignment and leaders are applied. Each line carries its
+   Margins collapse; indents, alignment and leaders are applied, and `line-height` adds
+   blank lines after each line of a run. Each line carries its
    `Marks` (named strings set and targets starting on it) and whether a page may end
    after it, from keeps, `orphans` and `widows`. Forced page breaks are lines of their own.
 6. **Pagination** (`page.rs`, `paginate`): the lines into pages of the `@page` size, ending

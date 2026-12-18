@@ -43,8 +43,10 @@ these are not supported yet:
 
 - **Boxes:** `padding-*`, `border-left` and `border-right` (so the `border`
   shorthand only with them `none`), the `padding` shorthand, `left` and `right`.
-- **Text:** `line-height`, `word-spacing`, `letter-spacing`, `hyphenate-character`
-  on inline elements (the block's applies), and `white-space: pre-wrap`.
+- **Text:** `line-height` other than whole lines (the draft allows any positive
+  length, and its Issue 12 asks about values between 1 and 2; a braille page has no
+  half lines), `word-spacing`, `letter-spacing`, `hyphenate-character` on inline
+  elements (the block's applies), and `white-space: pre-wrap`.
 - **Counters:** `@counter-style`.
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
   `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`
