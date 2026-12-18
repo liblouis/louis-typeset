@@ -8,7 +8,9 @@
 //!
 //! `::before` and `::after` have a style of their own when their rules give them
 //! `content`. It inherits from the element's style. Their content is the strings,
-//! `attr()` values, and `counter()` and `counters()` values, joined; and references
+//! `attr()` values, `counter()` and `counters()` values, and `target-text()` and
+//! `target-string()`, the text of the element a URL points to and the named string in
+//! effect there, joined; and references
 //! and leaders, which layout fills in: `target-counter(attr(href), page)` or with a
 //! URL string, the number of the page the element with that id lands on, and
 //! `leader("⠄")`, braille cells that fill the line. `counter(volume)` and
@@ -179,10 +181,14 @@ enum Item {
     Counters(String, String, CounterStyle),
     /// `target-counter(<target>, page)`.
     TargetCounter(Target, CounterStyle),
+    /// `target-text(<target>)`: the text of the element it points to.
+    TargetText(Target),
+    /// `target-string(<target>, name)`: the named string in effect at that element.
+    TargetString(Target, String),
     Leader(String),
 }
 
-/// Where a `target-counter()` points: an attribute's value or a URL, `#` and an id.
+/// Where a `target-counter()`, `target-text()` or `target-string()` points: an attribute's value or a URL, `#` and an id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
     Attr(String),
@@ -620,7 +626,8 @@ fn string_set(value: &str) -> Option<Vec<(String, Vec<Item>)>> {
 
 /// The parts of a `content` value: strings, `attr(name)`, `counter(name)` and
 /// `counters(name, "separator")`, with an optional counter style,
-/// `target-counter(attr(name) | "url", page)`, also with one, `leader("cells")`, and
+/// `target-counter(attr(name) | "url", page)`, also with one, `target-text(<target>)`,
+/// `target-string(<target>, name)`, `leader("cells")`, and
 /// `content()` if `contents` allows it; `None` if it has anything else.
 fn content(value: &str, contents: bool) -> Option<Vec<Item>> {
     use cssparser::{ParseError, Token};
@@ -645,7 +652,7 @@ fn content(value: &str, contents: bool) -> Option<Vec<Item>> {
                 input.expect_exhausted()?;
                 return Ok(Item::Leader(pattern));
             }
-            if function == "target-counter" {
+            if function.starts_with("target-") {
                 let target = match input.next()?.clone() {
                     Token::QuotedString(url) => Target::Url(url.to_string()),
                     Token::Function(name) if name.eq_ignore_ascii_case("attr") => {
@@ -658,8 +665,19 @@ fn content(value: &str, contents: bool) -> Option<Vec<Item>> {
                     }
                     _ => return Err(ParseError::custom(())),
                 };
+                if function == "target-text" {
+                    input.expect_exhausted()?;
+                    return Ok(Item::TargetText(target));
+                }
                 input.expect_comma()?;
-                if !input.expect_ident()?.eq_ignore_ascii_case("page") {
+                if function == "target-string" {
+                    let name = input.expect_ident()?.to_string();
+                    input.expect_exhausted()?;
+                    return Ok(Item::TargetString(target, name));
+                }
+                if function != "target-counter"
+                    || !input.expect_ident()?.eq_ignore_ascii_case("page")
+                {
                     return Err(ParseError::custom(()));
                 }
                 let style = match input.is_exhausted() {
@@ -777,24 +795,49 @@ impl Counters {
     }
 }
 
-/// The parts of `items` for `element` or a pseudo-element of it, adjacent text joined.
+/// What `target-text()` and `target-string()` read, by the id of the element they
+/// point to: the element, and the named strings in effect there, once known.
+#[derive(Default)]
+struct TargetValues {
+    elements: HashMap<String, NodeId>,
+    strings: HashMap<String, BTreeMap<String, String>>,
+}
+
+/// The text of `element`, its white space collapsed.
+fn text_of(document: &Document, element: NodeId) -> String {
+    let text = document.text_content(element);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The parts of `items` for `element` or a pseudo-element of it, adjacent text joined,
+/// and the ids of the elements `target-text()` and `target-string()` point to.
 fn resolve(
     items: &[Item],
     document: &Document,
     element: NodeId,
     counters: &Counters,
-) -> Vec<Generated> {
+    values: &TargetValues,
+) -> (Vec<Generated>, Vec<String>) {
     let attribute = |name: &str| {
         let value = dom::attribute(document, element, None, name);
         value.unwrap_or_default().to_string()
     };
+    let id = |target: &Target| {
+        let url = match target {
+            Target::Attr(name) => attribute(name),
+            Target::Url(url) => url.clone(),
+        };
+        url.trim_start_matches('#').to_string()
+    };
+    let targets = items.iter().filter_map(|item| match item {
+        Item::TargetText(target) | Item::TargetString(target, _) => Some(id(target)),
+        _ => None,
+    });
+    let targets = targets.collect();
     let parts = items.iter().map(|item| match item {
         Item::String(s) => Generated::Text(s.clone()),
         Item::Attr(name) => Generated::Text(attribute(name)),
-        Item::Contents => {
-            let text = document.text_content(element);
-            Generated::Text(text.split_whitespace().collect::<Vec<_>>().join(" "))
-        }
+        Item::Contents => Generated::Text(text_of(document, element)),
         Item::Counter(name, style) if name == "volume" => {
             Generated::Reference(Reference::Volume, *style)
         }
@@ -811,23 +854,50 @@ fn resolve(
             Generated::Text(values.join(separator))
         }
         Item::TargetCounter(target, style) => {
-            let url = match target {
-                Target::Attr(name) => attribute(name),
-                Target::Url(url) => url.clone(),
-            };
-            let id = url.trim_start_matches('#').to_string();
-            Generated::Reference(Reference::Page(id), *style)
+            Generated::Reference(Reference::Page(id(target)), *style)
         }
+        Item::TargetText(target) => Generated::Text(
+            (values.elements.get(&id(target))).map_or(String::new(), |&e| text_of(document, e)),
+        ),
+        Item::TargetString(target, name) => Generated::Text(
+            (values.strings.get(&id(target)))
+                .and_then(|strings| strings.get(name))
+                .cloned()
+                .unwrap_or_default(),
+        ),
         Item::Leader(pattern) => Generated::Leader(pattern.clone()),
     });
-    parts.fold(Vec::new(), |mut parts, part| {
+    let parts = parts.fold(Vec::new(), |mut parts, part| {
         match (parts.last_mut(), part) {
             (Some(Generated::Text(last)), Generated::Text(text)) => last.push_str(&text),
             (_, Generated::Text(text)) if text.is_empty() => {}
             (_, part) => parts.push(part),
         }
         parts
-    })
+    });
+    (parts, targets)
+}
+
+/// The named strings in effect at each element whose id is in `ids`, its own
+/// assignments included, by id: the strings set in document order up to it.
+fn strings_at(
+    document: &Document,
+    styles: &Styles,
+    ids: &BTreeSet<String>,
+) -> HashMap<String, BTreeMap<String, String>> {
+    let mut current = BTreeMap::new();
+    let mut at = HashMap::new();
+    for node in document
+        .descendants(document.root())
+        .filter(|&n| document.is_element(n))
+    {
+        current.extend(styles.strings(node).iter().cloned());
+        if let Some(id) = dom::attribute(document, node, None, "id").filter(|id| ids.contains(*id))
+        {
+            at.insert(id.to_string(), current.clone());
+        }
+    }
+    at
 }
 
 struct Rule {
@@ -978,8 +1048,11 @@ impl Styles {
         struct Walk<'s> {
             document: &'s Document,
             stylesheet: &'s Stylesheet,
+            values: &'s TargetValues,
             styles: Styles,
             counters: Counters,
+            /// The ids `target-string()` points to.
+            string_targets: BTreeSet<String>,
         }
 
         impl Walk<'_> {
@@ -1010,7 +1083,8 @@ impl Styles {
                     return;
                 }
                 let strings = style.string_set.iter().map(|(name, items)| {
-                    let parts = resolve(items, self.document, node, &self.counters);
+                    let (parts, _) =
+                        resolve(items, self.document, node, &self.counters, self.values);
                     (name.clone(), text(&parts))
                 });
                 self.styles.strings.insert(node, strings.collect());
@@ -1047,33 +1121,63 @@ impl Styles {
                 if style.display != Display::None {
                     self.counters.apply(&style, depth + 1);
                 }
-                let parts = resolve(items, self.document, node, &self.counters);
+                let (parts, read) =
+                    resolve(items, self.document, node, &self.counters, self.values);
                 let targets = parts.iter().filter_map(|part| match part {
                     Generated::Reference(Reference::Page(id), _) => Some(id.clone()),
                     _ => None,
                 });
-                self.styles.targets.extend(targets);
+                // The ids of `target-text()` come along when there is a `target-string()`:
+                // knowing the strings at them too costs only a lookup.
+                if items
+                    .iter()
+                    .any(|item| matches!(item, Item::TargetString(..)))
+                {
+                    self.string_targets.extend(read.iter().cloned());
+                }
+                self.styles.targets.extend(targets.chain(read));
                 self.styles
                     .pseudo_elements
                     .insert((node, pseudo), (style, parts));
             }
         }
 
-        let mut walk = Walk {
-            document,
-            stylesheet,
-            styles: Styles {
-                elements: HashMap::new(),
-                pseudo_elements: HashMap::new(),
-                strings: HashMap::new(),
-                targets: BTreeSet::new(),
-                target_ids: HashMap::new(),
-                missing: Vec::new(),
-            },
-            counters: Counters::default(),
+        let run = |values: &TargetValues| {
+            let mut walk = Walk {
+                document,
+                stylesheet,
+                values,
+                styles: Styles {
+                    elements: HashMap::new(),
+                    pseudo_elements: HashMap::new(),
+                    strings: HashMap::new(),
+                    targets: BTreeSet::new(),
+                    target_ids: HashMap::new(),
+                    missing: Vec::new(),
+                },
+                counters: Counters::default(),
+                string_targets: BTreeSet::new(),
+            };
+            walk.element(dom::root_element(document), &Style::default(), 0);
+            (walk.styles, walk.string_targets)
         };
-        walk.element(dom::root_element(document), &Style::default(), 0);
-        let mut styles = walk.styles;
+        let elements = document.descendants(document.root()).filter_map(|node| {
+            Some((
+                dom::attribute(document, node, None, "id")?.to_string(),
+                node,
+            ))
+        });
+        let mut values = TargetValues {
+            elements: elements.collect(),
+            strings: HashMap::new(),
+        };
+        // A `target-string()` may point to an element further on, whose strings the
+        // walk has not reached: walk again, knowing the strings at every target.
+        let (mut styles, string_targets) = run(&values);
+        if !string_targets.is_empty() {
+            values.strings = strings_at(document, &styles, &string_targets);
+            styles = run(&values).0;
+        }
         styles.target_ids = document
             .descendants(document.root())
             .filter_map(|node| Some((node, dom::attribute(document, node, None, "id")?)))

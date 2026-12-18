@@ -1,0 +1,22 @@
+doc
+  h
+    "First chapter"
+  p
+    "early"
+    a
+      "ahead"
+      a::after " (late here x, Second)"
+    a
+      "back"
+      a::after " (First chapter, First chapter)"
+  pagenum {display: none}
+  h
+    "Second"
+  p
+    "late"
+    a.page
+      "here"
+      a.page::after " p7"
+    a.none
+      "x"
+      a.none::after "[]"

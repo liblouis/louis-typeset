@@ -46,8 +46,7 @@ these are not supported yet:
 - **Text:** `line-height`, `word-spacing`, `letter-spacing`, `hyphenate-character`,
   `white-space: pre-wrap`, and `text-transform: none` for text that is braille
   already.
-- **Counters and references:** `@counter-style`, `target-string()`,
-  `target-text()`.
+- **Counters:** `@counter-style`.
 - **Pages:** `@page :first` and `:blank`, `size: auto`, the `page` property on
   elements, `:top-of-page`, and `string()`'s `spread-` keywords.
 - **Volumes:** `@volume:last` and `:nth()`, the `volume` property,

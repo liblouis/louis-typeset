@@ -1,4 +1,4 @@
-warning: target-counter: no element with id nowhere
+warning: reference: no element with id nowhere
 --- page
                   #A|
 ONE ''''''''''''' #C|

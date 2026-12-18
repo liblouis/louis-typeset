@@ -1,0 +1,9 @@
+/* target-text() is the text of the element a reference points to, white space
+   collapsed; target-string() the named string in effect there, set before it or by
+   the element itself, also when the element comes later; an unknown id or string
+   gives nothing */
+h { string-set: chapter content() }
+pagenum { display: none; string-set: page content() }
+a::after { content: " (" target-text(attr(href)) ", " target-string(attr(href), chapter) ")" }
+a.page::after { content: " p" target-string("#late", page) }
+a.none::after { content: "[" target-text(attr(href)) target-string(attr(href), nothing) "]" }

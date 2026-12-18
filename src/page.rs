@@ -477,7 +477,7 @@ pub fn typeset(
     let mut warnings: Vec<String> = styles
         .missing_targets()
         .iter()
-        .map(|id| format!("target-counter: no element with id {id}"))
+        .map(|id| format!("reference: no element with id {id}"))
         .collect();
     // Each pass lays out with the facts of the one before, the first with none.
     let passes = std::iter::successors(

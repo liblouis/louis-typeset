@@ -138,6 +138,8 @@ document state.
   `css/html.css` and `css/dtbook.css` do; contractions do not span it
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
+  `target-text(attr(href))` (the text of the element it points to),
+  `target-string(attr(href), name)` (the named string in effect there),
   `leader("⠄")`; `counter-reset`, `counter-set`, `counter-increment` (applied in
   that order, as Braille CSS has it, so `counter-set: list-item 4` numbers an item
   5), `list-style-type`

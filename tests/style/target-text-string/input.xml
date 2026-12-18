@@ -1,0 +1,7 @@
+<doc>
+  <h id="one">First   chapter</h>
+  <p id="early">early <a href="#late">ahead</a> <a href="#one">back</a></p>
+  <pagenum>7</pagenum>
+  <h>Second</h>
+  <p id="late">late <a class="page" href="#late">here</a> <a class="none" href="#missing">x</a></p>
+</doc>
