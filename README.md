@@ -1,6 +1,6 @@
 # louis-typeset
 
-Lays out XML and HTML documents into paged braille according to a braille CSS stylesheet,
+Lays out XML and HTML documents into paged braille according to a [braille CSS](https://braillespecs.github.io/braille-css/20210129/) stylesheet,
 using [louis-rs](https://github.com/liblouis/louis-rs) for translation. The output is
 [PEF](https://braillespecs.github.io/pef/pef-specification.html), BRF, or the pages
 as lines of Unicode braille.
@@ -101,6 +101,12 @@ imports `css/html.css` and is for Kafka's *Die Verwandlung* in
 is not well-formed XML; the stylesheet's first lines say how to fetch and typeset it.
 
 ## Supported CSS
+
+louis-typeset aims to follow the [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) specification,
+in a subset: its properties and values are braille ones, not those of print CSS, so
+`text-transform: italic` names an emphasis class of the translation table rather than
+a font. Properties and at-rules starting with `-louis-` are its own extensions. A
+declaration it does not support is dropped with a warning.
 
 Lengths are in cells and lines. Selectors are those of Selectors Level 4 that need no
 document state.
