@@ -114,7 +114,11 @@ document state.
 - **Stylesheets:** `@import "file.css"` or `@import url(file.css)`, before all other
   rules, takes in the rules of another sheet, found relative to the importing one;
   the importing sheet's own rules come after them and so win at equal specificity.
-  Media queries, `layer()` and `supports()` on `@import` are not supported
+  `layer()` and `supports()` on `@import` are not supported
+- **Media:** as Braille CSS says, the rules of `@media embossed` and `@media all`
+  apply, and those for other media types do not; so does a media list after
+  `@import`. A query is a media type, with `only` or `not` before it; one with media
+  features, such as `(width: 40)`, is dropped with a warning
 - **Namespaces:** `@namespace epub url(http://www.idpf.org/2007/ops)` declares a
   prefix for selectors such as `[epub|type~=pagebreak]` or `epub|switch`, and
   `@namespace url(...)` a default namespace for type selectors; `|p` selects in no

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `@media`: the rules for `embossed` or `all` apply and those for other media do
+  not, as Braille CSS says, also for a media list after `@import`.
 - `string()` takes Braille CSS's `start-except-last` and `last-except-start`, for a
   range of print pages, and the `page-` form of each keyword.
 - `css/html.css` and `css/dtbook.css` lay tables out row by row: each row starts a

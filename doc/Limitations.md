@@ -54,7 +54,7 @@ these are not supported yet:
   `volume-break-before`, `-after` and `-inside`.
 - **Flows:** `flow()`'s `document` and `volume` argument, `::alternate` and
   `::duplicate`.
-- **Media:** `@media embossed`: any `@media` rule is dropped, with the rules in it.
+- **Media:** media features in a media query, such as `(width: 40)`.
 
 Where louis-typeset disagrees with the draft:
 
@@ -87,7 +87,7 @@ Where louis-typeset disagrees with the draft:
   `list-style` shorthand. `css/html.css` does not read `ol`'s `start` and
   `reversed` or `li`'s `value`, nor `css/dtbook.css` `list`'s `start`:
   `counter-reset` takes no `attr()`, and there is no `counter-set`.
-- **`@import`:** media queries, `layer()` and `supports()` on it; `@layer`. A
+- **`@import`:** `layer()` and `supports()` on it; `@layer`. A
   declaration the stylesheet does not support is reported with its selector, not with
   the imported file it is in.
 - **White space:** `white-space` takes `normal` and `pre-line`, not `pre`,

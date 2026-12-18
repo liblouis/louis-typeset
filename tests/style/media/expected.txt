@@ -1,0 +1,15 @@
+warning: @media embossed and (width: 40): media features are not supported
+warning: line 13: cannot parse @import "late.css";
+doc
+  a {display: block; margin-top: 1; margin-left: 2}
+    "a"
+  b {display: block}
+    "b"
+  c {display: block}
+    "c"
+  d
+    "d"
+  e {display: block; margin-left: 1}
+    "e"
+  f {display: block}
+    "f"

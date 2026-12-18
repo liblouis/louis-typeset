@@ -21,7 +21,8 @@ use xmloxide::{Document, NodeId};
 use crate::dom;
 use cssparser::{
     AtRuleParser, CowRcStr, DeclarationParser, ParseError, Parser, ParserState,
-    QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, StyleSheetParser, ToCss, Token,
+    QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, SourceLocation, StyleSheetParser,
+    ToCss, Token,
 };
 use precomputed_hash::PrecomputedHash;
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
@@ -152,10 +153,32 @@ fn parse_sheet(
 ) {
     let mut input = Parser::new(css);
     let mut top = TopLevel::default();
-    for rule in StyleSheetParser::new(&mut input, &mut top) {
+    let rules: Vec<_> = StyleSheetParser::new(&mut input, &mut top)
+        .map(|rule| rule.map_err(cannot_parse))
+        .collect();
+    take_rules(rules, path, prefix, load, importing, sheet);
+}
+
+/// The warning for a rule that cannot be parsed, from its source and location.
+fn cannot_parse((_, source, location): (Error, &str, SourceLocation)) -> String {
+    format!("line {}: cannot parse {}", location.line + 1, source.trim())
+}
+
+/// Take `rules` of the sheet at `path` into `sheet`, as [`parse_sheet`] says.
+fn take_rules(
+    rules: Vec<Result<Rule, String>>,
+    path: &Path,
+    prefix: &str,
+    load: &mut Load,
+    importing: &mut Vec<PathBuf>,
+    sheet: &mut (Vec<StyleRule>, Vec<PageRule>, Vec<String>),
+) {
+    for rule in rules {
         let warnings = &mut sheet.2;
         match rule {
-            Ok(Rule::Namespace) => {}
+            Ok(Rule::Namespace | Rule::Skipped) => {}
+            Ok(Rule::Unsupported(warning)) => warnings.push(format!("{prefix}{warning}")),
+            Ok(Rule::Media(rules)) => take_rules(rules, path, prefix, load, importing, sheet),
             Ok(Rule::Import(url)) => {
                 let target = normalize(&path.parent().unwrap_or(Path::new("")).join(&url));
                 if target == path || importing.contains(&target) {
@@ -184,11 +207,7 @@ fn parse_sheet(
             Ok(Rule::Page(rule)) => {
                 sheet.1.push(rule);
             }
-            Err((_, source, location)) => warnings.push(format!(
-                "{prefix}line {}: cannot parse {}",
-                location.line + 1,
-                source.trim()
-            )),
+            Err(warning) => warnings.push(format!("{prefix}{warning}")),
         }
     }
 }
@@ -218,6 +237,49 @@ enum Rule {
     Import(String),
     /// An `@namespace`, already taken into the sheet's namespaces.
     Namespace,
+    /// The rules of an `@media` for braille, or a warning for each that cannot be parsed.
+    Media(Vec<Result<Rule, String>>),
+    /// An `@media` or `@import` for other media, which a braille renderer leaves out.
+    Skipped,
+    /// An `@media` or `@import` with a media query that is not supported, with a
+    /// warning.
+    Unsupported(String),
+}
+
+/// Whether a braille renderer takes the rules for `media`, a media query list: those
+/// for `embossed` or `all`, as Braille CSS says, and an empty list is `all`. A query is
+/// a media type, with `only` or `not` before it; `None` for one with media features,
+/// such as `(width: 40)`, which are not supported.
+fn for_braille(media: &str) -> Option<bool> {
+    let braille = |media_type: &str| ["embossed", "all"].contains(&media_type);
+    let queries: Vec<String> = media
+        .split(',')
+        .map(|q| q.trim().to_ascii_lowercase())
+        .collect();
+    if media.trim().is_empty() {
+        return Some(true);
+    }
+    let mut taken = false;
+    for query in &queries {
+        taken |= match query.split_whitespace().collect::<Vec<_>>()[..] {
+            [media_type] | ["only", media_type] => braille(media_type),
+            ["not", media_type] => !braille(media_type),
+            _ => return None,
+        };
+    }
+    Some(taken)
+}
+
+/// The rule an `@media` or `@import` with `media` becomes when it does not apply, or
+/// `None` if it does.
+fn not_for_braille(rule: &str, media: &str) -> Option<Rule> {
+    match for_braille(media) {
+        Some(true) => None,
+        Some(false) => Some(Rule::Skipped),
+        None => Some(Rule::Unsupported(format!(
+            "@{rule} {media}: media features are not supported"
+        ))),
+    }
 }
 
 type Error = ParseError<SelectorParseErrorKind>;
@@ -283,8 +345,10 @@ impl<'i> AtRuleParser<'i> for TopLevel {
         let name = name.to_ascii_lowercase();
         if name == "import" {
             let url = input.expect_url_or_string()?.to_string();
-            input.expect_exhausted()?;
-            return Ok((name, url));
+            let start = input.position();
+            while input.next().is_ok() {}
+            let media = input.slice_from(start).trim();
+            return Ok((name, format!("{url}\n{media}")));
         }
         if name == "namespace" {
             let prefix = input
@@ -294,7 +358,7 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             input.expect_exhausted()?;
             return Ok((name, format!("{prefix} {url}")));
         }
-        if !["page", "volume", "-louis-contents"].contains(&name.as_str()) {
+        if !["media", "page", "volume", "-louis-contents"].contains(&name.as_str()) {
             return Err(input.new_error_for_next_token());
         }
         self.other_rules = true;
@@ -311,6 +375,12 @@ impl<'i> AtRuleParser<'i> for TopLevel {
     ) -> Result<Rule, Error> {
         if name == "import" || name == "namespace" {
             return Err(input.new_error_for_next_token());
+        }
+        if name == "media" {
+            let rules: Vec<_> = StyleSheetParser::new(input, self)
+                .map(|rule| rule.map_err(cannot_parse))
+                .collect();
+            return Ok(not_for_braille(&name, &prelude).unwrap_or(Rule::Media(rules)));
         }
         let (declarations, at_rules) = body(input);
         Ok(Rule::Page(PageRule {
@@ -329,7 +399,10 @@ impl<'i> AtRuleParser<'i> for TopLevel {
     ) -> Result<Rule, ()> {
         match name.as_str() {
             "import" if self.other_rules || self.namespace_rules => Err(()),
-            "import" => Ok(Rule::Import(prelude)),
+            "import" => {
+                let (url, media) = prelude.split_once('\n').ok_or(())?;
+                Ok(not_for_braille("import", media).unwrap_or(Rule::Import(url.to_string())))
+            }
             "namespace" if self.other_rules => Err(()),
             "namespace" => {
                 self.namespace_rules = true;

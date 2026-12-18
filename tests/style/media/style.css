@@ -1,0 +1,13 @@
+/* a braille renderer takes the rules for embossed or all, nested ones too, and
+   leaves out those for other media; media features are not supported */
+@import "embossed.css" only embossed, print;
+@import "print.css" print;
+a { display: block }
+@media embossed { b { display: block } }
+@media all { c { display: block } }
+@media print { d { display: block } }
+@media screen, embossed { e { display: block; margin-left: 1 } }
+@media not print { @media all { f { display: block } } }
+@media not embossed { a { margin-left: 9 } }
+@media embossed and (width: 40) { a { margin-left: 8 } }
+@media embossed { @import "late.css"; a { margin-top: 1 } }
