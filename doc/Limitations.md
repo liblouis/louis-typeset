@@ -60,7 +60,14 @@ Where louis-typeset disagrees with the draft:
 
 - Tables use print CSS's `display` values and `border-spacing`; the draft has no
   tables yet ([ADR-0005](adr/0005-tables-in-aligned-columns.org) is on hold).
-- `list-style-type` takes any string, where the draft allows a braille string only.
+
+Where louis-typeset goes beyond the draft, on purpose:
+
+- `list-style-type` takes any string, translated, where the draft allows a braille
+  string only. A braille string still comes out as it is, but text lets one
+  stylesheet serve several braille codes: `css/bana.css`'s `"• "` is `⠸⠲` in UEB and
+  whatever another table makes of a bullet. The draft translates text strings in
+  `content`, `::marker`'s included, so this only lets `list-style-type` do the same.
 
 ## Out of scope
 
