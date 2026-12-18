@@ -83,6 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 
 ### Changed
+- `css/greatpainters.css` ends each volume with the notes of that volume only, with
+  `flow(notes, volume)`.
 - A braille space (U+2800) in the text is white space, as Braille CSS says: it
   collapses with the other white space, and a line may break there.
 - `css/html.css` sets `pre` to `white-space: pre-wrap`, so its indentation is kept.
