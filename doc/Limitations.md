@@ -46,7 +46,7 @@ these are not supported yet:
 - **Text:** `line-height`, `word-spacing`, `letter-spacing`, `hyphenate-character`,
   `white-space: pre-wrap`, and `text-transform: none` for text that is braille
   already.
-- **Counters and references:** `counter-set`, `@counter-style`, `target-string()`,
+- **Counters and references:** `@counter-style`, `target-string()`,
   `target-text()`.
 - **Pages:** `@page :first` and `:blank`, `size: auto`, the `page` property on
   elements, `:top-of-page`, and `string()`'s `spread-` keywords.
@@ -93,7 +93,7 @@ Where louis-typeset goes beyond the draft, on purpose:
 - **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
   `list-style` shorthand. `css/html.css` does not read `ol`'s `start` and
   `reversed` or `li`'s `value`, nor `css/dtbook.css` `list`'s `start`:
-  `counter-reset` takes no `attr()`, and there is no `counter-set`.
+  `counter-reset` and `counter-set` take no `attr()`.
 - **`@import`:** `layer()` and `supports()` on it; `@layer`. A
   declaration the stylesheet does not support is reported with its selector, not with
   the imported file it is in.

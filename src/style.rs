@@ -37,8 +37,10 @@
 //! `display: none`, so that print page numbers can set a string without showing.
 //!
 //! Counters follow CSS: `counter-reset` starts one on an element, in scope for the
-//! element, its descendants and its following siblings; `counter-increment` adds to
-//! the one in scope, or starts one at 0 there. Elements are counted in document
+//! element, its descendants and its following siblings; `counter-set` sets the one in
+//! scope, and `counter-increment` adds to it, each starting one at 0 there if there is
+//! none; reset first, then set, then increment, as Braille CSS orders them (CSS Lists
+//! increments before it sets). Elements are counted in document
 //! order, the element first, then its `::before`, its children and its `::after`;
 //! elements with `display: none` and their descendants are not counted.
 
@@ -148,6 +150,7 @@ pub struct Style {
     /// Named strings and what they are set to.
     string_set: Vec<(String, Vec<Item>)>,
     counter_reset: Vec<(String, i32)>,
+    counter_set: Vec<(String, i32)>,
     counter_increment: Vec<(String, i32)>,
     /// The named flow the element goes to, if not the book.
     flow: Option<String>,
@@ -441,6 +444,7 @@ enum Declaration {
     Hyphens(Hyphens),
     WhiteSpace(WhiteSpace),
     CounterReset(Vec<(String, i32)>),
+    CounterSet(Vec<(String, i32)>),
     CounterIncrement(Vec<(String, i32)>),
 }
 
@@ -559,6 +563,7 @@ impl Declaration {
                 },
             }),
             "counter-reset" => Declaration::CounterReset(counters(value, 0)?),
+            "counter-set" => Declaration::CounterSet(counters(value, 0)?),
             "counter-increment" => Declaration::CounterIncrement(counters(value, 1)?),
             _ => return None,
         })
@@ -594,6 +599,7 @@ impl Declaration {
             Declaration::Hyphens(v) => style.hyphens = v,
             Declaration::WhiteSpace(v) => style.white_space = v,
             Declaration::CounterReset(v) => style.counter_reset = v,
+            Declaration::CounterSet(v) => style.counter_set = v,
             Declaration::CounterIncrement(v) => style.counter_increment = v,
         }
     }
@@ -726,6 +732,12 @@ impl Counters {
             match self.0.iter_mut().rev().find(|c| &c.0 == name) {
                 Some(counter) if counter.2 == depth => counter.1 = *value,
                 _ => self.0.push((name.clone(), *value, depth)),
+            }
+        }
+        for (name, value) in &style.counter_set {
+            match self.0.iter_mut().rev().find(|c| &c.0 == name) {
+                Some(counter) => counter.1 = *value,
+                None => self.0.push((name.clone(), *value, depth)),
             }
         }
         for (name, value) in &style.counter_increment {
@@ -1267,6 +1279,7 @@ fn describe(style: &Style) -> String {
     }
     for (name, counters) in [
         ("counter-reset", &style.counter_reset),
+        ("counter-set", &style.counter_set),
         ("counter-increment", &style.counter_increment),
     ] {
         if !counters.is_empty() {

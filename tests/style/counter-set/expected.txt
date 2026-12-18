@@ -1,0 +1,21 @@
+doc
+  ol {counter-reset: list-item 0}
+    li {display: list-item}
+      li::marker "1. "
+      "a"
+    li.five {display: list-item; counter-set: list-item 4}
+      li.five::marker "5. "
+      "b"
+    li {display: list-item}
+      li::marker "6. "
+      "c"
+    li.zero {display: list-item; counter-set: list-item 0}
+      li.zero::marker "1. "
+      "d"
+  ol {counter-reset: list-item 0}
+    li.reset {display: list-item; counter-reset: list-item 7; counter-set: list-item 2}
+      li.reset::marker "3. "
+      "e"
+  p {counter-set: fresh 3}
+    p::before "3 "
+    "f"

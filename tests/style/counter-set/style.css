@@ -1,0 +1,11 @@
+/* counter-set sets the counter in scope, after counter-reset and before
+   counter-increment, as Braille CSS orders them, so a list item set to 4 is
+   numbered 5; without a value it sets 0, and with no counter in scope it starts
+   one there */
+ol { counter-reset: list-item }
+li { display: list-item; list-style-type: decimal }
+li.five { counter-set: list-item 4 }
+li.reset { counter-reset: list-item 7; counter-set: list-item 2 }
+li.zero { counter-set: list-item }
+p { counter-set: fresh 3 }
+p::before { content: counter(fresh) " " }

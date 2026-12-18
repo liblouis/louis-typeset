@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 - The `margin` shorthand, with one to four values.
+- `counter-set`, applied after `counter-reset` and before `counter-increment`, as
+  Braille CSS orders them.
 - `@media`: the rules for `embossed` or `all` apply and those for other media do
   not, as Braille CSS says, also for a media list after `@import`.
 - `string()` takes Braille CSS's `start-except-last` and `last-except-start`, for a

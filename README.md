@@ -138,7 +138,9 @@ document state.
   `css/html.css` and `css/dtbook.css` do; contractions do not span it
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
-  `leader("⠄")`; `counter-reset`, `counter-increment`, `list-style-type`
+  `leader("⠄")`; `counter-reset`, `counter-set`, `counter-increment` (applied in
+  that order, as Braille CSS has it, so `counter-set: list-item 4` numbers an item
+  5), `list-style-type`
 - **Translation:** `text-transform` names emphasis classes of the table, such as
   `italic`; `computer_braille` puts text in computer braille with the table's own
   rules

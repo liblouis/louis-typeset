@@ -1,0 +1,5 @@
+<doc>
+  <ol><li>a</li><li class="five">b</li><li>c</li><li class="zero">d</li></ol>
+  <ol><li class="reset">e</li></ol>
+  <p>f</p>
+</doc>
