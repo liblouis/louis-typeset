@@ -48,6 +48,11 @@ struct Args {
     /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
     #[arg(long)]
     duplex: bool,
+    /// List on standard error the elements no rule of the stylesheet matches, by name,
+    /// and the rules that match no element, to see what a stylesheet does not cover
+    /// yet and which of its selectors are mistaken
+    #[arg(long)]
+    coverage: bool,
     /// XML or HTML document; - or none for standard input
     #[arg(default_value = "-", hide_default_value = true)]
     input: String,
@@ -108,6 +113,15 @@ fn run(args: &Args) -> Result<(), String> {
     let (document, contents_warnings) = contents::generate(document, stylesheet.contents());
 
     let styles = Styles::compute(&document, &stylesheet);
+    if args.coverage {
+        for (element, count) in stylesheet.unmatched(&document, &styles) {
+            let elements = if count == 1 { "element" } else { "elements" };
+            eprintln!("{name}: no rule matches {element} ({count} {elements})");
+        }
+        for selector in stylesheet.unused(&document) {
+            eprintln!("{}: {selector} matches no element", args.css);
+        }
+    }
     let (pages, warnings) =
         page::typeset(&document, &styles, &stylesheet, &translator, args.duplex);
     for warning in contents_warnings.into_iter().chain(warnings) {

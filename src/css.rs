@@ -60,6 +60,9 @@ impl Declaration {
 /// A style rule: its selectors, as written and parsed, and its declarations.
 pub struct StyleRule {
     source: String,
+    /// What the warnings of its stylesheet start with: empty for the stylesheet given,
+    /// the path and `: ` for one it imports.
+    sheet: String,
     selectors: Vec<Selector<Impl>>,
     declarations: Vec<Declaration>,
 }
@@ -68,6 +71,10 @@ impl StyleRule {
     /// The selectors as written.
     pub fn source(&self) -> &str {
         &self.source
+    }
+
+    pub fn sheet(&self) -> &str {
+        &self.sheet
     }
 
     pub fn selectors(&self) -> &[Selector<Impl>] {
@@ -195,7 +202,8 @@ fn take_rules(
                     Err(e) => warnings.push(format!("{prefix}@import {url}: {e}")),
                 }
             }
-            Ok(Rule::Style(rule, nested)) => {
+            Ok(Rule::Style(mut rule, nested)) => {
+                rule.sheet = prefix.to_string();
                 for name in nested {
                     warnings.push(format!(
                         "{prefix}{}: nested @{name} is not supported",
@@ -320,6 +328,7 @@ impl<'i> QualifiedRuleParser<'i> for TopLevel {
         let (declarations, nested) = body(input);
         let rule = StyleRule {
             source,
+            sheet: String::new(),
             selectors: selectors.slice().to_vec(),
             declarations,
         };

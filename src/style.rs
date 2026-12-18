@@ -49,6 +49,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
+use cssparser::ToCss;
 use selectors::parser::Selector;
 use xmloxide::{Document, NodeId};
 
@@ -1078,6 +1079,10 @@ fn strings_at(
 }
 
 struct Rule {
+    /// Its stylesheet, as warnings name it, and its selector as written, for `unused`.
+    source: String,
+    /// Where it comes in the stylesheets, imported ones included.
+    position: usize,
     selector: Selector<Impl>,
     declarations: Vec<(Declaration, bool)>,
 }
@@ -1117,7 +1122,10 @@ impl Stylesheet {
                     }
                 })
                 .collect();
+            let position = rules.len();
             rules.extend(rule.selectors().iter().cloned().map(|selector| Rule {
+                source: format!("{}{}", rule.sheet(), selector.to_css_string()),
+                position,
                 selector,
                 declarations: declarations.clone(),
             }));
@@ -1174,6 +1182,53 @@ impl Stylesheet {
 
     pub fn contents(&self) -> &[Contents] {
         &self.contents
+    }
+
+    /// The names of the elements of `document` that no rule's selector matches, a
+    /// pseudo-element's included, with how many there are, leaving out those inside an
+    /// element that is not displayed.
+    pub fn unmatched(&self, document: &Document, styles: &Styles) -> BTreeMap<String, usize> {
+        let mut unmatched = BTreeMap::new();
+        let mut elements = vec![dom::root_element(document)];
+        while let Some(element) = elements.pop() {
+            if !self
+                .rules
+                .iter()
+                .any(|rule| css::matches(&rule.selector, document, element))
+            {
+                let name = document.node_name(element).unwrap_or_default();
+                *unmatched.entry(name.to_string()).or_insert(0) += 1;
+            }
+            if styles.of(element, None).display() != Display::None {
+                elements.extend(
+                    document
+                        .children(element)
+                        .filter(|&c| document.is_element(c)),
+                );
+            }
+        }
+        unmatched
+    }
+
+    /// The selectors of the rules that match no element of `document`, each with its
+    /// stylesheet as warnings name it, in the order of the stylesheets.
+    pub fn unused(&self, document: &Document) -> Vec<&str> {
+        let root = dom::root_element(document);
+        let elements: Vec<NodeId> = std::iter::once(root)
+            .chain(document.descendants(root))
+            .filter(|&node| document.is_element(node))
+            .collect();
+        let mut unused: Vec<&Rule> = self
+            .rules
+            .iter()
+            .filter(|rule| {
+                !elements
+                    .iter()
+                    .any(|&element| css::matches(&rule.selector, document, element))
+            })
+            .collect();
+        unused.sort_by_key(|rule| rule.position);
+        unused.iter().map(|rule| rule.source.as_str()).collect()
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`, inheriting from
@@ -1613,8 +1668,63 @@ fn describe(style: &Style) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn fixtures() {
         crate::fixtures::run("tests/style", |_, document, styles| styles.dump(document));
+    }
+
+    #[test]
+    fn coverage() {
+        let document = dom::parse(
+            "<doc><h>A</h><p>B <em>c</em></p><p>D</p><note>E</note>\
+             <head><meta/><meta/></head></doc>",
+        )
+        .unwrap();
+        let stylesheet = |css: &str| {
+            let (stylesheet, _) = Stylesheet::parse(css, Path::new("style.css"), &mut |_| {
+                Err("no imports".to_string())
+            });
+            stylesheet
+        };
+        let unmatched = |css: &str| {
+            let stylesheet = stylesheet(css);
+            let styles = Styles::compute(&document, &stylesheet);
+            let names = stylesheet.unmatched(&document, &styles);
+            names.into_iter().collect::<Vec<_>>()
+        };
+        let named = |names: &[(&str, usize)]| {
+            names
+                .iter()
+                .map(|&(name, count)| (name.to_string(), count))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            unmatched(""),
+            named(&[
+                ("doc", 1),
+                ("em", 1),
+                ("h", 1),
+                ("head", 1),
+                ("meta", 2),
+                ("note", 1),
+                ("p", 2)
+            ])
+        );
+        // a pseudo-element's selector counts; a hidden element's content is left out
+        assert_eq!(
+            unmatched("p { display: block } h::before { content: '#' } head { display: none }"),
+            named(&[("doc", 1), ("em", 1), ("note", 1)])
+        );
+        // unused rules in the order written, whatever their specificity, a
+        // pseudo-element's selector by its element, each selector of a list by itself
+        let css = "doc p.x, em { display: block } \
+                   h::after, x::before { content: '#' } \
+                   p { display: block } meta { display: none } note > x { display: none }";
+        assert_eq!(
+            stylesheet(css).unused(&document),
+            vec!["doc p.x", "x::before", "note > x"]
+        );
     }
 }

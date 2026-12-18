@@ -67,6 +67,13 @@ The input is a file, or standard input if it is `-` or left out.
   characters stand for the cells, `en-us-brf.dis` (braille ASCII) by default; a
   cell it has no character for stays Unicode braille, with a warning
 - `--duplex`: double-sided; odd pages are right pages
+- `--coverage`: list on standard error, to see what a stylesheet does not cover yet
+  and which of its selectors are mistaken:
+  - by name and with their number, the elements that no rule of the stylesheet
+    matches, leaving out those inside an element with `display: none`; with an
+    empty stylesheet, every element. Such an element still inherits from its parent
+  - the selectors that match no element, with the stylesheet they are in, as
+    warnings name it, imported ones included
 
 With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as
 `louis typeset`, as git runs `git-<name>` as `git <name>`.
