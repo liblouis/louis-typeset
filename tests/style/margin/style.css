@@ -1,0 +1,11 @@
+/* the margin shorthand takes one to four values, top, right, bottom, left, a
+   missing one the same as the one across from it, and later declarations win
+   over it; units, auto and five values drop it */
+a, b, c, d, e, f, g { display: block }
+a { margin: 1 }
+b { margin: 1 2 }
+c { margin: 1 2 3 }
+d { margin: 1 2 3 4 }
+e { margin: 1 2 3 4; margin-left: 9 }
+f { margin-left: 9; margin: 1 }
+g { margin: 1em; margin: auto; margin: 1 2 3 4 5 }

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- The `margin` shorthand, with one to four values.
 - `@media`: the rules for `embossed` or `all` apply and those for other media do
   not, as Braille CSS says, also for a media list after `@import`.
 - `string()` takes Braille CSS's `start-except-last` and `last-except-start`, for a

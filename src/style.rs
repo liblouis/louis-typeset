@@ -420,6 +420,8 @@ enum Declaration {
     MarginBottom(u32),
     MarginLeft(u32),
     MarginRight(u32),
+    /// The `margin` shorthand: top, right, bottom, left.
+    Margin([u32; 4]),
     BorderTop(Option<char>),
     BorderBottom(Option<char>),
     Underline(Option<char>),
@@ -474,6 +476,21 @@ impl Declaration {
             "margin-bottom" => Declaration::MarginBottom(value.parse().ok()?),
             "margin-left" => Declaration::MarginLeft(value.parse().ok()?),
             "margin-right" => Declaration::MarginRight(value.parse().ok()?),
+            // one to four values, as in CSS: top, right, bottom, left, a missing one
+            // the same as the one across from it
+            "margin" => {
+                let values: Vec<u32> = value
+                    .split_whitespace()
+                    .map(|v| v.parse().ok())
+                    .collect::<Option<_>>()?;
+                Declaration::Margin(match values[..] {
+                    [all] => [all; 4],
+                    [vertical, horizontal] => [vertical, horizontal, vertical, horizontal],
+                    [top, horizontal, bottom] => [top, horizontal, bottom, horizontal],
+                    [top, right, bottom, left] => [top, right, bottom, left],
+                    _ => return None,
+                })
+            }
             "border-top" => Declaration::BorderTop(border(value)?),
             "border-bottom" => Declaration::BorderBottom(border(value)?),
             "-louis-underline" => Declaration::Underline(border(value)?),
@@ -554,6 +571,10 @@ impl Declaration {
             Declaration::MarginBottom(v) => style.margin_bottom = v,
             Declaration::MarginLeft(v) => style.margin_left = v,
             Declaration::MarginRight(v) => style.margin_right = v,
+            Declaration::Margin([top, right, bottom, left]) => {
+                (style.margin_top, style.margin_right) = (top, right);
+                (style.margin_bottom, style.margin_left) = (bottom, left);
+            }
             Declaration::BorderTop(v) => style.border_top = v,
             Declaration::BorderBottom(v) => style.border_bottom = v,
             Declaration::Underline(v) => style.underline = v,

@@ -126,7 +126,8 @@ document state.
   any namespace. As in CSS, a declaration holds for its own sheet only, after
   `@import` and before all other rules
 - **Boxes:** `display` (`block`, `inline`, `list-item`, `none`, and
-  `table-footer-group`: a block after its siblings, for `tfoot`), `margin-*`,
+  `table-footer-group`: a block after its siblings, for `tfoot`), `margin-*` and
+  the `margin` shorthand,
   `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
   it between the block's margins, kept on the page of the block),

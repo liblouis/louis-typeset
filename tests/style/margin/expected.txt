@@ -1,0 +1,11 @@
+warning: g: unsupported declaration margin: 1em
+warning: g: unsupported declaration margin: auto
+warning: g: unsupported declaration margin: 1 2 3 4 5
+doc
+  a {display: block; margin-top: 1; margin-bottom: 1; margin-left: 1; margin-right: 1}
+  b {display: block; margin-top: 1; margin-bottom: 1; margin-left: 2; margin-right: 2}
+  c {display: block; margin-top: 1; margin-bottom: 3; margin-left: 2; margin-right: 2}
+  d {display: block; margin-top: 1; margin-bottom: 3; margin-left: 4; margin-right: 2}
+  e {display: block; margin-top: 1; margin-bottom: 3; margin-left: 9; margin-right: 2}
+  f {display: block; margin-top: 1; margin-bottom: 1; margin-left: 1; margin-right: 1}
+  g {display: block}
