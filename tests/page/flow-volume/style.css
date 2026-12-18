@@ -1,0 +1,15 @@
+/* flow(name, volume) holds the elements of the flow that would be in the volume,
+   where they are in the book: notes at the end of each volume; flow(name, document),
+   as flow(name), holds all of them, in every volume; another second argument is
+   dropped */
+@page { size: 12 3; margin-top: 1; @top-right { content: counter(page) } }
+@volume {
+  max-length: 3;
+  @begin { content: flow(all, forward) }
+  @end { content: flow(all, document) flow(notes, volume) }
+}
+note { flow: notes }
+all { flow: all }
+note, all, h, p { display: block }
+h { page-break-before: always }
+p + p { page-break-before: always }

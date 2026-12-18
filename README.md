@@ -175,7 +175,9 @@ document state.
   `last-except-start`, each also with `page-` before it
 - **Volumes:** `@volume` and `@volume:first` with `max-length`, `min-length`,
   `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
-  `@end` places in each volume; `-louis-references: volume` on an element leaves
+  `@end` places in each volume, all of them with `flow(name)` or `flow(name,
+  document)`, those that would be in the volume with `flow(name, volume)`, such as
+  the notes of the volume's chapters; `-louis-references: volume` on an element leaves
   out its child blocks whose references all point outside the volume: on a list,
   the entries; on the front matter, a whole contents list with its heading
 - **Contents lists:** `@-louis-contents <id> { headings: h1, h2 }` adds a list made

@@ -1,0 +1,6 @@
+<doc>
+  <all>all</all>
+  <h>one</h><p>a</p><note>n1</note><p>b</p><note>n2</note>
+  <h>two</h><p>c</p><p>d</p>
+  <h>three</h><p>e</p><note>n3</note>
+</doc>

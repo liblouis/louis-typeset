@@ -15,8 +15,9 @@
 //! An element with `display: table-footer-group` is a block laid out after its
 //! siblings, as DTBook has a table's `tfoot` before its `tbody`.
 //!
-//! Elements with a `flow` are left out of the book; a named flow is a block of those
-//! elements with that flow, in document order. Built for a volume, the child blocks of
+//! Elements with a `flow` are left out of the book, but leave an anchor where they
+//! would be, so that layout knows the volume they would be in; a named flow is a
+//! block of those elements with that flow, in document order. Built for a volume, the child blocks of
 //! an element with `-louis-references: volume` are left out if they have references to
 //! pages and none to a page of that volume.
 //!
@@ -181,21 +182,23 @@ impl Block {
         Block::new(document, dom::root_element(document), styles, &|_| true)
     }
 
-    /// The named flow `name`, the root its block, for the volume whose pages
-    /// `in_volume` says a target's id is on.
+    /// The named flow `name`, the root its block, of the elements `include` keeps, for
+    /// the volume whose pages `in_volume` says a target's id is on.
     pub fn build_flow(
         document: &Document,
         styles: &Styles,
         name: &str,
+        include: &dyn Fn(NodeId) -> bool,
         in_volume: &dyn Fn(&str) -> bool,
     ) -> Block {
-        let flowed = |node: NodeId| document.is_element(node) && styles.get(node).flow().is_some();
+        let in_flow = |node: NodeId| document.is_element(node) && styles.get(node).flow().is_some();
         let root = dom::root_element(document);
         let children = std::iter::once(root)
             .chain(document.descendants(root))
-            .filter(|&node| flowed(node) && styles.get(node).flow() == Some(name))
-            .filter(|&node| !document.ancestors(node).skip(1).any(flowed))
+            .filter(|&node| in_flow(node) && styles.get(node).flow() == Some(name))
+            .filter(|&node| !document.ancestors(node).skip(1).any(in_flow))
             .filter(|&node| styles.get(node).display() != Display::None)
+            .filter(|&node| include(node))
             .map(|node| Content::Block(Block::new(document, node, styles, in_volume)))
             .collect();
         Block::with_children(root, None, children, styles)
@@ -381,7 +384,10 @@ fn flow(
                     text: text.to_string(),
                 }),
             );
-        } else if document.is_element(child) && styles.get(child).flow().is_none() {
+        } else if document.is_element(child) && styles.get(child).flow().is_some() {
+            // where it would be, for `flow(name, volume)`
+            push(children, Inline::Anchor(child));
+        } else if document.is_element(child) {
             match styles.get(child).display() {
                 Display::None if anchored(child) => push(children, Inline::Anchor(child)),
                 Display::None => {}

@@ -52,13 +52,18 @@ use crate::flow::{BLANK, Line, Mark, flow, rebreak};
 use crate::style::{PageBreak, Reference, Styles, Stylesheet};
 use crate::translate::translate;
 use crate::volume::Area;
-use xmloxide::Document;
+use xmloxide::{Document, NodeId};
 
 use louis::Translator;
 use std::collections::BTreeMap;
 
-/// What layout found out: the number of the page each target is on, by id.
-pub type Facts = BTreeMap<String, usize>;
+/// What layout found out: the number of the page each target is on, by id, and the
+/// page each element in a named flow would be on.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Facts {
+    pages: BTreeMap<String, usize>,
+    in_flow: BTreeMap<NodeId, usize>,
+}
 
 /// The pages of a volume, each its lines.
 pub type Volume = Vec<Vec<String>>;
@@ -402,13 +407,14 @@ fn content(value: &str) -> Option<Vec<Item>> {
 }
 
 /// A page's body lines, the named strings set on it with the line they are set on,
-/// the ids of the targets on it, and, in the lines the page is cut from: the line on
+/// the ids of the targets on it, the elements in named flows that would be on it, and, in the lines the page is cut from: the line on
 /// its last row if they fill it before the page ends earlier for a line it may not
 /// end after, where the next page starts, and the forced page break before that one.
 struct Body {
     lines: Vec<String>,
     strings: Vec<(usize, String, String)>,
     targets: Vec<String>,
+    in_flow: Vec<NodeId>,
     last_row: Option<usize>,
     next: usize,
     page_break: Option<PageBreak>,
@@ -449,13 +455,20 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
         .clone()
         .filter_map(|(row, mark)| match mark {
             Mark::String(name, value) => Some((row, name.clone(), value.clone())),
-            Mark::Target(_) => None,
+            _ => None,
         })
         .collect();
     let targets = marks
+        .clone()
         .filter_map(|(_, mark)| match mark {
             Mark::Target(id) => Some(id.clone()),
-            Mark::String(..) => None,
+            _ => None,
+        })
+        .collect();
+    let in_flow = marks
+        .filter_map(|(_, mark)| match mark {
+            Mark::InFlow(element) => Some(*element),
+            _ => None,
         })
         .collect();
     let (next, page_break) = match lines.get(end) {
@@ -469,6 +482,7 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
             .collect(),
         strings,
         targets,
+        in_flow,
         last_row,
         next,
         page_break,
@@ -532,7 +546,7 @@ pub fn typeset(
                 styles,
                 translator,
                 &|reference| match reference {
-                    Reference::Page(id) => facts.get(id).copied(),
+                    Reference::Page(id) => facts.pages.get(id).copied(),
                     Reference::Volume | Reference::Volumes => None,
                 },
             );
@@ -555,7 +569,7 @@ pub fn typeset(
         .collect();
     // Each pass lays out with the facts of the one before, the first with none.
     let passes = std::iter::successors(
-        Some((Facts::new(), pass(&Facts::new()))),
+        Some((Facts::default(), pass(&Facts::default()))),
         |(facts, (_, found, _))| (found != facts).then(|| (found.clone(), pass(found))),
     )
     .take(PASSES);
@@ -579,20 +593,19 @@ pub fn typeset(
     // an element names another; the first page of `@begin` is the first of the volume.
     let area = |k: usize, area: &Area, begin: bool| {
         let range = &ranges[k];
-        let in_volume = |id: &str| {
-            found
-                .get(id)
-                .is_some_and(|page| range.contains(&(page - 1)))
-        };
+        let on = |page: Option<&usize>| page.is_some_and(|page| range.contains(&(page - 1)));
+        let in_volume = |id: &str| on(found.pages.get(id));
         let number = |reference: &Reference| match reference {
-            Reference::Page(id) => found.get(id).copied(),
+            Reference::Page(id) => found.pages.get(id).copied(),
             Reference::Volume => Some(k + 1),
             Reference::Volumes => Some(ranges.len()),
         };
         let page_of = |name: Option<&str>| page_of(name.or(area.page()));
         let width = |name: Option<&str>| width(name.or(area.page()));
-        let flows = area.flows().iter().map(|name| {
-            let block = Block::build_flow(document, styles, name, &in_volume);
+        let flows = area.flows().iter().map(|flow| {
+            // `flow(name, volume)`: the elements that would be in the volume
+            let include = |element: NodeId| !flow.volume || on(found.in_flow.get(&element));
+            let block = Block::build_flow(document, styles, &flow.name, &include, &in_volume);
             translate(document, &block, styles, translator, &number)
         });
         let (blocks, warnings): (Vec<_>, Vec<Vec<String>>) = flows.unzip();
@@ -783,10 +796,15 @@ pub fn paginate(
         .map(|(body, _, page)| (body, page))
         .unzip();
 
-    let mut facts = Facts::new();
+    let mut facts = Facts::default();
     for (i, body) in pages.iter().enumerate() {
-        for id in body.iter().flat_map(|body| &body.targets) {
-            facts.entry(id.to_string()).or_insert(i + 1);
+        if let Some(body) = body {
+            for id in &body.targets {
+                facts.pages.entry(id.to_string()).or_insert(i + 1);
+            }
+            for element in &body.in_flow {
+                facts.in_flow.entry(*element).or_insert(i + 1);
+            }
         }
     }
 
@@ -801,6 +819,7 @@ pub fn paginate(
                 lines: Vec::new(),
                 strings: Vec::new(),
                 targets: Vec::new(),
+                in_flow: Vec::new(),
                 last_row: None,
                 next: 0,
                 page_break: None,

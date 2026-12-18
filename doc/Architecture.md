@@ -80,7 +80,8 @@ input ────xmloxide───▶ Document ────┘                 
    number, the volume and the named strings, and translated. Double-sided, a break to a
    side inserts a blank page. Each page is of the named page of its first line, which
    carries it from its block's `page`. Pagination returns the pages, which pages follow a forced
-   break, and the facts: the page each target is on.
+   break, and the facts: the page each target is on, and the page each element in a
+   named flow would be on.
 7. **The fixpoint** (`page.rs`, `typeset`): steps 4 to 6 run again with the facts of the
    pass before, the first pass with none, until the facts no longer change, at most
    `PASSES` (5) times; otherwise a warning. The box tree is built once.
@@ -89,7 +90,8 @@ input ────xmloxide───▶ Document ────┘                 
    possible, then the fewest volumes starting mid-chapter, then the most even lengths.
    The book is paginated once more so margin boxes can show the volume number. Then each
    volume gets its front and back matter: the flows `@begin` and `@end` name, built for
-   that volume, translated, flowed and paginated on their own pages, numbered from 1.
+   that volume (with `flow(name, volume)`, of the elements the facts put in it),
+   translated, flowed and paginated on their own pages, numbered from 1.
 9. **Output**: `pef.rs` writes PEF, one `<volume>` per volume; `brf.rs` writes BRF in a
    braille encoding with louis-rs's `Encoder`; `page::dump` writes Unicode braille text.
 
@@ -143,7 +145,7 @@ plain, the first of a volume, or blank. A blank page has a number, and the margi
 of `:blank`.
 
 **`Facts`.** What layout found out that an earlier stage needs: the page number of each
-target, by id. The fixpoint runs until a pass finds the facts it was given.
+target, by id, and of each element in a named flow, where it would be. The fixpoint runs until a pass finds the facts it was given.
 
 **`Volume`, `Area`.** A volume is its pages, each a list of lines. An `Area` is
 `@begin` or `@end`: the flows it places and the named page they go on. `@volume:first`

@@ -17,7 +17,9 @@
 //! pages of their own, by the `@page` rules named by `page: <name>`, if given. Their
 //! pages are numbered from 1 in each volume, each area by itself, and are not counted
 //! in `max-length`. Double-sided, a blank page follows an odd number of front matter
-//! pages, with the margin boxes of `@page :blank`.
+//! pages, with the margin boxes of `@page :blank`. `flow(name)` and `flow(name,
+//! document)` hold all the elements of the flow, `flow(name, volume)` only those that
+//! would be in the volume, where they are in the book.
 //!
 //! `@volume:first` applies to the first volume, over `@volume`: its lengths and its
 //! areas, for a title page or a full contents list in the first volume only.
@@ -47,13 +49,21 @@ struct Settings {
 /// its pages.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Area {
-    flows: Vec<String>,
+    flows: Vec<Flow>,
     page: Option<String>,
+}
+
+/// A named flow an area holds, `flow(name)` or `flow(name, document)`, all its
+/// elements, or `flow(name, volume)`, those added within the volume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flow {
+    pub name: String,
+    pub volume: bool,
 }
 
 impl Area {
     /// The named flows, in order.
-    pub fn flows(&self) -> &[String] {
+    pub fn flows(&self) -> &[Flow] {
         &self.flows
     }
 
@@ -202,18 +212,38 @@ impl Volumes {
     }
 }
 
-/// The names in `flow(name) ...`, `none` for none; `None` if it has anything else.
-fn flows(value: &str) -> Option<Vec<String>> {
+/// The flows of `flow(name[, document | volume]) ...`, `none` for none; `None` if it
+/// has anything else.
+fn flows(value: &str) -> Option<Vec<Flow>> {
+    use cssparser::{ParseError, Parser, Token};
     if value.trim() == "none" {
         return Some(Vec::new());
     }
-    value
-        .split_whitespace()
-        .map(|item| {
-            let name = item.strip_prefix("flow(")?.strip_suffix(')')?;
-            Some(name.to_string()).filter(|name| !name.is_empty())
-        })
-        .collect()
+    let mut input = Parser::new(value);
+    let mut flows = Vec::new();
+    while !input.is_exhausted() {
+        match input.next().ok()? {
+            Token::Function(name) if name.eq_ignore_ascii_case("flow") => {}
+            _ => return None,
+        }
+        let flow = input
+            .parse_nested_block(|input| -> Result<Flow, ParseError<()>> {
+                let name = input.expect_ident()?.to_string();
+                let volume = match input.try_parse(|input| input.expect_comma()) {
+                    Err(_) => false,
+                    Ok(()) => match input.expect_ident()?.to_ascii_lowercase().as_str() {
+                        "document" => false,
+                        "volume" => true,
+                        _ => return Err(ParseError::custom(())),
+                    },
+                };
+                input.expect_exhausted()?;
+                Ok(Flow { name, volume })
+            })
+            .ok()?;
+        flows.push(flow);
+    }
+    Some(flows)
 }
 
 /// The cheapest split of `pages` pages into `count` volumes, volume `k` (from 0) of

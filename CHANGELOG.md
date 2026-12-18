@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `flow()`'s second argument in `@begin` and `@end`: `flow(name, volume)` holds the
+  elements of the flow that would be in the volume, such as its notes;
+  `flow(name, document)` all of them, as `flow(name)` does.
 - `white-space: pre-wrap`: spaces and tabs are kept, a newline is a forced line break,
   and lines wrap after the last space of a sequence.
 - The `line-height` property, in whole lines: blank lines after each line of a block.

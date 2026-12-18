@@ -1,0 +1,39 @@
+warning: @begin: unsupported declaration content: flow(all, forward)
+=== volume 1
+--- page
+          #A|
+ONE|
+A|
+--- page
+          #B|
+B|
+|
+--- page
+          #A|
+ALL|
+|
+--- page
+          #B|
+N#A|
+N#B|
+=== volume 2
+--- page
+          #C|
+TWO|
+C|
+--- page
+          #D|
+D|
+|
+--- page
+          #E|
+THREE|
+E|
+--- page
+          #A|
+ALL|
+|
+--- page
+          #B|
+N#C|
+|

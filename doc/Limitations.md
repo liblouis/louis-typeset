@@ -53,8 +53,9 @@ these are not supported yet:
   keywords.
 - **Volumes:** `@volume:last` and `:nth()`, the `volume` property,
   `volume-break-before`, `-after` and `-inside`.
-- **Flows:** `flow()`'s `document` and `volume` argument, `::alternate` and
-  `::duplicate`.
+- **Flows:** `::alternate` and `::duplicate`. `flow(name)` without a second argument
+  holds all the flow's elements, as `document`: the draft's default is not settled,
+  the text about it (`backward`, `forward`) is commented out.
 - **Media:** media features in a media query, such as `(width: 40)`.
 
 Where louis-typeset disagrees with the draft:

@@ -24,6 +24,10 @@
 //! again with it; a page that ends on spacing drops the rest of it, as it drops blank
 //! lines at the top of a page.
 //!
+//! An element in a named flow leaves its anchor's mark, so that pagination knows the
+//! page it would be on: in text, on its line; between blocks, on the line before, as
+//! it would follow that block.
+//!
 //! A line also carries the named page it goes on, from its block's `page`, and is as
 //! wide as that page; a line on another page than the line before starts a page.
 //!
@@ -64,6 +68,8 @@ pub enum Mark {
     String(String, String),
     /// The id of an element a reference points to.
     Target(String),
+    /// An element taken out into a named flow, where it would be.
+    InFlow(NodeId),
 }
 
 /// Marks in the order they are set.
@@ -158,7 +164,10 @@ enum Event {
     Line(String, Option<Origin>, Option<String>),
     /// No page break between the line before and the line after.
     Keep,
+    /// Marks of the line after.
     Marks(Marks),
+    /// Marks of the line before, if there is one.
+    After(Marks),
     Margin(u32),
     PageBreak(PageBreak),
 }
@@ -201,7 +210,14 @@ fn layout(
             };
             let lines = run_lines(&run, Position::default(), 0, None).unwrap_or_default();
             match lines.is_empty() {
-                true => vec![Event::Marks(marks(&run, 0..usize::MAX))],
+                // An element in a named flow between blocks would be after the block
+                // before it, so it marks the line before.
+                true => {
+                    let (in_flow, marks) = marks(&run, 0..usize::MAX)
+                        .into_iter()
+                        .partition(|mark| matches!(mark, Mark::InFlow(_)));
+                    vec![Event::After(in_flow), Event::Marks(marks)]
+                }
                 false => lines
                     .into_iter()
                     .enumerate()
@@ -307,6 +323,10 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
             }
             Event::Keep => keep = page_break.is_none(),
             Event::Marks(set) => strings.extend(set),
+            Event::After(set) => match lines.last_mut() {
+                Some(Line::Text { marks, .. }) => marks.extend(set),
+                _ => strings.extend(set),
+            },
             Event::Line(text, origin, page) => {
                 // A line on another named page than the one before starts a page.
                 let last_page = lines.iter().rev().find_map(|line| match line {
@@ -480,14 +500,16 @@ fn marks(run: &Run, range: Range<usize>) -> Marks {
     anchors.flat_map(|(_, marks)| marks.clone()).collect()
 }
 
-/// The marks of an anchor's element: the named strings it sets, and its id if a
-/// reference points to it.
+/// The marks of an anchor's element: the named strings it sets, its id if a
+/// reference points to it, and itself if it is in a named flow.
 fn marks_of(styles: &Styles, element: NodeId) -> Marks {
     let strings = styles.strings(element).iter();
     let strings = strings.map(|(n, v)| Mark::String(n.clone(), v.clone()));
     let target = styles.target(element);
+    let in_flow = styles.get(element).flow().is_some();
     strings
         .chain(target.map(|id| Mark::Target(id.to_string())))
+        .chain(in_flow.then_some(Mark::InFlow(element)))
         .collect()
 }
 
