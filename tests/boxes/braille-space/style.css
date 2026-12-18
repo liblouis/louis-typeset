@@ -1,0 +1,4 @@
+/* a braille space (U+2800) is white space, as Braille CSS has it: collapsed with the
+   other white space, and with pre-wrap a space of its own */
+p { display: block }
+p.pre { white-space: pre-wrap }

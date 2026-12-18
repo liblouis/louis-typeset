@@ -99,8 +99,7 @@ Where louis-typeset goes beyond the draft, on purpose:
   declaration the stylesheet does not support is reported with its selector, not with
   the imported file it is in.
 - **White space:** `white-space` takes `normal`, `pre-line` and `pre-wrap`, all
-  Braille CSS has; print CSS's `pre` and `nowrap` are not in it. A braille space
-  (U+2800) in the text is not white space, though the draft says it is.
+  Braille CSS has; print CSS's `pre` and `nowrap` are not in it.
 - **Hyphenation:** a language from the command line; breaking after an existing
   hyphen without adding one. Embedding the patterns of all languages makes the binary
   about 3 MB larger.

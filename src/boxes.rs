@@ -25,7 +25,8 @@
 //! later stages know the line and the page it is on.
 //!
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
-//! of XML white space (also across segments) becomes one space, and a run neither
+//! of XML white space and braille spaces (U+2800, as Braille CSS has it; also across
+//! segments) becomes one space, and a run neither
 //! starts nor ends with one. With `white-space: pre-line`, a newline is a forced line
 //! break instead, with the spaces around it removed; a run does not end with one. With
 //! `white-space: pre-wrap`, a newline is a forced line break too, and white space is
@@ -33,6 +34,9 @@
 //! a line. Runs and segments left empty are dropped.
 
 use xmloxide::{Document, NodeId};
+
+/// White space too, as Braille CSS has it: a space.
+const BRAILLE_SPACE: char = '\u{2800}';
 
 use crate::dom;
 
@@ -427,7 +431,7 @@ fn collapse(run: Run, styles: &Styles) -> Run {
                 }
                 collapsed.push(Inline::Break);
                 after_space = true;
-            } else if pre_wrap && matches!(c, ' ' | '\t') {
+            } else if pre_wrap && matches!(c, ' ' | '\t' | BRAILLE_SPACE) {
                 text.push(' ');
                 after_space = true;
             } else if c == '\n' && pre_line {
@@ -445,7 +449,7 @@ fn collapse(run: Run, styles: &Styles) -> Run {
                 }
                 collapsed.push(Inline::Break);
                 after_space = true;
-            } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
+            } else if matches!(c, ' ' | '\t' | '\n' | '\r' | BRAILLE_SPACE) {
                 if !after_space {
                     text.push(' ');
                 }

@@ -80,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 
 ### Changed
+- A braille space (U+2800) in the text is white space, as Braille CSS says: it
+  collapses with the other white space, and a line may break there.
 - `css/html.css` sets `pre` to `white-space: pre-wrap`, so its indentation is kept.
 - A blank page has the margin boxes of its side, as Braille CSS says, unless
   `@page :blank` gives others; it had none. `css/html.css`, `css/dtbook.css` and
