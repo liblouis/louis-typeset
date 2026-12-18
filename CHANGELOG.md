@@ -94,24 +94,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 
 ### Changed
-- `css/greatpainters.css` ends each volume with the notes of that volume only, with
-  `flow(notes, volume)`.
-- A braille space (U+2800) in the text is white space, as Braille CSS says: it
-  collapses with the other white space, and a line may break there.
-- `css/html.css` sets `pre` to `white-space: pre-wrap`, so its indentation is kept.
-- A blank page has the margin boxes of its side, as Braille CSS says, unless
-  `@page :blank` gives others; it had none. `css/html.css`, `css/dtbook.css` and
-  `css/bana.css` clear theirs with `@page :blank`, so books typeset with them come
-  out the same.
+- The default output is Unicode braille instead of PEF: `louis-typeset …
+  > book.pef` now writes Unicode braille, so use `-o book.pef` or `-O pef`.
+- One output format option, `-O`/`--output-format pef|brf|unicode`, replaces
+  `--text` and `--brf`.
 - `string(name, first-except)`, CSS GCPM's keyword, is no longer accepted, as
   Braille CSS does not have it; its `start-except-last` and `last-except-start` are
   for ranges of print pages. A running head that `first-except` left off the page
   whose heading sets it cannot be written with Braille CSS's keywords: the
   declaration is dropped with a warning, and the margin box shows nothing.
-- One output format option, `-O`/`--output-format pef|brf|unicode`, replaces
-  `--text` and `--brf`.
-- The default output is Unicode braille instead of PEF: `louis-typeset …
-  > book.pef` now writes Unicode braille, so use `-o book.pef` or `-O pef`.
+- A blank page has the margin boxes of its side, as Braille CSS says, unless
+  `@page :blank` gives others; it had none. `css/html.css`, `css/dtbook.css` and
+  `css/bana.css` clear theirs with `@page :blank`, so books typeset with them come
+  out the same.
+- `css/greatpainters.css` ends each volume with the notes of that volume only, with
+  `flow(notes, volume)`.
+- A braille space (U+2800) in the text is white space, as Braille CSS says: it
+  collapses with the other white space, and a line may break there.
+- `css/html.css` sets `pre` to `white-space: pre-wrap`, so its indentation is kept.
 - The input is parsed with xmloxide instead of roxmltree, as a step towards
   reading HTML5 (ADR-0004) and generating contents lists (ADR-0002). Books come
   out the same; a parse error is worded differently, still with line and column.
