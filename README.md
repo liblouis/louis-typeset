@@ -173,8 +173,8 @@ document state.
 - **Named strings:** `string-set` (print page numbers in the margin), and
   `string(name, ...)` with `first`, `start`, `last`, `start-except-last` and
   `last-except-start`, each also with `page-` before it
-- **Volumes:** `@volume`, `@volume:first` and `@volume:last` with `max-length`,
-  `min-length`, `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
+- **Volumes:** `@volume`, `@volume:first`, `@volume:last` and `@volume:nth(<n>)`
+  with `max-length`, `min-length`, `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
   `@end` places in each volume, all of them with `flow(name)` or `flow(name,
   document)`, those that would be in the volume with `flow(name, volume)`, such as
   the notes of the volume's chapters; `-louis-references: volume` on an element leaves

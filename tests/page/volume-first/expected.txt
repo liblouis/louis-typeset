@@ -1,4 +1,4 @@
-warning: @volume :nth(2): volume selectors other than :first and :last are not supported
+warning: @volume chapter: volume selectors other than :first, :last and :nth() are not supported
 === volume 1
 --- page
 V#A OF #B   #A|

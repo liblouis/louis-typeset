@@ -1,0 +1,28 @@
+warning: @volume :nth(0): volume selectors other than :first, :last and :nth() are not supported
+=== volume 1
+--- page
+V#A OF #C   #A|
+ONE|
+A|
+--- page
+V#A OF #C   #A|
+MORE|
+|
+=== volume 2
+--- page
+V#B OF #C   #B|
+TWO|
+B|
+--- page
+V#B OF #C   #A|
+MIDDLE|
+|
+=== volume 3
+--- page
+V#C OF #C   #C|
+THREE|
+C|
+--- page
+V#C OF #C   #A|
+MORE|
+|

@@ -1,0 +1,11 @@
+/* "middle" at the end of the second volume only, by @volume:nth(2) over @volume;
+   :nth() of a volume the book does not have applies to none; :nth(0) warns */
+@page { size: 14 3; margin-top: 1; @top-left { content: "v" counter(volume) " of " counter(volumes) } @top-right { content: counter(page) } }
+@volume { max-length: 1; @end { content: flow(more) } }
+@volume:nth(2) { @end { content: flow(middle) } }
+@volume:nth(9) { @end { content: none } }
+@volume:nth(0) { max-length: 5 }
+more { flow: more }
+middle { flow: middle }
+more, middle, h, p { display: block }
+h { page-break-before: always }

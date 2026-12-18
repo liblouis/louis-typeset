@@ -631,8 +631,8 @@ pub fn typeset(
     let areas: Vec<_> = (0..ranges.len())
         .map(|k| {
             let count = ranges.len();
-            let (front, front_warnings) = area(k, volumes.begin(k, count), true);
-            let (back, back_warnings) = area(k, volumes.end(k, count), false);
+            let (front, front_warnings) = area(k, &volumes.begin(k, count), true);
+            let (back, back_warnings) = area(k, &volumes.end(k, count), false);
             for warning in front_warnings.into_iter().chain(back_warnings) {
                 if !warnings.contains(&warning) {
                     warnings.push(warning);

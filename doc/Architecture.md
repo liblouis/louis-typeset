@@ -148,8 +148,9 @@ of `:blank`.
 target, by id, and of each element in a named flow, where it would be. The fixpoint runs until a pass finds the facts it was given.
 
 **`Volume`, `Area`.** A volume is its pages, each a list of lines. An `Area` is
-`@begin` or `@end`: the flows it places and the named page they go on. `@volume:first`
-and `@volume:last` give the first and the last volume their own lengths and areas.
+`@begin` or `@end`: the flows it places and the named page they go on. `@volume:first`,
+`@volume:last` and `@volume:nth(<n>)` give the first, the last and the nth volume their
+own lengths and areas.
 
 **Warnings.** Every stage that can meet something it does not support returns warnings
 next to its result instead of printing them, so the stages stay pure and the tests can
