@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- The `border` shorthand, with its left and right `none`, as left and right borders
+  are not drawn: `border: ⠒ none`.
 - `target-text()` and `target-string()` in `content`: the text of the element a URL
   points to, and the named string in effect there. A reference to an id no element
   has is reported as `reference: no element with id ...` instead of

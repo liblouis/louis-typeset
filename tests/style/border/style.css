@@ -1,0 +1,11 @@
+/* the border shorthand takes one to four values, top, right, bottom, left, as
+   margin does, but only with left and right none, as they are not drawn; later
+   declarations win over it */
+a, b, c, d, e, f { display: block }
+a { border: none }
+b { border: ⠒ none }
+c { border: ⠒ none ⠤ }
+d { border: ⠒ none ⠤ none }
+e { border-top: ⠿; border: none }
+f { border: ⠒ none; border-bottom: ⠤ }
+g { border: ⠒; border: none ⠒; border: ⠒ none ⠤ ⠒; border: x none; border: 1px solid }

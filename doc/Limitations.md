@@ -41,8 +41,8 @@ louis-typeset follows the
 January 2021 ([ADR-0006](adr/0006-follow-braille-css.org)). Of what the draft defines,
 these are not supported yet:
 
-- **Boxes:** `padding-*`, `border-left` and `border-right`, the `padding` and
-  `border` shorthands, `left` and `right`.
+- **Boxes:** `padding-*`, `border-left` and `border-right` (so the `border`
+  shorthand only with them `none`), the `padding` shorthand, `left` and `right`.
 - **Text:** `line-height`, `word-spacing`, `letter-spacing`, `hyphenate-character`,
   `white-space: pre-wrap`, and `text-transform: none` for text that is braille
   already.

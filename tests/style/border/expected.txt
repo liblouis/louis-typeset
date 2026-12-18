@@ -1,0 +1,13 @@
+warning: g: unsupported declaration border: ⠒
+warning: g: unsupported declaration border: none ⠒
+warning: g: unsupported declaration border: ⠒ none ⠤ ⠒
+warning: g: unsupported declaration border: x none
+warning: g: unsupported declaration border: 1px solid
+doc
+  a {display: block}
+  b {display: block; border-top: ⠒; border-bottom: ⠒}
+  c {display: block; border-top: ⠒; border-bottom: ⠤}
+  d {display: block; border-top: ⠒; border-bottom: ⠤}
+  e {display: block}
+  f {display: block; border-top: ⠒; border-bottom: ⠤}
+  g

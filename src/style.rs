@@ -431,6 +431,8 @@ enum Declaration {
     MarginRight(u32),
     /// The `margin` shorthand: top, right, bottom, left.
     Margin([u32; 4]),
+    /// The `border` shorthand, its left and right `none`: top, bottom.
+    Border(Option<char>, Option<char>),
     BorderTop(Option<char>),
     BorderBottom(Option<char>),
     Underline(Option<char>),
@@ -503,6 +505,24 @@ impl Declaration {
             }
             "border-top" => Declaration::BorderTop(border(value)?),
             "border-bottom" => Declaration::BorderBottom(border(value)?),
+            // as `margin`, but only with left and right `none`: they are not drawn
+            "border" => {
+                let values: Vec<_> = value
+                    .split_whitespace()
+                    .map(border)
+                    .collect::<Option<_>>()?;
+                let (top, right, bottom, left) = match values[..] {
+                    [all] => (all, all, all, all),
+                    [vertical, horizontal] => (vertical, horizontal, vertical, horizontal),
+                    [top, horizontal, bottom] => (top, horizontal, bottom, horizontal),
+                    [top, right, bottom, left] => (top, right, bottom, left),
+                    _ => return None,
+                };
+                if right.is_some() || left.is_some() {
+                    return None;
+                }
+                Declaration::Border(top, bottom)
+            }
             "-louis-underline" => Declaration::Underline(border(value)?),
             "text-indent" => Declaration::TextIndent(value.parse().ok()?),
             "text-align" => Declaration::TextAlign(match value {
@@ -588,6 +608,9 @@ impl Declaration {
             }
             Declaration::BorderTop(v) => style.border_top = v,
             Declaration::BorderBottom(v) => style.border_bottom = v,
+            Declaration::Border(top, bottom) => {
+                (style.border_top, style.border_bottom) = (top, bottom)
+            }
             Declaration::Underline(v) => style.underline = v,
             Declaration::TextIndent(v) => style.text_indent = v,
             Declaration::TextAlign(v) => style.text_align = v,

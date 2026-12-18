@@ -130,7 +130,8 @@ document state.
   the `margin` shorthand,
   `text-indent`, `text-align` (`left`, `center`, `right`), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
-  it between the block's margins, kept on the page of the block),
+  it between the block's margins, kept on the page of the block), and the `border`
+  shorthand with its left and right `none`, such as `border: ⠒ none`,
   `-louis-underline` (`none` or one cell: a line of it under the block's text, from
   its leftmost cell to its rightmost)
 - **Forced line breaks:** `white-space: pre-line` makes a newline a line break, so
