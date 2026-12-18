@@ -51,8 +51,9 @@ these are not supported yet:
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
   `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`
   keywords.
-- **Volumes:** the `volume` property and the volume type selectors it names,
-  `volume-break-before`, `-after` and `-inside`.
+- **Volumes:** the `volume` property and the volume type selectors it names. A
+  volume breaks only between pages, so a `prefer` that does not fall at the start of
+  a page has no effect.
 - **Flows:** `::alternate` and `::duplicate`. `flow(name)` without a second argument
   holds all the flow's elements, as `document`: the draft's default is not settled,
   the text about it (`backward`, `forward`) is commented out.

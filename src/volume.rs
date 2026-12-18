@@ -1,11 +1,15 @@
 //! Volumes: the pages of the book split into volumes, by the `@volume` rule.
 //!
 //! `@volume` supports `max-length` and `min-length`, in pages, as in Pipeline's braille
-//! CSS. Without `max-length` the book is one volume. Otherwise it gets the fewest
-//! volumes of at most `max-length` pages each, and of at least `min-length` if they can
-//! all have that many. Of the ways to split it so, the one chosen starts the fewest
-//! volumes on a page that does not follow a forced page break, such as the middle of a
-//! chapter, and then has the most even volumes.
+//! CSS. Without `max-length` the book is one volume, unless it has forced volume
+//! breaks. Otherwise it gets the fewest volumes of at most `max-length` pages each,
+//! and of at least `min-length` if they can all have that many. A volume starts at
+//! every page with `volume-break-before` or `-after: always` before it. Of the ways to
+//! split it so, the one chosen starts its volumes where it costs least: where a break
+//! is preferred (`prefer`), then after a forced page break, then elsewhere, such as
+//! the middle of a chapter, and only if nothing else will do where one is avoided
+//! (`avoid`, or inside a block with `volume-break-inside: avoid`); then it has the
+//! most even volumes.
 //!
 //! Double-sided, a volume starts on a right page, an odd one.
 //!
@@ -31,6 +35,15 @@
 use std::ops::Range;
 
 use crate::css::{Declaration, PageRule};
+use crate::style::VolumeBreak;
+
+/// How a page of the book starts: whether after a forced page break, and whether a
+/// volume may start with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Start {
+    pub forced: bool,
+    pub volume: VolumeBreak,
+}
 
 /// The `@volume` rules, from which each volume's settings follow.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -236,16 +249,17 @@ impl Volumes {
         self.page_names.iter().map(String::as_str)
     }
 
-    /// The pages of each volume, for a book whose pages each start after a forced page
-    /// break or not, as `forced` says, with volumes starting on right pages only if
-    /// `duplex`.
-    pub fn split(&self, forced: &[bool], duplex: bool) -> Vec<Range<usize>> {
-        let pages = forced.len();
+    /// The pages of each volume, for a book whose pages start as `starts` says, with
+    /// volumes starting on right pages only if `duplex`.
+    pub fn split(&self, starts: &[Start], duplex: bool) -> Vec<Range<usize>> {
+        let pages = starts.len();
         let one = || std::iter::once(0..pages).collect();
-        if self
-            .settings(0, 1)
-            .max_length
-            .is_none_or(|max| pages <= max)
+        let always = |page: usize| page > 0 && starts[page].volume == VolumeBreak::Always;
+        if !(0..pages).any(always)
+            && self
+                .settings(0, 1)
+                .max_length
+                .is_none_or(|max| pages <= max)
         {
             return one();
         }
@@ -259,16 +273,24 @@ impl Volumes {
             };
             (min, max)
         };
-        // Where a volume may start, and how much it costs to start one there.
-        let cost = |page: usize| match (duplex && page % 2 == 1, forced[page]) {
+        // Where a volume may start, and how much it costs to start one there: least
+        // where a break is preferred, then after a forced page break, then elsewhere;
+        // where a break is avoided, more than all other starts together, so only if
+        // no other split will do.
+        let avoided = 2 * pages + 1;
+        let cost = |page: usize| match (duplex && page % 2 == 1, starts[page]) {
             (true, _) => None,
-            (false, true) => Some(0),
-            (false, false) => Some(1),
+            (false, Start { volume, forced }) => Some(match volume {
+                VolumeBreak::Always | VolumeBreak::Prefer => 0,
+                VolumeBreak::Avoid => avoided,
+                VolumeBreak::Auto if forced => 1,
+                VolumeBreak::Auto => 2,
+            }),
         };
         (2..=pages)
             .find_map(|count| {
-                split(pages, count, |k| limits(k, count, true), cost)
-                    .or_else(|| split(pages, count, |k| limits(k, count, false), cost))
+                split(pages, count, |k| limits(k, count, true), cost, always)
+                    .or_else(|| split(pages, count, |k| limits(k, count, false), cost, always))
             })
             .unwrap_or_else(one)
     }
@@ -309,15 +331,25 @@ fn flows(value: &str) -> Option<Vec<Flow>> {
 }
 
 /// The cheapest split of `pages` pages into `count` volumes, volume `k` (from 0) of
-/// `limits(k)` pages at the fewest and most, if there is one: the fewest volumes
-/// started where `cost` is 1, then the most even volumes; no volume starts where it is
-/// `None`.
+/// `limits(k)` pages at the fewest and most, if there is one: the least `cost` of the
+/// volumes' starts together, then the most even volumes; no volume starts where `cost`
+/// is `None`, and one starts at every page `always` gives.
 fn split(
     pages: usize,
     count: usize,
     limits: impl Fn(usize) -> (usize, usize),
     cost: impl Fn(usize) -> Option<usize>,
+    always: impl Fn(usize) -> bool,
 ) -> Option<Vec<Range<usize>>> {
+    // forced[i]: how many pages before page `i` a volume must start with, so that a
+    // volume from `start` to `end` must not hold one after its first page when
+    // forced[end] > forced[start + 1].
+    let forced: Vec<usize> = std::iter::once(0)
+        .chain((0..pages).scan(0, |n, page| {
+            *n += usize::from(always(page));
+            Some(*n)
+        }))
+        .collect();
     // best[k][end]: the cost of the first `end` pages as `k` volumes, and where the
     // last one starts. Evenness is the squared difference of each volume's length,
     // times `count`, from the book's length.
@@ -331,6 +363,7 @@ fn split(
                 continue;
             };
             best[k][end] = (end.saturating_sub(max)..=latest)
+                .filter(|&start| forced[end] == forced[start + 1])
                 .filter_map(|start| {
                     let ((starts, uneven), _) = best[k - 1][start]?;
                     let start_cost = match start {
@@ -377,8 +410,22 @@ mod tests {
     }
 
     /// Pages that start chapters at the given indexes, the first included.
-    fn chapters(pages: usize, starts: &[usize]) -> Vec<bool> {
-        (0..pages).map(|i| i == 0 || starts.contains(&i)).collect()
+    fn chapters(pages: usize, starts: &[usize]) -> Vec<Start> {
+        let forced = |i| i == 0 || starts.contains(&i);
+        (0..pages)
+            .map(|i| Start {
+                forced: forced(i),
+                volume: VolumeBreak::Auto,
+            })
+            .collect()
+    }
+
+    /// `starts` with volume break `value` at the given indexes.
+    fn with(mut starts: Vec<Start>, value: VolumeBreak, at: &[usize]) -> Vec<Start> {
+        for &i in at {
+            starts[i].volume = value;
+        }
+        starts
     }
 
     #[test]
@@ -451,6 +498,37 @@ mod tests {
         assert_eq!(
             volumes.split(&chapters(20, &[]), false),
             vec![0..8, 8..12, 12..20]
+        );
+    }
+
+    #[test]
+    fn volume_breaks() {
+        use VolumeBreak::*;
+        // a forced volume break makes volumes even without max-length, and splits
+        // around itself
+        assert_eq!(
+            Volumes::default().split(&with(chapters(20, &[]), Always, &[5]), false),
+            vec![0..5, 5..20]
+        );
+        assert_eq!(
+            volumes(12, 0).split(&with(chapters(20, &[]), Always, &[3]), false),
+            vec![0..3, 3..11, 11..20]
+        );
+        // a preferred break before a chapter start, which goes before evenness
+        assert_eq!(
+            volumes(12, 0).split(&with(chapters(20, &[9]), Prefer, &[11]), false),
+            vec![0..11, 11..20]
+        );
+        // an avoided break only if nothing else will do: chapters at 9 and 11, 9 avoided
+        assert_eq!(
+            volumes(12, 0).split(&with(chapters(20, &[9, 11]), Avoid, &[9]), false),
+            vec![0..11, 11..20]
+        );
+        // every start avoided: as if none were
+        let avoided: Vec<usize> = (1..20).collect();
+        assert_eq!(
+            volumes(10, 0).split(&with(chapters(20, &[]), Avoid, &avoided), false),
+            vec![0..10, 10..20]
         );
     }
 

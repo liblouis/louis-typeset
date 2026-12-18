@@ -1,0 +1,11 @@
+<doc>
+  <h>one</h>
+  <part class="whole"><h>two</h><h>three</h></part>
+  <h>four</h>
+  <h>five</h>
+  <part class="new">
+    <h>six</h><h>seven</h><h>eight</h>
+    <h class="prefer">nine</h><p class="last">n</p>
+  </part>
+  <p>end</p>
+</doc>

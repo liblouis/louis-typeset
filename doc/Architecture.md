@@ -87,7 +87,10 @@ input ────xmloxide───▶ Document ────┘                 
    `PASSES` (5) times; otherwise a warning. The box tree is built once.
 8. **Volumes** (`volume.rs`): the book's pages are split into volumes by a dynamic
    programme: the fewest volumes within `max-length`, at least `min-length` where
-   possible, then the fewest volumes starting mid-chapter, then the most even lengths.
+   possible, one starting at every forced volume break, then the cheapest starts
+   (`volume-break-*: prefer` before chapter starts before mid-chapter, `avoid` only if
+   need be), then the most even lengths. Each line carries whether a volume may break
+   before it, and pagination gives that for each page's start.
    The book is paginated once more so margin boxes can show the volume number. Then each
    volume gets its front and back matter: the flows `@begin` and `@end` name, built for
    that volume (with `flow(name, volume)`, of the elements the facts put in it),

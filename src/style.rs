@@ -69,6 +69,27 @@ pub enum Display {
     None,
 }
 
+/// Whether a volume may break at a place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum VolumeBreak {
+    #[default]
+    Auto,
+    /// A break here is encouraged.
+    Prefer,
+    /// A break here only if no other place will do.
+    Avoid,
+    /// A forced break.
+    Always,
+}
+
+impl VolumeBreak {
+    /// Where several values meet, as Braille CSS has it: `always` forces a break,
+    /// over `avoid`, which wins over `prefer`. Their order.
+    pub fn and(self, other: VolumeBreak) -> VolumeBreak {
+        self.max(other)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PageBreak {
     #[default]
@@ -176,6 +197,10 @@ pub struct Style {
     lang: Option<String>,
     page_break_before: PageBreak,
     page_break_after: PageBreak,
+    volume_break_before: VolumeBreak,
+    volume_break_after: VolumeBreak,
+    /// `volume-break-inside: avoid`.
+    avoid_volume_break_inside: bool,
     /// `page-break-inside: avoid`.
     avoid_break_inside: bool,
     /// Inherited; 2 if `None`.
@@ -407,6 +432,18 @@ impl Style {
         self.page_break_after
     }
 
+    pub fn volume_break_before(&self) -> VolumeBreak {
+        self.volume_break_before
+    }
+
+    pub fn volume_break_after(&self) -> VolumeBreak {
+        self.volume_break_after
+    }
+
+    pub fn avoid_volume_break_inside(&self) -> bool {
+        self.avoid_volume_break_inside
+    }
+
     pub fn avoid_break_inside(&self) -> bool {
         self.avoid_break_inside
     }
@@ -507,6 +544,9 @@ enum Declaration {
     PageBreakBefore(PageBreak),
     PageBreakAfter(PageBreak),
     AvoidBreakInside(bool),
+    VolumeBreakBefore(VolumeBreak),
+    VolumeBreakAfter(VolumeBreak),
+    AvoidVolumeBreakInside(bool),
     Flow(Option<String>),
     ReferencesInVolume(bool),
     Orphans(u32),
@@ -529,6 +569,13 @@ enum Declaration {
 
 impl Declaration {
     fn parse(name: &str, value: &str) -> Option<Declaration> {
+        let volume_break = |value| match value {
+            "auto" => Some(VolumeBreak::Auto),
+            "always" => Some(VolumeBreak::Always),
+            "prefer" => Some(VolumeBreak::Prefer),
+            "avoid" => Some(VolumeBreak::Avoid),
+            _ => None,
+        };
         let page_break = |value| match value {
             "always" => Some(PageBreak::Always),
             "auto" => Some(PageBreak::Auto),
@@ -605,6 +652,13 @@ impl Declaration {
             "page-break-before" => Declaration::PageBreakBefore(page_break(value)?),
             "page-break-after" => Declaration::PageBreakAfter(page_break(value)?),
             "page-break-inside" => Declaration::AvoidBreakInside(match value {
+                "avoid" => true,
+                "auto" => false,
+                _ => return None,
+            }),
+            "volume-break-before" => Declaration::VolumeBreakBefore(volume_break(value)?),
+            "volume-break-after" => Declaration::VolumeBreakAfter(volume_break(value)?),
+            "volume-break-inside" => Declaration::AvoidVolumeBreakInside(match value {
                 "avoid" => true,
                 "auto" => false,
                 _ => return None,
@@ -710,6 +764,9 @@ impl Declaration {
             Declaration::PageBreakBefore(v) => style.page_break_before = v,
             Declaration::PageBreakAfter(v) => style.page_break_after = v,
             Declaration::AvoidBreakInside(v) => style.avoid_break_inside = v,
+            Declaration::VolumeBreakBefore(v) => style.volume_break_before = v,
+            Declaration::VolumeBreakAfter(v) => style.volume_break_after = v,
+            Declaration::AvoidVolumeBreakInside(v) => style.avoid_volume_break_inside = v,
             Declaration::Flow(v) => style.flow = v,
             Declaration::ReferencesInVolume(v) => style.references_in_volume = v,
             Declaration::LineHeight(v) => style.line_height = Some(v),
@@ -1501,6 +1558,17 @@ fn describe(style: &Style) -> String {
     }
     if style.avoid_break_inside {
         parts.push("page-break-inside: avoid".into());
+    }
+    for (name, value) in [
+        ("volume-break-before", style.volume_break_before),
+        ("volume-break-after", style.volume_break_after),
+    ] {
+        if value != VolumeBreak::Auto {
+            parts.push(format!("{name}: {value:?}").to_lowercase());
+        }
+    }
+    if style.avoid_volume_break_inside {
+        parts.push("volume-break-inside: avoid".into());
     }
     if let Some(page) = &style.page {
         parts.push(format!("page: {page}"));

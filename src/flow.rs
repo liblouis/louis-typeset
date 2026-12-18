@@ -37,6 +37,12 @@
 //! `page-break-after: avoid` or one before a block with `page-break-before: avoid` and
 //! the line that follows, the blank lines between them included.
 //!
+//! A line also says whether a volume may break before it: the `volume-break-before` and
+//! `-after` values that meet there, `always` over `avoid` over `prefer`, and `avoid`
+//! for every line of a block with `volume-break-inside: avoid` but its first. With a
+//! margin before the line, the value goes on the margin's first blank line. A forced
+//! volume break is also a page break before a right page.
+//!
 //! `border-top` and `border-bottom` are lines of their cell between the block's
 //! margins, above and below its content, inside its vertical margins, and kept with
 //! the content: margins do not collapse across them. `-louis-underline` is a line of
@@ -52,7 +58,7 @@
 //! before it since the previous line.
 
 use crate::boxes::{Block, Content};
-use crate::style::{PageBreak, Style, Styles, TextAlign};
+use crate::style::{PageBreak, Style, Styles, TextAlign, VolumeBreak};
 use crate::translate::{Braille, Word};
 use std::ops::Range;
 use std::rc::Rc;
@@ -87,6 +93,8 @@ pub enum Line {
         origin: Option<Origin>,
         /// The named page it goes on, `None` for the unnamed one.
         page: Option<String>,
+        /// Whether a volume may break before it.
+        volume: VolumeBreak,
     },
     /// A forced page break: `Always`, `Left` or `Right`.
     PageBreak(PageBreak),
@@ -104,12 +112,11 @@ struct Settings {
 }
 
 /// A run and how its lines are laid out: enough to break them again. Its lines share
-/// it, so it holds its braille through `Rc`.
-#[derive(Clone)]
+/// it through `Rc`.
 pub struct Run {
-    braille: Rc<Braille>,
+    braille: Braille,
     /// Each anchor's position in the braille, and the marks of its element.
-    anchors: Rc<[(usize, Marks)]>,
+    anchors: Vec<(usize, Marks)>,
     settings: Settings,
     left: usize,
     right: usize,
@@ -117,8 +124,8 @@ pub struct Run {
     align: TextAlign,
     orphans: usize,
     widows: usize,
-    /// Whether a block around the run has `page-break-inside: avoid`.
-    avoid: bool,
+    /// Which breaks a block around the run avoids inside it.
+    avoid: Avoid,
     /// The blank lines after each line, from `line-height`.
     spacing: u8,
 }
@@ -128,10 +135,18 @@ pub struct Run {
 /// the others being set before the run or after it.
 #[derive(Clone)]
 pub struct Origin {
-    run: Run,
+    run: Rc<Run>,
     at: Position,
     k: usize,
     own: Range<usize>,
+}
+
+/// Whether a block, or one around it, has `page-break-inside: avoid` and
+/// `volume-break-inside: avoid`.
+#[derive(Clone, Copy, Default)]
+struct Avoid {
+    page: bool,
+    volume: bool,
 }
 
 /// The fewest cells on either side of a hyphenation.
@@ -154,7 +169,7 @@ pub fn flow(
             None => hyphen.clone(),
         },
     };
-    resolve(layout(block, styles, &settings, 0, 0, false))
+    resolve(layout(block, styles, &settings, 0, 0, Avoid::default()))
 }
 
 #[derive(Clone)]
@@ -170,31 +185,35 @@ enum Event {
     After(Marks),
     Margin(u32),
     PageBreak(PageBreak),
+    /// Whether a volume may break before the next line.
+    VolumeBreak(VolumeBreak),
 }
 
 /// `settings` gives a block's settings from its style; `left` and `right` are the
-/// margins of the blocks around `block`, and `avoid` whether one of them has
-/// `page-break-inside: avoid`.
+/// margins of the blocks around `block`, and `avoid` the breaks they avoid inside them.
 fn layout(
     block: &Tree,
     styles: &Styles,
     settings: &dyn Fn(&Style) -> Settings,
     left: usize,
     right: usize,
-    avoid: bool,
+    avoid: Avoid,
 ) -> Vec<Event> {
     let style = styles.of(block.node(), block.pseudo());
     let page = style.page().map(str::to_string);
     let own = settings(style);
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
-    let avoid = avoid || style.avoid_break_inside();
+    let avoid = Avoid {
+        page: avoid.page || style.avoid_break_inside(),
+        volume: avoid.volume || style.avoid_volume_break_inside(),
+    };
     let content = block.children().iter().flat_map(|content| match content {
         Content::Block(child) => layout(child, styles, settings, left, right, avoid),
         Content::Run(braille) => {
             let anchors = braille.anchors().iter();
-            let run = Run {
-                braille: Rc::new(braille.clone()),
+            let run = Rc::new(Run {
+                braille: braille.clone(),
                 anchors: anchors
                     .map(|(p, node)| (*p, marks_of(styles, *node)))
                     .collect(),
@@ -207,7 +226,7 @@ fn layout(
                 widows: style.widows() as usize,
                 avoid,
                 spacing: style.line_height() - 1,
-            };
+            });
             let lines = run_lines(&run, Position::default(), 0, None).unwrap_or_default();
             match lines.is_empty() {
                 // An element in a named flow between blocks would be after the block
@@ -297,13 +316,36 @@ fn layout(
         .into_iter()
         .chain(border(style.border_bottom()))
         .flat_map(|b| [Event::Keep, b]);
-    event(style.page_break_before())
-        .into_iter()
+    let inside: Vec<Event> = top.chain(content).chain(bottom).collect();
+    let inside = match style.avoid_volume_break_inside() {
+        false => inside,
+        true => {
+            // `avoid` before every line but the first.
+            let first = inside.iter().position(|e| matches!(e, Event::Line(..)));
+            inside
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, event)| {
+                    let avoid = (matches!(event, Event::Line(..)) && Some(i) != first)
+                        .then_some(Event::VolumeBreak(VolumeBreak::Avoid));
+                    avoid.into_iter().chain([event])
+                })
+                .collect()
+        }
+    };
+    // A forced volume break is a page break too, before a right page, where a volume
+    // starts double-sided.
+    let volume = |value: VolumeBreak| {
+        let page_break =
+            (value == VolumeBreak::Always).then_some(Event::PageBreak(PageBreak::Right));
+        [Event::VolumeBreak(value)].into_iter().chain(page_break)
+    };
+    volume(style.volume_break_before())
+        .chain(event(style.page_break_before()))
         .chain([Event::Margin(style.margin_top())])
-        .chain(top)
-        .chain(content)
-        .chain(bottom)
+        .chain(inside)
         .chain(event(style.page_break_after()))
+        .chain(volume(style.volume_break_after()))
         .chain([Event::Margin(style.margin_bottom())])
         .collect()
 }
@@ -311,6 +353,8 @@ fn layout(
 fn resolve(events: Vec<Event>) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
     let (mut margin, mut page_break, mut strings) = (0, None, Vec::new());
+    // Whether a volume may break before the next line.
+    let mut volume = VolumeBreak::Auto;
     // Whether the page may not end between the last line and the next.
     let mut keep = false;
     for event in events {
@@ -322,6 +366,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                 (margin, page_break, keep) = (0, side.or(Some(new)), false)
             }
             Event::Keep => keep = page_break.is_none(),
+            Event::VolumeBreak(new) => volume = volume.and(new),
             Event::Marks(set) => strings.extend(set),
             Event::After(set) => match lines.last_mut() {
                 Some(Line::Text { marks, .. }) => marks.extend(set),
@@ -345,14 +390,20 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                 {
                     lines.push(Line::PageBreak(page_break));
                 }
-                let blank = || Line::Text {
+                // The value goes to the first line, a margin's if there is one.
+                let mut pending = std::mem::take(&mut volume);
+                let mut first = || std::mem::take(&mut pending);
+                let blank = |volume| Line::Text {
                     cells: String::new(),
                     marks: Vec::new(),
                     keep,
                     origin: None,
                     page: page.clone(),
+                    volume,
                 };
-                lines.extend((0..margin).map(|_| blank()));
+                for _ in 0..margin {
+                    lines.push(blank(first()));
+                }
                 // The run's own marks come last.
                 let origin = origin.map(|origin| Origin {
                     own: strings.len() - origin.own.len()..strings.len(),
@@ -365,6 +416,7 @@ fn resolve(events: Vec<Event>) -> Vec<Line> {
                     keep: false,
                     origin,
                     page,
+                    volume: first(),
                 });
                 (margin, page_break, keep) = (0, None, false);
             }
@@ -391,6 +443,7 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
         marks: first_marks,
         origin: Some(first),
         page,
+        volume: first_volume,
         ..
     }) = lines.first()
     else {
@@ -401,7 +454,8 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
         return None;
     }
     let run = &first.run;
-    let ours = |line: &Line| matches!(line, Line::Text { origin: Some(o), .. } if Rc::ptr_eq(&o.run.braille, &run.braille));
+    let ours =
+        |line: &Line| matches!(line, Line::Text { origin: Some(o), .. } if Rc::ptr_eq(&o.run, run));
     let count = lines.iter().take_while(|line| ours(line)).count();
     let keep_of = |line: &Line| matches!(line, Line::Text { keep: true, .. });
     // The keep after the run, on its last line, its spacing's if it has any.
@@ -422,6 +476,12 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
     let after = &last_marks[last.own.end..];
     let new = run_lines(run, first.at, first.k, Some(limit))?;
     let n = new.len();
+    // The first line keeps what it had; a volume avoids breaking before the others if
+    // a block around the run avoids it inside.
+    let inner = match run.avoid.volume {
+        true => VolumeBreak::Avoid,
+        false => VolumeBreak::Auto,
+    };
     let mut lines = Vec::new();
     for (i, (text, own, keep, at)) in new.into_iter().enumerate() {
         let is_last = i + 1 == n;
@@ -430,7 +490,7 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
         let marks: Marks = before.iter().chain(&own).chain(after).cloned().collect();
         let keep = match is_last {
             true => *last_keep,
-            false => keep || run.avoid,
+            false => keep || run.avoid.page,
         };
         let k = first.k + i;
         let origin = |own| {
@@ -444,6 +504,7 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
             keep,
             origin: origin(own),
             page: page.clone(),
+            volume: if i == 0 { *first_volume } else { inner },
         });
         // Its spacing, as `layout` lays it out.
         for s in 0..run.spacing {
@@ -456,6 +517,7 @@ pub fn rebreak(lines: &[Line], limit: usize) -> Option<(Vec<Line>, usize)> {
                 },
                 origin: origin(0..0),
                 page: page.clone(),
+                volume: inner,
             });
         }
     }

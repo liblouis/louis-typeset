@@ -49,9 +49,9 @@
 use crate::boxes::Block;
 use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line, Mark, flow, rebreak};
-use crate::style::{PageBreak, Reference, Styles, Stylesheet};
+use crate::style::{PageBreak, Reference, Styles, Stylesheet, VolumeBreak};
 use crate::translate::translate;
-use crate::volume::Area;
+use crate::volume::{Area, Start};
 use xmloxide::{Document, NodeId};
 
 use louis::Translator;
@@ -415,6 +415,8 @@ struct Body {
     strings: Vec<(usize, String, String)>,
     targets: Vec<String>,
     in_flow: Vec<NodeId>,
+    /// Whether a volume may start with the page.
+    volume: VolumeBreak,
     last_row: Option<usize>,
     next: usize,
     page_break: Option<PageBreak>,
@@ -434,6 +436,13 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
         false => (start..lines.len()).take_while(|&i| blank(i)).count(),
     };
     let first = start + skip;
+    // Of its first line, and of the blank lines dropped before it.
+    let volume = (start..=first)
+        .filter_map(|i| match lines.get(i) {
+            Some(Line::Text { volume, .. }) => Some(*volume),
+            _ => None,
+        })
+        .fold(VolumeBreak::Auto, VolumeBreak::and);
     let end = first
         + (first..lines.len())
             .take_while(|&i| text(i).is_some())
@@ -483,6 +492,7 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
         strings,
         targets,
         in_flow,
+        volume,
         last_row,
         next,
         page_break,
@@ -552,7 +562,7 @@ pub fn typeset(
             );
         let lines = flow(&braille, styles, &width, &hyphen);
         // The volumes are not known yet, nor so their first pages.
-        let (_, forced, found) = paginate(
+        let (_, starts, found) = paginate(
             &lines,
             &page_of,
             |text| translator.translate(text),
@@ -560,7 +570,7 @@ pub fn typeset(
             &|_| false,
             false,
         );
-        ((braille, forced), found, warnings)
+        ((braille, starts), found, warnings)
     };
     let mut warnings: Vec<String> = styles
         .missing_targets()
@@ -574,7 +584,7 @@ pub fn typeset(
     )
     .take(PASSES);
     let last = passes.last().expect("one pass");
-    let (facts, ((braille, forced), found, translation_warnings)) = last;
+    let (facts, ((braille, starts), found, translation_warnings)) = last;
     warnings.extend(translation_warnings);
     if found != facts {
         warnings.push(format!(
@@ -583,7 +593,7 @@ pub fn typeset(
     }
 
     let volumes = stylesheet.volumes();
-    let ranges = volumes.split(&forced, duplex);
+    let ranges = volumes.split(&starts, duplex);
     // The book's pages, with the volume of each.
     let volume_of = |i: usize| {
         let k = ranges.iter().position(|range| range.contains(&i))?;
@@ -717,8 +727,8 @@ fn box_text(
 
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
 /// text translated by `translate` and the volume of each page and the count of volumes
-/// as `volume` says, the first page of a volume as `first` says, whether each starts
-/// after a forced page break, and the page each target is on. Double-sided, `even`
+/// as `volume` says, the first page of a volume as `first` says, how each starts, and
+/// the page each target is on. Double-sided, `even`
 /// adds a blank page at the end if they are odd, so that what follows starts on a
 /// right page.
 ///
@@ -732,16 +742,16 @@ pub fn paginate(
     volume: &dyn Fn(usize) -> Option<(usize, usize)>,
     first: &dyn Fn(usize) -> bool,
     even: bool,
-) -> (Vec<Vec<String>>, Vec<bool>, Facts) {
+) -> (Vec<Vec<String>>, Vec<Start>, Facts) {
     let kind = |i: usize| if first(i) { Kind::First } else { Kind::Plain };
     let duplex = page_of(None).duplex;
     // Odd pages are right pages, even ones left pages, single-sided all are right ones.
     let right = |number: usize| !duplex || number % 2 == 1;
     let mut lines = lines.to_vec();
     // The pages, `None` for a blank one, each body after a blank page if it must start
-    // on the other side, with whether it starts after a forced page break, its named
-    // page, and the value of each named string when it starts.
-    let mut pages: Vec<(Option<Body>, bool, Page)> = Vec::new();
+    // on the other side, with how it starts, its named page, and the value of each
+    // named string when it starts.
+    let mut pages: Vec<(Option<Body>, Start, Page)> = Vec::new();
     let mut entries: Vec<BTreeMap<String, String>> = Vec::new();
     let mut entry = BTreeMap::new();
     let (mut start, mut page_break) = (0, None);
@@ -773,13 +783,17 @@ pub fn paginate(
         let next = (cut.next, cut.page_break);
         // A blank page is of the named page that follows it.
         if blank {
-            pages.push((None, false, page.clone()));
+            pages.push((None, Start::default(), page.clone()));
             entries.push(entry.clone());
         }
         if !empty {
             entries.push(entry.clone());
             entry.extend(cut.strings.iter().map(|(_, n, v)| (n.clone(), v.clone())));
-            pages.push((Some(cut), page_break.is_some(), page));
+            let how = Start {
+                forced: page_break.is_some(),
+                volume: cut.volume,
+            };
+            pages.push((Some(cut), how, page));
         }
         if next.0 >= lines.len() {
             break;
@@ -788,10 +802,10 @@ pub fn paginate(
     }
     if even && duplex && pages.len() % 2 == 1 {
         let page = pages.last().map_or_else(|| page_of(None), |p| p.2.clone());
-        pages.push((None, false, page));
+        pages.push((None, Start::default(), page));
         entries.push(entry.clone());
     }
-    let forced: Vec<bool> = pages.iter().map(|p| p.1).collect();
+    let starts: Vec<Start> = pages.iter().map(|p| p.1).collect();
     let (pages, named): (Vec<Option<Body>>, Vec<Page>) = pages
         .into_iter()
         .map(|(body, _, page)| (body, page))
@@ -821,6 +835,7 @@ pub fn paginate(
                 strings: Vec::new(),
                 targets: Vec::new(),
                 in_flow: Vec::new(),
+                volume: VolumeBreak::Auto,
                 last_row: None,
                 next: 0,
                 page_break: None,
@@ -862,7 +877,7 @@ pub fn paginate(
             rows
         })
         .collect();
-    (pages, forced, facts)
+    (pages, starts, facts)
 }
 
 /// `over` drawn over `under`, cell by cell, its blanks excepted, without blanks at

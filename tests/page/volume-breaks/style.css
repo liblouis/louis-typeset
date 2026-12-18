@@ -1,0 +1,13 @@
+/* within max-length 3: the volumes of one to five break before four, not before
+   three, which would be as even and come first, as three is inside a part with
+   volume-break-inside: avoid; volume-break-before: always starts a volume, and a
+   page; six to nine break before nine, which prefers it, rather than evenly;
+   volume-break-after: always starts one after nine; an unknown value is dropped */
+@page { size: 14 3; margin-top: 1; @top-left { content: "v" counter(volume) " of " counter(volumes) } @top-right { content: counter(page) } }
+@volume { max-length: 3 }
+part, h, p { display: block }
+h { page-break-before: always }
+part.whole { volume-break-inside: avoid }
+part.new { volume-break-before: always }
+h.prefer { volume-break-before: prefer }
+p.last { volume-break-after: always; volume-break-inside: left }

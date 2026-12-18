@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `volume-break-before`, `volume-break-after` and `volume-break-inside`: forced,
+  preferred and avoided volume breaks.
 - `@volume:last` and `@volume:nth(<n>)`: lengths and `@begin`/`@end` for the last
   and the nth volume, over `@volume`.
 - `flow()`'s second argument in `@begin` and `@end`: `flow(name, volume)` holds the
