@@ -1,0 +1,25 @@
+--- page
+          #A|
+BOOK|
+|
+|
+--- page
+BLANK|
+|
+|
+|
+--- page
+          #A|
+ONE|
+A|
+|
+--- page
+BLANK|
+|
+|
+ONE|
+--- page
+          #C|
+TWO|
+B|
+|

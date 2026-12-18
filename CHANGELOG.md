@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `@page :blank`: margin boxes for a page left blank by a page break to a side, or
+  after an odd number of front matter pages, double-sided.
 - `@page :first`: margin boxes for the first page of each volume, the first of its
   front matter if it has any, over those of `:left` and `:right`.
 - The `border` shorthand, with its left and right `none`, as left and right borders
@@ -69,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 
 ### Changed
+- A blank page has the margin boxes of its side, as Braille CSS says, unless
+  `@page :blank` gives others; it had none. `css/html.css`, `css/dtbook.css` and
+  `css/bana.css` clear theirs with `@page :blank`, so books typeset with them come
+  out the same.
 - `string(name, first-except)`, CSS GCPM's keyword, is no longer accepted: Braille
   CSS has `start-except-last` and `last-except-start` instead.
 - One output format option, `-O`/`--output-format pef|brf|unicode`, replaces

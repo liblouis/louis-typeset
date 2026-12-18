@@ -47,8 +47,8 @@ these are not supported yet:
   `white-space: pre-wrap`, and `text-transform: none` for text that is braille
   already.
 - **Counters:** `@counter-style`.
-- **Pages:** `@page :blank`, declarations other than margin boxes in `@page :left`,
-  `:right` and `:first`, `size: auto`, the `page` property on
+- **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
+  `:first` and `:blank`, `size: auto`, the `page` property on
   elements, `:top-of-page`, and `string()`'s `spread-` keywords.
 - **Volumes:** `@volume:last` and `:nth()`, the `volume` property,
   `volume-break-before`, `-after` and `-inside`.

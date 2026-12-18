@@ -8,6 +8,11 @@
   @top-left { content: string(print-page) }
   @top-right { content: counter(page) }
 }
+/* a page left blank by a break to a side shows neither, but is counted */
+@page :blank {
+  @top-left { content: none }
+  @top-right { content: none }
+}
 
 head, pagenum { display: none }
 pagenum { string-set: print-page content() }

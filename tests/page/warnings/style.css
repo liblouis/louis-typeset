@@ -2,4 +2,4 @@
 @page :left { size: 10 10 }
 @page { @bottom-center { content: counter(page) } }
 p { display: block }
-@page :blank { @top-left { content: "x" } }
+@page :recto { @top-left { content: "x" } }

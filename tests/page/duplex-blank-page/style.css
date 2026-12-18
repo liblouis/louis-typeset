@@ -1,0 +1,11 @@
+/* double-sided, a page left blank by a break to a side has the margin boxes of its
+   side unless @page :blank gives others, over those of :left and :right, and
+   string() there gives the value the page starts with; the blank page after an odd
+   number of front matter pages is one too */
+@page { size: 12 4; margin-top: 1; margin-bottom: 1; @top-right { content: counter(page) } }
+@page :left { @top-left { content: counter(page) }; @top-right { content: "l" } }
+@page :blank { @top-left { content: "blank" }; @top-right { content: none }; @bottom-left { content: string(chapter) } }
+@volume { @begin { content: flow(title) } }
+title { flow: title }
+title, h, p { display: block }
+h { page-break-before: right; string-set: chapter content() }

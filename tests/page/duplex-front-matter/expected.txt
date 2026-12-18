@@ -25,7 +25,7 @@ TWO|
 C|
 |
 --- page
-|
+          #D|
 |
 |
 |
@@ -36,7 +36,7 @@ BOOK #B OF|
 II|
 THREE ''' #E|
 --- page
-|
+         P#B|
 |
 |
 |

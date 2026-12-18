@@ -17,8 +17,9 @@
 //!
 //! Pages are double-sided if the embosser is asked to emboss both sides: then odd pages
 //! are right pages and even ones left pages, and a page break to a side starts a blank
-//! page first if need be. Single-sided, every page is a right page. A blank page has
-//! no margin boxes, but a page number.
+//! page first if need be. Single-sided, every page is a right page. A blank page is
+//! counted, and has the margin boxes of its side unless `@page :blank` gives others,
+//! as Braille CSS says; `string()` there gives the value the page starts with.
 //!
 //! `string(name)` is a named string, as in Braille CSS, with its policy: `first` (the
 //! default) is the first value set on the page, `start` the first one if it is set on
@@ -70,13 +71,46 @@ pub struct Page {
     height: usize,
     margin_top: usize,
     margin_bottom: usize,
-    /// The margin boxes of left pages and of right pages, and of the first page of a
-    /// volume, left or right.
-    left: Vec<MarginBox>,
-    right: Vec<MarginBox>,
-    first_left: Vec<MarginBox>,
-    first_right: Vec<MarginBox>,
+    /// The margin boxes of left pages and of right pages.
+    left: Boxes,
+    right: Boxes,
     duplex: bool,
+}
+
+/// The margin boxes of the pages of one side, by [`Kind`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Boxes {
+    plain: Vec<MarginBox>,
+    first: Vec<MarginBox>,
+    blank: Vec<MarginBox>,
+}
+
+impl Boxes {
+    fn of(&self, kind: Kind) -> &[MarginBox] {
+        match kind {
+            Kind::Plain => &self.plain,
+            Kind::First => &self.first,
+            Kind::Blank => &self.blank,
+        }
+    }
+
+    fn of_mut(&mut self, kind: Kind) -> &mut Vec<MarginBox> {
+        match kind {
+            Kind::Plain => &mut self.plain,
+            Kind::First => &mut self.first,
+            Kind::Blank => &mut self.blank,
+        }
+    }
+}
+
+/// What a page is, besides left or right, for the margin boxes it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Plain,
+    /// The first page of a volume, `@page :first`.
+    First,
+    /// A page left empty by a page break to a side, `@page :blank`.
+    Blank,
 }
 
 /// A margin box: where it goes and what it holds.
@@ -121,10 +155,8 @@ impl Default for Page {
             height: 25,
             margin_top: 0,
             margin_bottom: 0,
-            left: Vec::new(),
-            right: Vec::new(),
-            first_left: Vec::new(),
-            first_right: Vec::new(),
+            left: Boxes::default(),
+            right: Boxes::default(),
             duplex: false,
         }
     }
@@ -153,8 +185,9 @@ impl Page {
 
     /// The page the `@page` rules give, or the page named `name`, later declarations
     /// winning, those of `:left` and `:right` over those of none, those of `:first`
-    /// (the first page of a volume) over those, and those of the name over those
-    /// without, as in CSS Paged Media, with a warning for everything not supported.
+    /// (the first page of a volume) and `:blank` (a page left empty by a page break to
+    /// a side) over those, and those of the name over those without, as in CSS Paged
+    /// Media, with a warning for everything not supported.
     pub fn from_rules(rules: &[PageRule], name: Option<&str>) -> (Page, Vec<String>) {
         let mut page = Page::default();
         let mut warnings = Vec::new();
@@ -166,7 +199,7 @@ impl Page {
         let names = std::iter::once("").chain(name);
         let preludes: Vec<String> = names
             .flat_map(|name| {
-                ["", ":left", ":right", ":first"].map(|pseudo| format!("{name}{pseudo}"))
+                ["", ":left", ":right", ":first", ":blank"].map(|pseudo| format!("{name}{pseudo}"))
             })
             .collect();
         let cascade = preludes.iter().flat_map(|prelude| {
@@ -190,13 +223,15 @@ impl Page {
         }
         for (_, rule) in rules.iter().filter(|(prelude, _)| !supported(prelude)) {
             warnings.push(format!(
-                "@page {}: page selectors other than names, :left, :right and :first are not supported",
+                "@page {}: page selectors other than names, :left, :right, :first and :blank are not supported",
                 rule.prelude()
             ));
         }
         let boxes = || {
-            let first = page.first_left.iter().chain(&page.first_right);
-            page.left.iter().chain(&page.right).chain(first)
+            let sides = [&page.left, &page.right];
+            sides
+                .into_iter()
+                .flat_map(|side| side.plain.iter().chain(&side.first).chain(&side.blank))
         };
         // With no bottom margin, `@bottom-right` shares the body's last line.
         let shares = |b: &MarginBox| !b.top && (b.align == Align::Right || b.content.is_empty());
@@ -258,25 +293,21 @@ impl Page {
                         content,
                     };
                     let sides = match prelude {
-                        _ if prelude.ends_with(":left") => {
-                            vec![&mut self.left, &mut self.first_left]
-                        }
-                        _ if prelude.ends_with(":right") => {
-                            vec![&mut self.right, &mut self.first_right]
-                        }
-                        _ if prelude.ends_with(":first") => {
-                            vec![&mut self.first_left, &mut self.first_right]
-                        }
-                        _ => vec![
-                            &mut self.left,
-                            &mut self.right,
-                            &mut self.first_left,
-                            &mut self.first_right,
-                        ],
+                        _ if prelude.ends_with(":left") => vec![&mut self.left],
+                        _ if prelude.ends_with(":right") => vec![&mut self.right],
+                        _ => vec![&mut self.left, &mut self.right],
                     };
-                    for boxes in sides {
-                        boxes.retain(|b| (b.top, b.align) != position);
-                        boxes.push(margin_box.clone());
+                    let kinds: &[Kind] = match prelude {
+                        _ if prelude.ends_with(":first") => &[Kind::First],
+                        _ if prelude.ends_with(":blank") => &[Kind::Blank],
+                        _ => &[Kind::Plain, Kind::First, Kind::Blank],
+                    };
+                    for side in sides {
+                        for &kind in kinds {
+                            let boxes = side.of_mut(kind);
+                            boxes.retain(|b| (b.top, b.align) != position);
+                            boxes.push(margin_box.clone());
+                        }
                     }
                 }
                 _ => warnings.push(format!(
@@ -288,24 +319,22 @@ impl Page {
         }
     }
 
-    /// The margin boxes of a right page or a left one, the first of a volume or not.
-    fn boxes(&self, right: bool, first: bool) -> &[MarginBox] {
-        match (right, first) {
-            (true, false) => &self.right,
-            (false, false) => &self.left,
-            (true, true) => &self.first_right,
-            (false, true) => &self.first_left,
+    /// The margin boxes of a right page or a left one of `kind`.
+    fn boxes(&self, right: bool, kind: Kind) -> &[MarginBox] {
+        match right {
+            true => self.right.of(kind),
+            false => self.left.of(kind),
         }
     }
 
     /// The margin box the body's last line shares its row with, on a right page or a
-    /// left one, the first of a volume or not: with no bottom margin, `@bottom-right`,
-    /// if no other bottom box has content.
-    fn shared(&self, right: bool, first: bool) -> Option<&MarginBox> {
+    /// left one of `kind`: with no bottom margin, `@bottom-right`, if no other bottom
+    /// box has content.
+    fn shared(&self, right: bool, kind: Kind) -> Option<&MarginBox> {
         if self.margin_bottom > 0 {
             return None;
         }
-        let boxes = self.boxes(right, first);
+        let boxes = self.boxes(right, kind);
         let mut bottom = boxes.iter().filter(|b| !b.top && !b.content.is_empty());
         match (bottom.next(), bottom.next()) {
             (Some(b), None) if b.align == Align::Right => Some(b),
@@ -512,6 +541,7 @@ pub fn typeset(
             |text| translator.translate(text),
             &|_| None,
             &|_| false,
+            false,
         );
         ((braille, forced), found, warnings)
     };
@@ -575,10 +605,12 @@ pub fn typeset(
             |text| translator.translate(text),
             &volume,
             &first,
+            begin,
         );
         (pages, warnings.concat())
     };
-    // Each volume's front and back matter, and the height of its front matter's pages.
+    // Each volume's front and back matter; double-sided, the front matter ends with a
+    // blank page if need be, so that the book's pages go on starting on a right page.
     let areas: Vec<_> = (0..ranges.len())
         .map(|k| {
             let begin_page = stylesheet.page_named(volumes.begin(k).page());
@@ -590,7 +622,7 @@ pub fn typeset(
                     warnings.push(warning);
                 }
             }
-            (front, back, begin_page.height)
+            (front, back)
         })
         .collect();
     // A page of the book is the first of its volume if the volume has no front matter.
@@ -605,16 +637,14 @@ pub fn typeset(
         |text| translator.translate(text),
         &volume_of,
         &first,
+        false,
     );
     let volumes = areas
         .into_iter()
         .enumerate()
-        .map(|(k, (front, back, height))| {
-            // Double-sided, the book's pages go on starting on a right page.
-            let blank = (duplex && front.len() % 2 == 1).then(|| vec![String::new(); height]);
+        .map(|(k, (front, back))| {
             front
                 .into_iter()
-                .chain(blank)
                 .chain(pages[ranges[k].clone()].iter().cloned())
                 .chain(back)
                 .collect()
@@ -671,8 +701,10 @@ fn box_text(
 
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
 /// text translated by `translate` and the volume of each page and the count of volumes
-/// as `volume` says, whether each starts after a forced page break, and the page each
-/// target is on.
+/// as `volume` says, the first page of a volume as `first` says, whether each starts
+/// after a forced page break, and the page each target is on. Double-sided, `even`
+/// adds a blank page at the end if they are odd, so that what follows starts on a
+/// right page.
 ///
 /// A body line that shares its row with a margin box and does not fit beside it is
 /// broken again, shorter, with the rest of its run; if it cannot be, or the page may
@@ -683,7 +715,9 @@ pub fn paginate(
     translate: impl Fn(&str) -> String,
     volume: &dyn Fn(usize) -> Option<(usize, usize)>,
     first: &dyn Fn(usize) -> bool,
+    even: bool,
 ) -> (Vec<Vec<String>>, Vec<bool>, Facts) {
+    let kind = |i: usize| if first(i) { Kind::First } else { Kind::Plain };
     let height = page.body_height();
     // Odd pages are right pages, even ones left pages, single-sided all are right ones.
     let right = |number: usize| !page.duplex || number % 2 == 1;
@@ -706,7 +740,7 @@ pub fn paginate(
                 _ => false,
             };
         let i = pages.len() + usize::from(blank);
-        if !empty && let Some(shared) = page.shared(right(i + 1), first(i)) {
+        if !empty && let Some(shared) = page.shared(right(i + 1), kind(i)) {
             let cells = box_text(shared, i, &cut, &entry, &translate, volume)
                 .chars()
                 .count();
@@ -728,6 +762,10 @@ pub fn paginate(
         }
         (start, page_break) = next;
     }
+    if even && page.duplex && pages.len() % 2 == 1 {
+        pages.push((None, false));
+        entries.push(entry.clone());
+    }
     let (pages, forced): (Vec<Option<Body>>, Vec<bool>) = pages.into_iter().unzip();
 
     let mut facts = Facts::new();
@@ -742,10 +780,20 @@ pub fn paginate(
         .zip(entries)
         .enumerate()
         .map(|(i, (body, entry))| {
-            let Some(body) = body else {
-                return vec![String::new(); page.height];
+            // A blank page has the margin boxes of `:blank`, with an empty body.
+            let empty = Body {
+                lines: Vec::new(),
+                strings: Vec::new(),
+                targets: Vec::new(),
+                last_row: None,
+                next: 0,
+                page_break: None,
             };
-            let boxes = page.boxes(right(i + 1), first(i));
+            let (body, kind) = match body {
+                Some(body) => (body, kind(i)),
+                None => (&empty, Kind::Blank),
+            };
+            let boxes = page.boxes(right(i + 1), kind);
             let text = |margin_box: &MarginBox| {
                 let text = box_text(margin_box, i, body, &entry, &translate, volume);
                 place(&text, margin_box.align, page.width)
@@ -771,7 +819,7 @@ pub fn paginate(
                 .chain(std::iter::repeat_n(String::new(), padding))
                 .chain(bottom)
                 .collect();
-            if let Some(shared) = page.shared(right(i + 1), first(i)) {
+            if let Some(shared) = page.shared(right(i + 1), kind) {
                 let row = page.margin_top + page.body_height() - 1;
                 rows[row] = draw(&rows[row], &text(shared));
             }
@@ -811,7 +859,7 @@ fn place(cells: &str, align: Align, width: usize) -> String {
 /// Whether a page selector is supported: a name or none, then `:left`, `:right` or
 /// nothing.
 fn supported(prelude: &str) -> bool {
-    let name = [":left", ":right", ":first"]
+    let name = [":left", ":right", ":first", ":blank"]
         .iter()
         .find_map(|pseudo| prelude.strip_suffix(pseudo))
         .unwrap_or(prelude);

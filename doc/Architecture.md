@@ -133,8 +133,10 @@ can break a line again without a stage reading back a later one's output. Marks 
 tree, which named strings are set and which targets start on a line.
 
 **`Page`.** The page geometry and margin boxes from the `@page` rules for one kind of
-page: `Page::from_rules` cascades the rules without a name, then `:left`/`:right`, then the
-named ones. A blank page has a number but no margin boxes.
+page: `Page::from_rules` cascades the rules without a name, then `:left`/`:right`, then
+`:first`/`:blank`, then the named ones, into margin boxes by side and by kind of page:
+plain, the first of a volume, or blank. A blank page has a number, and the margin boxes
+of `:blank`.
 
 **`Facts`.** What layout found out that an earlier stage needs: the page number of each
 target, by id. The fixpoint runs until a pass finds the facts it was given.

@@ -21,6 +21,8 @@
   @top-right { content: string(print-page) }
   @bottom-right { content: "   " counter(page) }
 }
+/* a blank page has no page number either; the base sheet clears the top boxes */
+@page :blank { @bottom-right { content: none } }
 
 /* 1.10.1: words are not divided at the end of a line. 1.9.2: indented paragraphs in
    3-1 margins, without blank lines between them. */

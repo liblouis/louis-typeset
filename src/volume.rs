@@ -17,7 +17,7 @@
 //! pages of their own, by the `@page` rules named by `page: <name>`, if given. Their
 //! pages are numbered from 1 in each volume, each area by itself, and are not counted
 //! in `max-length`. Double-sided, a blank page follows an odd number of front matter
-//! pages.
+//! pages, with the margin boxes of `@page :blank`.
 //!
 //! `@volume:first` applies to the first volume, over `@volume`: its lengths and its
 //! areas, for a title page or a full contents list in the first volume only.
