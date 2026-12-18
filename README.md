@@ -74,6 +74,11 @@ The input is a file, or standard input if it is `-` or left out.
     empty stylesheet, every element. Such an element still inherits from its parent
   - the selectors that match no element, with the stylesheet they are in, as
     warnings name it, imported ones included
+  - the declarations that have no effect on the elements their rule matches, with
+    their number: margins, borders, `-louis-underline`, `page-break-*` and
+    `volume-break-*` on an inline element or pseudo-element, and `content` on an
+    element. Inherited properties such as `text-align` are left out, as an inline
+    element passes them on to the blocks inside it
 
 With `louis-typeset` on the `PATH`, louis-rs's `louis` binary runs it as
 `louis typeset`, as git runs `git-<name>` as `git <name>`.

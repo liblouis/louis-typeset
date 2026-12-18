@@ -121,6 +121,9 @@ fn run(args: &Args) -> Result<(), String> {
         for selector in stylesheet.unused(&document) {
             eprintln!("{}: {selector} matches no element", args.css);
         }
+        for warning in stylesheet.ineffective(&document, &styles) {
+            eprintln!("{}: {warning}", args.css);
+        }
     }
     let (pages, warnings) =
         page::typeset(&document, &styles, &stylesheet, &translator, args.duplex);

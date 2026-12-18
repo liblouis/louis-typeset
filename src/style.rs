@@ -569,6 +569,29 @@ enum Declaration {
 }
 
 impl Declaration {
+    /// Its property, if it applies to blocks only and is not inherited, so that it has
+    /// no effect on an inline element.
+    fn block_only(&self) -> Option<&'static str> {
+        Some(match self {
+            Declaration::MarginTop(_) => "margin-top",
+            Declaration::MarginBottom(_) => "margin-bottom",
+            Declaration::MarginLeft(_) => "margin-left",
+            Declaration::MarginRight(_) => "margin-right",
+            Declaration::Margin(_) => "margin",
+            Declaration::Border(..) => "border",
+            Declaration::BorderTop(_) => "border-top",
+            Declaration::BorderBottom(_) => "border-bottom",
+            Declaration::Underline(_) => "-louis-underline",
+            Declaration::PageBreakBefore(_) => "page-break-before",
+            Declaration::PageBreakAfter(_) => "page-break-after",
+            Declaration::AvoidBreakInside(_) => "page-break-inside",
+            Declaration::VolumeBreakBefore(_) => "volume-break-before",
+            Declaration::VolumeBreakAfter(_) => "volume-break-after",
+            Declaration::AvoidVolumeBreakInside(_) => "volume-break-inside",
+            _ => return None,
+        })
+    }
+
     fn parse(name: &str, value: &str) -> Option<Declaration> {
         let volume_break = |value| match value {
             "auto" => Some(VolumeBreak::Auto),
@@ -1190,8 +1213,7 @@ impl Stylesheet {
     /// element that is not displayed.
     pub fn unmatched(&self, document: &Document, styles: &Styles) -> BTreeMap<String, usize> {
         let mut unmatched = BTreeMap::new();
-        let mut elements = vec![dom::root_element(document)];
-        while let Some(element) = elements.pop() {
+        for element in displayed(document, styles) {
             if !self
                 .rules
                 .iter()
@@ -1200,15 +1222,61 @@ impl Stylesheet {
                 let name = document.node_name(element).unwrap_or_default();
                 *unmatched.entry(name.to_string()).or_insert(0) += 1;
             }
-            if styles.of(element, None).display() != Display::None {
-                elements.extend(
-                    document
-                        .children(element)
-                        .filter(|&c| document.is_element(c)),
-                );
-            }
         }
         unmatched
+    }
+
+    /// A warning for each declaration of a rule that has no effect on the elements the
+    /// rule matches, with their number: one that applies to blocks only, on an inline
+    /// element or pseudo-element, and `content` on an element. The rule is named as
+    /// in `unused`; elements not displayed are left out, and inherited properties,
+    /// which an inline element passes on to the blocks inside it.
+    pub fn ineffective(&self, document: &Document, styles: &Styles) -> Vec<String> {
+        // The number of elements for each rule, by its position and place among the
+        // rules, and each of its declarations.
+        let mut counts: BTreeMap<(usize, usize, usize), usize> = BTreeMap::new();
+        for element in displayed(document, styles) {
+            for (k, rule) in self.rules.iter().enumerate() {
+                if !css::matches(&rule.selector, document, element) {
+                    continue;
+                }
+                let pseudo = rule.selector.pseudo_element().copied();
+                let inline = match pseudo {
+                    None => styles.of(element, None).display() == Display::Inline,
+                    // a marker is inline whatever its display, as in the box tree
+                    Some(PseudoElement::Marker) => true,
+                    Some(pseudo) => styles
+                        .pseudo_elements
+                        .get(&(element, pseudo))
+                        .is_some_and(|(style, _)| style.display() == Display::Inline),
+                };
+                for (d, (declaration, _)) in rule.declarations.iter().enumerate() {
+                    let content =
+                        pseudo.is_none() && matches!(declaration, Declaration::Content(_));
+                    if content || inline && declaration.block_only().is_some() {
+                        *counts.entry((rule.position, k, d)).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        counts
+            .into_iter()
+            .map(|((_, k, d), count)| {
+                let rule = &self.rules[k];
+                let elements = if count == 1 { "element" } else { "elements" };
+                match rule.declarations[d].0.block_only() {
+                    Some(property) => format!(
+                        "{}: {property} has no effect on inline elements ({count} {elements})",
+                        rule.source
+                    ),
+                    None => format!(
+                        "{}: content has no effect on elements, only on ::before, ::after \
+                         and ::marker ({count} {elements})",
+                        rule.source
+                    ),
+                }
+            })
+            .collect()
     }
 
     /// The selectors of the rules that match no element of `document`, each with its
@@ -1270,6 +1338,24 @@ impl Stylesheet {
         }
         style
     }
+}
+
+/// The elements of `document` that are displayed: all but those with `display: none`
+/// and what is inside them.
+fn displayed(document: &Document, styles: &Styles) -> Vec<NodeId> {
+    let mut displayed = Vec::new();
+    let mut elements = vec![dom::root_element(document)];
+    while let Some(element) = elements.pop() {
+        if styles.of(element, None).display() != Display::None {
+            displayed.push(element);
+            elements.extend(
+                document
+                    .children(element)
+                    .filter(|&c| document.is_element(c)),
+            );
+        }
+    }
+    displayed
 }
 
 /// The computed style of every element of a document, and of the pseudo-elements
@@ -1726,6 +1812,27 @@ mod tests {
         assert_eq!(
             stylesheet(css).unused(&document),
             vec!["doc p.x", "x::before", "note > x"]
+        );
+        // declarations with no effect: a block's on an inline element or
+        // pseudo-element, content on an element; not an inherited property, nor on
+        // an element not displayed
+        let css = "p { display: block; margin-left: 2 } \
+                   em, note { margin-left: 1; text-align: center; page-break-before: always } \
+                   p { content: 'x' } h::before { content: '#'; margin-top: 1 } \
+                   head { display: none; margin-top: 1 } meta { margin-top: 1 }";
+        let stylesheet = stylesheet(css);
+        let styles = Styles::compute(&document, &stylesheet);
+        assert_eq!(
+            stylesheet.ineffective(&document, &styles),
+            vec![
+                "em: margin-left has no effect on inline elements (1 element)",
+                "em: page-break-before has no effect on inline elements (1 element)",
+                "note: margin-left has no effect on inline elements (1 element)",
+                "note: page-break-before has no effect on inline elements (1 element)",
+                "p: content has no effect on elements, only on ::before, ::after and ::marker \
+                 (2 elements)",
+                "h::before: margin-top has no effect on inline elements (1 element)",
+            ]
         );
     }
 }
