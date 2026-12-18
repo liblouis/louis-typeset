@@ -131,6 +131,9 @@ pub struct Style {
     list_style_type: ListStyleType,
     /// Inherited.
     hyphens: Hyphens,
+    /// The cell that ends a hyphenated line, `None` for `auto`: the translation of a
+    /// hyphen. Inherited.
+    hyphenate_character: Option<char>,
     /// Inherited.
     white_space: WhiteSpace,
     /// From `xml:lang`, inherited.
@@ -386,6 +389,10 @@ impl Style {
         self.hyphens
     }
 
+    pub fn hyphenate_character(&self) -> Option<char> {
+        self.hyphenate_character
+    }
+
     pub fn white_space(&self) -> WhiteSpace {
         self.white_space
     }
@@ -423,6 +430,7 @@ impl Style {
             text_align: parent.text_align,
             list_style_type: parent.list_style_type.clone(),
             hyphens: parent.hyphens,
+            hyphenate_character: parent.hyphenate_character,
             white_space: parent.white_space,
             lang: parent.lang.clone(),
             ..Style::default()
@@ -458,6 +466,8 @@ enum Declaration {
     StringSet(Vec<(String, Vec<Item>)>),
     ListStyleType(ListStyleType),
     Hyphens(Hyphens),
+    /// `None` for `auto`.
+    HyphenateCharacter(Option<char>),
     WhiteSpace(WhiteSpace),
     CounterReset(Vec<(String, i32)>),
     CounterSet(Vec<(String, i32)>),
@@ -577,6 +587,13 @@ impl Declaration {
                 "none" => Vec::new(),
                 _ => string_set(value)?,
             }),
+            "hyphenate-character" => Declaration::HyphenateCharacter(match value {
+                "auto" => None,
+                _ => match value.chars().collect::<Vec<_>>()[..] {
+                    [cell @ '\u{2800}'..='\u{28FF}'] => Some(cell),
+                    _ => return None,
+                },
+            }),
             "hyphens" => Declaration::Hyphens(match value {
                 "none" => Hyphens::None,
                 "manual" => Hyphens::Manual,
@@ -643,6 +660,7 @@ impl Declaration {
             Declaration::StringSet(v) => style.string_set = v,
             Declaration::ListStyleType(v) => style.list_style_type = v,
             Declaration::Hyphens(v) => style.hyphens = v,
+            Declaration::HyphenateCharacter(v) => style.hyphenate_character = v,
             Declaration::WhiteSpace(v) => style.white_space = v,
             Declaration::CounterReset(v) => style.counter_reset = v,
             Declaration::CounterSet(v) => style.counter_set = v,
@@ -1400,6 +1418,9 @@ fn describe(style: &Style) -> String {
     }
     if style.hyphens != initial.hyphens {
         parts.push(format!("hyphens: {:?}", style.hyphens).to_lowercase());
+    }
+    if let Some(cell) = style.hyphenate_character {
+        parts.push(format!("hyphenate-character: {cell}"));
     }
     if style.white_space != initial.white_space {
         parts.push("white-space: pre-line".to_string());

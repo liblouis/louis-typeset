@@ -43,7 +43,7 @@
 //! before it since the previous line.
 
 use crate::boxes::{Block, Content};
-use crate::style::{PageBreak, Styles, TextAlign};
+use crate::style::{PageBreak, Style, Styles, TextAlign};
 use crate::translate::{Braille, Word};
 use std::ops::Range;
 use std::rc::Rc;
@@ -125,18 +125,23 @@ pub struct Origin {
 const MIN_PART: usize = 2;
 
 /// The lines of `block`, each as wide as `width` says for the named page it goes on;
-/// `hyphen` ends a hyphenated line.
+/// a hyphenated line ends with its block's `hyphenate-character`, `hyphen` for `auto`.
 pub fn flow(
     block: &Tree,
     styles: &Styles,
     width: &dyn Fn(Option<&str>) -> usize,
     hyphen: &[char],
 ) -> Vec<Line> {
-    let settings = Settings {
-        width: width(None),
-        hyphen: hyphen.into(),
+    let hyphen: Rc<[char]> = hyphen.into();
+    // TODO: hyphenate-character on an inline element; its run's block's applies
+    let settings = |style: &Style| Settings {
+        width: width(style.page()),
+        hyphen: match style.hyphenate_character() {
+            Some(cell) => Rc::new([cell]),
+            None => hyphen.clone(),
+        },
     };
-    resolve(layout(block, styles, &settings, width, 0, 0, false))
+    resolve(layout(block, styles, &settings, 0, 0, false))
 }
 
 enum Event {
@@ -150,29 +155,25 @@ enum Event {
     PageBreak(PageBreak),
 }
 
-/// `settings` are those of the blocks around `block`, which takes the width of its own
-/// named page from `width`; `left` and `right` are the margins of the blocks around
-/// `block`, and `avoid` whether one of them has `page-break-inside: avoid`.
+/// `settings` gives a block's settings from its style; `left` and `right` are the
+/// margins of the blocks around `block`, and `avoid` whether one of them has
+/// `page-break-inside: avoid`.
 fn layout(
     block: &Tree,
     styles: &Styles,
-    settings: &Settings,
-    width: &dyn Fn(Option<&str>) -> usize,
+    settings: &dyn Fn(&Style) -> Settings,
     left: usize,
     right: usize,
     avoid: bool,
 ) -> Vec<Event> {
     let style = styles.of(block.node(), block.pseudo());
     let page = style.page().map(str::to_string);
-    let settings = &Settings {
-        width: width(style.page()),
-        ..settings.clone()
-    };
+    let own = settings(style);
     let left = left + style.margin_left() as usize;
     let right = right + style.margin_right() as usize;
     let avoid = avoid || style.avoid_break_inside();
     let content = block.children().iter().flat_map(|content| match content {
-        Content::Block(child) => layout(child, styles, settings, width, left, right, avoid),
+        Content::Block(child) => layout(child, styles, settings, left, right, avoid),
         Content::Run(braille) => {
             let anchors = braille.anchors().iter();
             let run = Run {
@@ -180,7 +181,7 @@ fn layout(
                 anchors: anchors
                     .map(|(p, node)| (*p, marks_of(styles, *node)))
                     .collect(),
-                settings: settings.clone(),
+                settings: own.clone(),
                 left,
                 right,
                 indent: style.text_indent(),
@@ -238,7 +239,7 @@ fn layout(
         cell.map(|cell| {
             let cells = std::iter::repeat_n(BLANK, left).chain(std::iter::repeat_n(
                 cell,
-                settings.width.saturating_sub(left + right),
+                own.width.saturating_sub(left + right),
             ));
             Event::Line(cells.collect(), None, page.clone())
         })

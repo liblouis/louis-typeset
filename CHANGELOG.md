@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- The `hyphenate-character` property: the cell that ends a hyphenated line, `auto`
+  for the translation of a hyphen as before.
 - The `page` property: a block goes on pages of the named page, with that page's size,
   margins and margin boxes, starting a page where the page changes.
 - `@page :blank`: margin boxes for a page left blank by a page break to a side, or

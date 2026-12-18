@@ -148,7 +148,8 @@ document state.
   `italic`; `computer_braille` puts text in computer braille with the table's own
   rules
 - **Hyphenation:** `hyphens` (`none`, `manual`, `auto`), by `xml:lang`, with
-  embedded TeX patterns
+  embedded TeX patterns; `hyphenate-character` (a cell, or `auto` for the
+  translation of a hyphen)
 - **Pages:** `@page` with `size`, `margin-top`, `margin-bottom` and the margin boxes
   `@top-*` and `@bottom-*`; their `content` takes `counter(page)`,
   `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right`,

@@ -1,0 +1,9 @@
+warning: p.bad: unsupported declaration hyphenate-character: ⠒⠒
+ABCDEFGHIJKLMNO UP-|
+WARD|
+ABCDEFGHIJKLMNO UP3|
+WARD|
+ABCDEFGHIJKLMNO UP-|
+WARD|
+ABCDEFGHIJKLMNO UP-|
+WARD|

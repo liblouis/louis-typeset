@@ -1,0 +1,7 @@
+/* a hyphenated line ends with hyphenate-character, which is inherited; auto is the
+   translation of a hyphen; a value that is not one braille cell is dropped */
+doc { hyphens: auto }
+p, section { display: block }
+section { hyphenate-character: ⠒ }
+p.auto { hyphenate-character: auto }
+p.bad { hyphenate-character: ⠒⠒ }

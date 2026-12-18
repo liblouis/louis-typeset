@@ -1,0 +1,8 @@
+<doc xml:lang="en-US">
+  <p>abcdefghijklmno upward</p>
+  <section>
+    <p>abcdefghijklmno upward</p>
+    <p class="auto">abcdefghijklmno upward</p>
+  </section>
+  <p class="bad">abcdefghijklmno upward</p>
+</doc>
