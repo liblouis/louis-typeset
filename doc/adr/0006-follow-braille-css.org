@@ -76,23 +76,31 @@ features begin.
     before louis-typeset settles its syntax. Until then a prototype
     goes under ~-louis-~ names or stays on hold, as ADR-0005 does.
 
-*** Where louis-typeset disagrees with the draft today
+*** Disagreements found, and what became of them
+
+When this was written, louis-typeset disagreed with the draft in four
+places, each to be brought in line or kept with a recorded reason.
+[[file:../Limitations.md][doc/Limitations.md]] keeps the current list.
 
 1. Tables use print CSS's unprefixed ~display~ values (~table~,
    ~table-row~, ~table-cell~, ~table-header-group~, ~table-row-group~,
    ~table-footer-group~) and ~border-spacing~; the draft has no tables.
-   ADR-0005 is on hold; the row by row rules of the base stylesheets
-   stay until the draft, or a ~-louis-~ syntax, replaces them.
-2. ~string(name, first-except)~ comes from CSS GCPM. The draft has
-   ~start-except-last~, ~last-except-start~ and the ~page-~ and
-   ~spread-~ keywords instead.
+   /Open:/ ADR-0005 is on hold; the row by row rules of the base
+   stylesheets stay until the draft, or a ~-louis-~ syntax, replaces
+   them.
+2. ~string(name, first-except)~ came from CSS GCPM. /Brought in line:/
+   ~string()~ takes the draft's ~start-except-last~ and
+   ~last-except-start~, and the ~page-~ form of each keyword; the
+   ~spread-~ keywords are not supported.
 3. ~list-style-type~ takes any string and translates it; the draft
-   allows a braille string only.
-4. ~@media~ is rejected, so the rules of a sheet inside
-   ~@media embossed~, as the draft and many Pipeline sheets have them,
-   are lost.
-
-These are to be brought in line, or kept with a recorded reason.
+   allows a braille string only. /Kept on purpose:/ text lets one
+   stylesheet serve several braille codes, and the draft translates
+   text strings in ~content~ already; the reason is in
+   doc/Limitations.md.
+4. ~@media~ was rejected, so the rules of a sheet inside
+   ~@media embossed~ were lost. /Brought in line:/ the rules for
+   ~embossed~ and ~all~ apply and those for other media do not, also
+   after ~@import~; media features are not supported.
 
 *** Positive Consequences
 
