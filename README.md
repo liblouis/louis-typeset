@@ -149,7 +149,9 @@ document state.
   broken again, shorter
 - **Breaks:** `page-break-before`, `page-break-after` (`always`, `avoid`, `left`,
   `right`), `page-break-inside: avoid`, `orphans`, `widows`
-- **Named strings:** `string-set` (print page numbers in the margin)
+- **Named strings:** `string-set` (print page numbers in the margin), and
+  `string(name, ...)` with `first`, `start`, `last`, `start-except-last` and
+  `last-except-start`, each also with `page-` before it
 - **Volumes:** `@volume` and `@volume:first` with `max-length`, `min-length`,
   `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
   `@end` places in each volume; `-louis-references: volume` on an element leaves

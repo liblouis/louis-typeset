@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `string()` takes Braille CSS's `start-except-last` and `last-except-start`, for a
+  range of print pages, and the `page-` form of each keyword.
 - `css/html.css` and `css/dtbook.css` lay tables out row by row: each row starts a
   line, its cells separated by "; ", and stays on one page; a caption and the table's
   head stay on the page of what follows, and the foot comes last.
@@ -54,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 
 ### Changed
+- `string(name, first-except)`, CSS GCPM's keyword, is no longer accepted: Braille
+  CSS has `start-except-last` and `last-except-start` instead.
 - One output format option, `-O`/`--output-format pef|brf|unicode`, replaces
   `--text` and `--brf`.
 - The default output is Unicode braille instead of PEF: `louis-typeset …

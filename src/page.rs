@@ -18,10 +18,14 @@
 //! page first if need be. Single-sided, every page is a right page. A blank page has
 //! no margin boxes, but a page number.
 //!
-//! `string(name)` is a named string, as in CSS GCPM, with its policy: `first` (the
+//! `string(name)` is a named string, as in Braille CSS, with its policy: `first` (the
 //! default) is the first value set on the page, `start` the first one if it is set on
-//! the page's first line, `last` the last one, and `first-except` nothing if the page
-//! sets one; otherwise each is the last value set on an earlier page, or nothing.
+//! the page's first line, and `last` the last one; otherwise each is the last value set
+//! on an earlier page, or nothing. `start-except-last` is what `start` gives if another
+//! value is set on the page after it, else nothing, and `last-except-start` the last
+//! value set after the one `start` takes, else nothing: together they give a range of
+//! print pages, "3-4". Each may be written with `page-` before it; the `spread-` ones
+//! are not supported.
 //!
 //! Typesetting lays out and paginates the book until the page each reference points
 //! to is the page it was laid out with, at most `PASSES` times: a reference's number
@@ -94,7 +98,8 @@ enum Policy {
     First,
     Start,
     Last,
-    FirstExcept,
+    StartExceptLast,
+    LastExceptStart,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -307,10 +312,15 @@ fn content(value: &str) -> Option<Vec<Item>> {
                     let policy = match input.try_parse(|input| input.expect_comma()) {
                         Err(_) => Policy::First,
                         Ok(()) => match input.expect_ident()?.to_ascii_lowercase().as_str() {
-                            "first" => Policy::First,
-                            "start" => Policy::Start,
-                            "last" => Policy::Last,
-                            "first-except" => Policy::FirstExcept,
+                            "first" | "page-first" => Policy::First,
+                            "start" | "page-start" => Policy::Start,
+                            "last" | "page-last" => Policy::Last,
+                            "start-except-last" | "page-start-except-last" => {
+                                Policy::StartExceptLast
+                            }
+                            "last-except-start" | "page-last-except-start" => {
+                                Policy::LastExceptStart
+                            }
                             _ => return Err(ParseError::custom(())),
                         },
                     };
@@ -560,12 +570,18 @@ fn box_text(
     let named = |name: &str, policy: Policy| -> &str {
         let set: Vec<_> = body.strings.iter().filter(|s| s.1 == name).collect();
         let entry = entry.get(name).map_or("", String::as_str);
+        // the assignment `start` takes if the page starts with one, and those after it
+        let (start, after) = match set.split_first() {
+            Some((first, rest)) if first.0 == 0 => (Some(first), rest),
+            _ => (None, &set[..]),
+        };
         match policy {
             Policy::First => set.first().map_or(entry, |s| &s.2),
-            Policy::Start => set.first().filter(|s| s.0 == 0).map_or(entry, |s| &s.2),
+            Policy::Start => start.map_or(entry, |s| &s.2),
             Policy::Last => set.last().map_or(entry, |s| &s.2),
-            Policy::FirstExcept if set.is_empty() => entry,
-            Policy::FirstExcept => "",
+            Policy::StartExceptLast if after.is_empty() => "",
+            Policy::StartExceptLast => start.map_or(entry, |s| &s.2),
+            Policy::LastExceptStart => after.last().map_or("", |s| &s.2),
         }
     };
     let text: String = margin_box

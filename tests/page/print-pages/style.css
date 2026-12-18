@@ -1,6 +1,7 @@
 /* string-set works on elements with display: none, and on shown ones; the top-left
    box shows the first print page set on the page, or the last one before it; the
-   bottom ones show the other policies: start, last, first-except */
+   bottom ones show the other policies: start, last, and the range that
+   start-except-last and last-except-start give, the first as page-start-except-last */
 @page {
   size: 30 5;
   margin-top: 1;
@@ -9,7 +10,9 @@
   @top-right { content: counter(page) }
   @bottom-left { content: string(print-page, start) }
   @bottom-center { content: string(print-page, last) }
-  @bottom-right { content: string(print-page, first-except) }
+  @bottom-right {
+    content: string(print-page, page-start-except-last) " " string(print-page, last-except-start)
+  }
 }
 p { display: block }
 pagenum { display: none; string-set: print-page content() }
