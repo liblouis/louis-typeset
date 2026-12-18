@@ -59,7 +59,8 @@ input ────xmloxide───▶ Document ────┘                 
    anchor in their run.
 4. **Translation** (`translate.rs`): each run is translated with one call to louis-rs,
    so a contraction can span element boundaries, and the braille is split back to the
-   segments with `output_positions`. Emphasis comes from `text-transform`. References
+   segments with `output_positions`. Emphasis comes from `text-transform`, and text with
+   `text-transform: none` is braille already, kept as it is between calls. References
    become their numbers, as far as the facts know them, and are translated with the text
    around them; a leader becomes one placeholder cell. The result is a `Braille` per run:
    its cells, where a line may break, where a word may be hyphenated, the anchors and the

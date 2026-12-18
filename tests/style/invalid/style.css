@@ -1,2 +1,2 @@
 /* unsupported properties and values are dropped, the rest of the rule applies */
-p { display: flex; text-transform: none; color: red; margin-left: 2em; margin-left: 2; text-align: justify; page-break-before: avoid }
+p { display: flex; text-transform: italic none; color: red; margin-left: 2em; margin-left: 2; text-align: justify; page-break-before: avoid }

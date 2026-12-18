@@ -146,7 +146,7 @@ document state.
   5), `list-style-type`
 - **Translation:** `text-transform` names emphasis classes of the table, such as
   `italic`; `computer_braille` puts text in computer braille with the table's own
-  rules
+  rules; `none` keeps text that is braille already as it is
 - **Hyphenation:** `hyphens` (`none`, `manual`, `auto`), by `xml:lang`, with
   embedded TeX patterns; `hyphenate-character` (a cell, or `auto` for the
   translation of a hyphen)

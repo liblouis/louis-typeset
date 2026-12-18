@@ -100,6 +100,40 @@ pub enum WhiteSpace {
     PreLine,
 }
 
+/// How text is translated.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum TextTransform {
+    #[default]
+    Auto,
+    /// The text is braille already, and is not translated.
+    None,
+    /// Emphasis classes of the table, such as `italic`, as written in the stylesheet.
+    Classes(Vec<String>),
+}
+
+impl TextTransform {
+    /// The computed value of a specified one, `None` if not specified, under the
+    /// computed value `parent`: `auto` is the parent's unless that is `none`, and
+    /// classes come before the parent's, without duplicates.
+    fn compute(specified: Option<&TextTransform>, parent: &TextTransform) -> TextTransform {
+        match (specified, parent) {
+            (None, parent) => parent.clone(),
+            (Some(TextTransform::Auto), TextTransform::None) => TextTransform::Auto,
+            (Some(TextTransform::Auto), parent) => parent.clone(),
+            (Some(TextTransform::Classes(own)), TextTransform::Classes(inherited)) => {
+                let mut classes = own.clone();
+                for class in inherited {
+                    if !classes.contains(class) {
+                        classes.push(class.clone());
+                    }
+                }
+                TextTransform::Classes(classes)
+            }
+            (Some(specified), _) => specified.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAlign {
     #[default]
@@ -146,10 +180,8 @@ pub struct Style {
     orphans: Option<u32>,
     /// Inherited; 2 if `None`.
     widows: Option<u32>,
-    /// Emphasis classes of the table, such as `italic`, as written in the stylesheet;
-    /// empty for `auto`. Inherited cumulatively, as braille CSS specifies: an element's
-    /// own keywords, then its parent's, without duplicates.
-    text_transform: Vec<String>,
+    /// Inherited cumulatively, as braille CSS specifies.
+    text_transform: TextTransform,
     /// What a `::marker`, `::before` or `::after` holds.
     content: Content,
     /// Named strings and what they are set to.
@@ -401,8 +433,17 @@ impl Style {
         self.lang.as_deref()
     }
 
+    /// The emphasis classes of the text.
     pub fn text_transform(&self) -> &[String] {
-        &self.text_transform
+        match &self.text_transform {
+            TextTransform::Classes(classes) => classes,
+            _ => &[],
+        }
+    }
+
+    /// Whether the text is braille already, `text-transform: none`.
+    pub fn untranslated(&self) -> bool {
+        self.text_transform == TextTransform::None
     }
 
     pub fn flow(&self) -> Option<&str> {
@@ -461,7 +502,7 @@ enum Declaration {
     ReferencesInVolume(bool),
     Orphans(u32),
     Widows(u32),
-    TextTransform(Vec<String>),
+    TextTransform(TextTransform),
     Content(Content),
     StringSet(Vec<(String, Vec<Item>)>),
     ListStyleType(ListStyleType),
@@ -572,11 +613,16 @@ impl Declaration {
             }),
             "orphans" => Declaration::Orphans(lines(value)?),
             "widows" => Declaration::Widows(lines(value)?),
-            // `none` (the text is braille already) is not supported
             "text-transform" => Declaration::TextTransform(match value {
-                "auto" => Vec::new(),
-                "none" => return None,
-                _ => value.split_whitespace().map(String::from).collect(),
+                "auto" => TextTransform::Auto,
+                "none" => TextTransform::None,
+                _ => {
+                    let classes: Vec<String> = value.split_whitespace().map(String::from).collect();
+                    if classes.iter().any(|c| c == "auto" || c == "none") {
+                        return None;
+                    }
+                    TextTransform::Classes(classes)
+                }
             }),
             "content" => Declaration::Content(match value {
                 "normal" => Content::Normal,
@@ -655,7 +701,8 @@ impl Declaration {
             Declaration::ReferencesInVolume(v) => style.references_in_volume = v,
             Declaration::Orphans(v) => style.orphans = Some(v),
             Declaration::Widows(v) => style.widows = Some(v),
-            Declaration::TextTransform(v) => style.text_transform = v,
+            // combined with the parent's in `Stylesheet::compute`
+            Declaration::TextTransform(_) => {}
             Declaration::Content(v) => style.content = v,
             Declaration::StringSet(v) => style.string_set = v,
             Declaration::ListStyleType(v) => style.list_style_type = v,
@@ -1080,16 +1127,16 @@ impl Stylesheet {
         {
             style.lang = Some(lang.to_string());
         }
+        let mut text_transform = None;
         for important in [false, true] {
             for (declaration, _) in matching.iter().filter(|(_, i)| *i == important) {
+                if let Declaration::TextTransform(specified) = declaration {
+                    text_transform = Some(specified);
+                }
                 declaration.apply(&mut style);
             }
         }
-        for keyword in &parent.text_transform {
-            if !style.text_transform.contains(keyword) {
-                style.text_transform.push(keyword.clone());
-            }
-        }
+        style.text_transform = TextTransform::compute(text_transform, &parent.text_transform);
         // `auto` is the page of the nearest ancestor with a name
         if style.page.is_none() {
             style.page = parent.page.clone();
@@ -1453,11 +1500,12 @@ fn describe(style: &Style) -> String {
             parts.push(format!("{name}: {value}"));
         }
     }
-    if !style.text_transform.is_empty() {
-        parts.push(format!(
-            "text-transform: {}",
-            style.text_transform.join(" ")
-        ));
+    match &style.text_transform {
+        TextTransform::Auto => {}
+        TextTransform::None => parts.push("text-transform: none".to_string()),
+        TextTransform::Classes(classes) => {
+            parts.push(format!("text-transform: {}", classes.join(" ")))
+        }
     }
     for (name, counters) in [
         ("counter-reset", &style.counter_reset),

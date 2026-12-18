@@ -44,8 +44,7 @@ these are not supported yet:
 - **Boxes:** `padding-*`, `border-left` and `border-right` (so the `border`
   shorthand only with them `none`), the `padding` shorthand, `left` and `right`.
 - **Text:** `line-height`, `word-spacing`, `letter-spacing`, `hyphenate-character`
-  on inline elements (the block's applies), `white-space: pre-wrap`, and
-  `text-transform: none` for text that is braille already.
+  on inline elements (the block's applies), and `white-space: pre-wrap`.
 - **Counters:** `@counter-style`.
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
   `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`

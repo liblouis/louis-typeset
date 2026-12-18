@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `text-transform: none`: text that is braille already is kept as it is, not
+  translated. As Braille CSS has it, `auto` under it translates again.
 - The `hyphenate-character` property: the cell that ends a hyphenated line, `auto`
   for the translation of a hyphen as before.
 - The `page` property: a block goes on pages of the named page, with that page's size,

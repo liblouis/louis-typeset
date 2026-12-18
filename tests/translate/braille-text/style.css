@@ -1,0 +1,9 @@
+/* text-transform: none keeps braille as it is, white space as blank cells, and ends
+   the text a contraction may span; it is inherited, but auto under it is auto again
+   and classes under it are only their own; text that is not braille is translated,
+   with a warning; none among classes is dropped */
+p { display: block }
+.braille { text-transform: none }
+.auto { text-transform: auto }
+em { text-transform: italic }
+.bad { text-transform: italic none }

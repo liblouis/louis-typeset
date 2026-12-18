@@ -8,6 +8,11 @@
 //! `comp6` rules between its `begcomp` and `endcomp` indicators; it needs no
 //! declaration.
 //!
+//! A segment with `text-transform: none` is braille already: it is not translated, but
+//! kept cell for cell, white space as blank cells, and ends the text a rule may
+//! translate on either side. If it has a character that is neither braille nor white
+//! space, it is translated after all, with a warning.
+//!
 //! The braille of a segment starts where its first character's translation starts.
 //! When one rule translates characters of several segments, such as a contraction of
 //! `wo` + `rd`, its braille goes to the last of them; the others get none.
@@ -139,6 +144,7 @@ pub fn translate(
 ) -> (Block<Braille>, Vec<String>) {
     let declared: BTreeSet<&str> = translator.emphasis_classes().collect();
     let mut warnings = undeclared(document, block, styles, &declared);
+    warnings.extend(not_braille(document, block, styles));
     let (dictionaries, missing) = dictionaries(block, styles);
     warnings.extend(missing);
     let block = block
@@ -147,30 +153,50 @@ pub fn translate(
 }
 
 /// `text` with the emphasis `spans`, translated in a call per stretch between the
-/// forced line breaks at `forced`, each of which becomes a blank cell: the braille, and
-/// for each character of `text` where its braille starts.
+/// forced line breaks at `forced`, each of which becomes a blank cell, and the
+/// characters at `kept`, which are braille already and kept as they are: the braille,
+/// and for each character of `text` where its braille starts.
 fn translate_between(
     translator: &Translator,
     text: &str,
     spans: &[(String, Range<usize>)],
     forced: &BTreeSet<usize>,
+    kept: &BTreeSet<usize>,
 ) -> (Vec<char>, Vec<usize>) {
     let chars: Vec<char> = text.chars().collect();
     let mut output = Vec::new();
     let mut positions = Vec::with_capacity(chars.len());
     let mut from = 0;
     for to in forced.iter().copied().chain([chars.len()]) {
-        let piece: String = chars[from..to].iter().collect();
-        let emphasis = spans.iter().filter_map(|(class, range)| {
-            let range = range.start.max(from)..range.end.min(to);
-            (!range.is_empty())
-                .then(|| EmphasisSpan::new(class, range.start - from..range.end - from))
-        });
-        let options = TranslationOptions::default().with_emphasis(emphasis.collect());
-        let result = translator.translate_with_options(&piece, &options);
-        let offset = output.len();
-        positions.extend(result.output_positions().iter().map(|p| p + offset));
-        output.extend(result.output().chars());
+        // Stretches of characters kept and of characters translated.
+        let mut start = from;
+        while start < to {
+            let keep = kept.contains(&start);
+            let end = (start..to).find(|i| kept.contains(i) != keep).unwrap_or(to);
+            if keep {
+                for &c in &chars[start..end] {
+                    positions.push(output.len());
+                    output.push(if c.is_whitespace() {
+                        crate::flow::BLANK
+                    } else {
+                        c
+                    });
+                }
+            } else {
+                let piece: String = chars[start..end].iter().collect();
+                let emphasis = spans.iter().filter_map(|(class, range)| {
+                    let range = range.start.max(start)..range.end.min(end);
+                    (!range.is_empty())
+                        .then(|| EmphasisSpan::new(class, range.start - start..range.end - start))
+                });
+                let options = TranslationOptions::default().with_emphasis(emphasis.collect());
+                let result = translator.translate_with_options(&piece, &options);
+                let offset = output.len();
+                positions.extend(result.output_positions().iter().map(|p| p + offset));
+                output.extend(result.output().chars());
+            }
+            start = end;
+        }
         if to < chars.len() {
             positions.push(output.len());
             output.push(crate::flow::BLANK);
@@ -227,6 +253,36 @@ fn dictionary(lang: &str) -> Option<Standard> {
     Standard::from_embedded(language).ok()
 }
 
+/// Whether `text` is braille already: braille cells and white space only.
+fn is_braille(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_whitespace() || c == SOFT_HYPHEN || ('\u{2800}'..='\u{28FF}').contains(&c))
+}
+
+/// A warning per element name with `text-transform: none` and text that is not braille.
+fn not_braille(document: &Document, block: &Block, styles: &Styles) -> Vec<String> {
+    let elements: BTreeSet<String> = block
+        .runs()
+        .flatten()
+        .filter_map(|inline| match inline {
+            Inline::Text(segment) => Some(segment),
+            _ => None,
+        })
+        .filter(|segment| styles.of(segment.node(), segment.pseudo()).untranslated())
+        .filter(|segment| !is_braille(segment.text()))
+        .map(|segment| {
+            let pseudo = segment.pseudo().map_or("", crate::style::name);
+            label(document, segment.node()) + pseudo
+        })
+        .collect();
+    elements
+        .into_iter()
+        .map(|element| {
+            format!("{element}: text-transform: none: text that is not braille is translated")
+        })
+        .collect()
+}
+
 /// A warning per element name and emphasis class the table does not declare.
 fn undeclared(
     document: &Document,
@@ -278,6 +334,8 @@ fn translate_run(
     let mut leaders = Vec::new();
     // The characters of `text` that are forced line breaks.
     let mut forced = BTreeSet::new();
+    // The characters of `text` that are braille already, kept as they are.
+    let mut kept = BTreeSet::new();
     for inline in run {
         let (segment, segment_text) = match inline {
             Inline::Text(segment) => (segment, segment.text().to_string()),
@@ -314,6 +372,9 @@ fn translate_run(
             }
         }
         let range = start..owners.len();
+        if matches!(inline, Inline::Text(_)) && style.untranslated() && is_braille(&segment_text) {
+            kept.extend(range.clone());
+        }
         if range.is_empty() {
             starts.push(start);
             continue;
@@ -335,7 +396,7 @@ fn translate_run(
             .flatten()
     });
 
-    let (output, positions) = translate_between(translator, &text, &spans, &forced);
+    let (output, positions) = translate_between(translator, &text, &spans, &forced, &kept);
     let output_length = output.len();
     // Where the braille of character `i` starts; at the end for the end.
     let at = |i: usize| {
