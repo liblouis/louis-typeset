@@ -110,6 +110,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   reading HTML5 (ADR-0004) and generating contents lists (ADR-0002). Books come
   out the same; a parse error is worded differently, still with line and column.
 
+### Fixed
+- A warning about a declaration in an imported stylesheet names that stylesheet,
+  not the one given with `--css`.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

@@ -1113,7 +1113,8 @@ impl Stylesheet {
                     Some(declaration) => Some((declaration, d.important())),
                     None => {
                         warnings.push(format!(
-                            "{}: unsupported declaration {}: {}",
+                            "{}{}: unsupported declaration {}: {}",
+                            rule.sheet(),
                             rule.source(),
                             d.name(),
                             d.value()
