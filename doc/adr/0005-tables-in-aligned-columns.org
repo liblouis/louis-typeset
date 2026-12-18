@@ -1,10 +1,17 @@
 #+options: todo:t
-#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+TODO: DRAFT PROPOSED ONHOLD | ACCEPTED REJECTED DEPRECATED SUPERSEDED
 #+language: en
 
-* ACCEPTED ADR-0005: Tables in aligned columns, row by row when they do not fit
+* ONHOLD ADR-0005: Tables in aligned columns, row by row when they do not fit
 - Deciders :: CE
 - Date :: [2026-12-16 Wed]
+
+On hold since [2026-12-18 Fri]: the [[https://braillespecs.github.io/braille-css/20210129/][Braille CSS]] draft has no tables yet (its
+section 15 is a placeholder, Issue 28), and this record uses print CSS's
+unprefixed ~display: table~ values and ~border-spacing~, which the spec
+does not define. How a stylesheet asks for tables is to be coordinated
+with Braille CSS before this goes on. The base stylesheets keep laying
+tables out row by row meanwhile.
 
 Technical Story: not scheduled; to be built when a book needs it.
 [[file:../Limitations.md][doc/Limitations.md]] lists tables with aligned columns as left out, and

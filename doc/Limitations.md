@@ -8,7 +8,7 @@ still open. What it does is in the [README](../README.md); how, in
 
 | Left out                          | Add when                                          |
 |-----------------------------------|---------------------------------------------------|
-| tables with aligned columns       | a document or a user needs them; see below        |
+| tables with aligned columns       | Braille CSS says how to ask for them; see below   |
 | a translation table per language  | it is settled how a table is chosen; see below    |
 | a library API                     | another program needs to typeset in-process       |
 | footnotes at the foot of the page | a braille code or a user asks for them; see below |
@@ -30,7 +30,9 @@ liblouisutdml's manual suggests. Not yet:
   blank cells between them, underlines the heading row and fills up short cells with
   guide dots, and also gives the table with rows and columns exchanged. It does not
   wrap cells. [ADR-0005](adr/0005-tables-in-aligned-columns.org) decides for
-  columns where they fit and rows otherwise.
+  columns where they fit and rows otherwise, but is on hold: the
+  [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft has no
+  tables yet, and the table values of `display` used here come from print CSS.
 
 ## Out of scope
 
