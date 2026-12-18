@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `@page :first`: margin boxes for the first page of each volume, the first of its
+  front matter if it has any, over those of `:left` and `:right`.
 - The `border` shorthand, with its left and right `none`, as left and right borders
   are not drawn: `border: ⠒ none`.
 - `target-text()` and `target-string()` in `content`: the text of the element a URL

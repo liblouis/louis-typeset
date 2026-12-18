@@ -1,0 +1,23 @@
+warning: @page :first: unsupported declaration margin-top: 0
+=== volume 1
+--- page
+T|
+BOOK|
+|
+--- page
+R         #A|
+ONE|
+A|
+--- page
+R         #B|
+B|
+|
+=== volume 2
+--- page
+FIRST|
+TWO|
+C|
+--- page
+R         #D|
+D|
+|

@@ -9,7 +9,9 @@
 //! `content` is strings, `counter(page)`, `counter(volume)`, `counter(volumes)` and
 //! `string(name)`, translated together, or
 //! `none`. `@page :left` and `@page :right` take margin boxes for left and right pages,
-//! over those of `@page`. A named page, such as `@page front` and `@page front:left`
+//! over those of `@page`, and `@page :first` for the first page of a volume, over
+//! those: the first of its front matter if it has any, else of its share of the book.
+//! A named page, such as `@page front` and `@page front:left`
 //! for the pages `@volume`'s `@begin` or `@end` names, takes those of the rules without a name
 //! and its own over them.
 //!
@@ -68,9 +70,12 @@ pub struct Page {
     height: usize,
     margin_top: usize,
     margin_bottom: usize,
-    /// The margin boxes of left pages and of right pages.
+    /// The margin boxes of left pages and of right pages, and of the first page of a
+    /// volume, left or right.
     left: Vec<MarginBox>,
     right: Vec<MarginBox>,
+    first_left: Vec<MarginBox>,
+    first_right: Vec<MarginBox>,
     duplex: bool,
 }
 
@@ -118,6 +123,8 @@ impl Default for Page {
             margin_bottom: 0,
             left: Vec::new(),
             right: Vec::new(),
+            first_left: Vec::new(),
+            first_right: Vec::new(),
             duplex: false,
         }
     }
@@ -145,8 +152,9 @@ impl Page {
     }
 
     /// The page the `@page` rules give, or the page named `name`, later declarations
-    /// winning, those of `:left` and `:right` over those of none, and those of the name
-    /// over those without, with a warning for everything not supported.
+    /// winning, those of `:left` and `:right` over those of none, those of `:first`
+    /// (the first page of a volume) over those, and those of the name over those
+    /// without, as in CSS Paged Media, with a warning for everything not supported.
     pub fn from_rules(rules: &[PageRule], name: Option<&str>) -> (Page, Vec<String>) {
         let mut page = Page::default();
         let mut warnings = Vec::new();
@@ -157,7 +165,9 @@ impl Page {
             .collect();
         let names = std::iter::once("").chain(name);
         let preludes: Vec<String> = names
-            .flat_map(|name| ["", ":left", ":right"].map(|side| format!("{name}{side}")))
+            .flat_map(|name| {
+                ["", ":left", ":right", ":first"].map(|pseudo| format!("{name}{pseudo}"))
+            })
             .collect();
         let cascade = preludes.iter().flat_map(|prelude| {
             let rules = rules.iter().filter(move |(p, _)| p == prelude);
@@ -180,11 +190,14 @@ impl Page {
         }
         for (_, rule) in rules.iter().filter(|(prelude, _)| !supported(prelude)) {
             warnings.push(format!(
-                "@page {}: page selectors other than names, :left and :right are not supported",
+                "@page {}: page selectors other than names, :left, :right and :first are not supported",
                 rule.prelude()
             ));
         }
-        let boxes = || page.left.iter().chain(&page.right);
+        let boxes = || {
+            let first = page.first_left.iter().chain(&page.first_right);
+            page.left.iter().chain(&page.right).chain(first)
+        };
         // With no bottom margin, `@bottom-right` shares the body's last line.
         let shares = |b: &MarginBox| !b.top && (b.align == Align::Right || b.content.is_empty());
         for (margin, side) in [(page.margin_top, true), (page.margin_bottom, false)] {
@@ -245,9 +258,21 @@ impl Page {
                         content,
                     };
                     let sides = match prelude {
-                        _ if prelude.ends_with(":left") => vec![&mut self.left],
-                        _ if prelude.ends_with(":right") => vec![&mut self.right],
-                        _ => vec![&mut self.left, &mut self.right],
+                        _ if prelude.ends_with(":left") => {
+                            vec![&mut self.left, &mut self.first_left]
+                        }
+                        _ if prelude.ends_with(":right") => {
+                            vec![&mut self.right, &mut self.first_right]
+                        }
+                        _ if prelude.ends_with(":first") => {
+                            vec![&mut self.first_left, &mut self.first_right]
+                        }
+                        _ => vec![
+                            &mut self.left,
+                            &mut self.right,
+                            &mut self.first_left,
+                            &mut self.first_right,
+                        ],
                     };
                     for boxes in sides {
                         boxes.retain(|b| (b.top, b.align) != position);
@@ -263,14 +288,24 @@ impl Page {
         }
     }
 
-    /// The margin box the body's last line shares its row with, on right pages or on
-    /// left ones: with no bottom margin, `@bottom-right`, if no other bottom box has
-    /// content.
-    fn shared(&self, right: bool) -> Option<&MarginBox> {
+    /// The margin boxes of a right page or a left one, the first of a volume or not.
+    fn boxes(&self, right: bool, first: bool) -> &[MarginBox] {
+        match (right, first) {
+            (true, false) => &self.right,
+            (false, false) => &self.left,
+            (true, true) => &self.first_right,
+            (false, true) => &self.first_left,
+        }
+    }
+
+    /// The margin box the body's last line shares its row with, on a right page or a
+    /// left one, the first of a volume or not: with no bottom margin, `@bottom-right`,
+    /// if no other bottom box has content.
+    fn shared(&self, right: bool, first: bool) -> Option<&MarginBox> {
         if self.margin_bottom > 0 {
             return None;
         }
-        let boxes = if right { &self.right } else { &self.left };
+        let boxes = self.boxes(right, first);
         let mut bottom = boxes.iter().filter(|b| !b.top && !b.content.is_empty());
         match (bottom.next(), bottom.next()) {
             (Some(b), None) if b.align == Align::Right => Some(b),
@@ -470,8 +505,14 @@ pub fn typeset(
                 },
             );
         let lines = flow(&braille, styles, page.width(), &hyphen);
-        let (_, forced, found) =
-            paginate(&lines, page, |text| translator.translate(text), &|_| None);
+        // The volumes are not known yet, nor so their first pages.
+        let (_, forced, found) = paginate(
+            &lines,
+            page,
+            |text| translator.translate(text),
+            &|_| None,
+            &|_| false,
+        );
         ((braille, forced), found, warnings)
     };
     let mut warnings: Vec<String> = styles
@@ -501,10 +542,9 @@ pub fn typeset(
         let k = ranges.iter().position(|range| range.contains(&i))?;
         Some((k + 1, ranges.len()))
     };
-    let lines = flow(&braille, styles, page.width(), &hyphen);
-    let (pages, ..) = paginate(&lines, page, |text| translator.translate(text), &volume_of);
-    // An area of a volume: its flows, each starting a page.
-    let area = |k: usize, area: &Area, page: &Page| {
+    // An area of a volume: its flows, each starting a page; the first page of `@begin`
+    // is the first of the volume.
+    let area = |k: usize, area: &Area, page: &Page, begin: bool| {
         let range = &ranges[k];
         let in_volume = |id: &str| {
             found
@@ -528,22 +568,49 @@ pub fn typeset(
             .collect();
         let lines = lines.join(&Line::PageBreak(PageBreak::Always));
         let volume = |_| Some((k + 1, ranges.len()));
-        let (pages, ..) = paginate(&lines, page, |text| translator.translate(text), &volume);
+        let first = |i| begin && i == 0;
+        let (pages, ..) = paginate(
+            &lines,
+            page,
+            |text| translator.translate(text),
+            &volume,
+            &first,
+        );
         (pages, warnings.concat())
     };
-    let volumes = (0..ranges.len())
+    // Each volume's front and back matter, and the height of its front matter's pages.
+    let areas: Vec<_> = (0..ranges.len())
         .map(|k| {
             let begin_page = stylesheet.page_named(volumes.begin(k).page());
             let end_page = stylesheet.page_named(volumes.end(k).page());
-            let (front, front_warnings) = area(k, volumes.begin(k), begin_page);
-            let (back, back_warnings) = area(k, volumes.end(k), end_page);
+            let (front, front_warnings) = area(k, volumes.begin(k), begin_page, true);
+            let (back, back_warnings) = area(k, volumes.end(k), end_page, false);
             for warning in front_warnings.into_iter().chain(back_warnings) {
                 if !warnings.contains(&warning) {
                     warnings.push(warning);
                 }
             }
+            (front, back, begin_page.height)
+        })
+        .collect();
+    // A page of the book is the first of its volume if the volume has no front matter.
+    let first = |i: usize| {
+        let mut starts = ranges.iter().zip(&areas);
+        starts.any(|(range, (front, ..))| range.start == i && front.is_empty())
+    };
+    let lines = flow(&braille, styles, page.width(), &hyphen);
+    let (pages, ..) = paginate(
+        &lines,
+        page,
+        |text| translator.translate(text),
+        &volume_of,
+        &first,
+    );
+    let volumes = areas
+        .into_iter()
+        .enumerate()
+        .map(|(k, (front, back, height))| {
             // Double-sided, the book's pages go on starting on a right page.
-            let height = begin_page.height;
             let blank = (duplex && front.len() % 2 == 1).then(|| vec![String::new(); height]);
             front
                 .into_iter()
@@ -615,6 +682,7 @@ pub fn paginate(
     page: &Page,
     translate: impl Fn(&str) -> String,
     volume: &dyn Fn(usize) -> Option<(usize, usize)>,
+    first: &dyn Fn(usize) -> bool,
 ) -> (Vec<Vec<String>>, Vec<bool>, Facts) {
     let height = page.body_height();
     // Odd pages are right pages, even ones left pages, single-sided all are right ones.
@@ -638,7 +706,7 @@ pub fn paginate(
                 _ => false,
             };
         let i = pages.len() + usize::from(blank);
-        if !empty && let Some(shared) = page.shared(right(i + 1)) {
+        if !empty && let Some(shared) = page.shared(right(i + 1), first(i)) {
             let cells = box_text(shared, i, &cut, &entry, &translate, volume)
                 .chars()
                 .count();
@@ -677,10 +745,7 @@ pub fn paginate(
             let Some(body) = body else {
                 return vec![String::new(); page.height];
             };
-            let boxes = match right(i + 1) {
-                true => &page.right,
-                false => &page.left,
-            };
+            let boxes = page.boxes(right(i + 1), first(i));
             let text = |margin_box: &MarginBox| {
                 let text = box_text(margin_box, i, body, &entry, &translate, volume);
                 place(&text, margin_box.align, page.width)
@@ -706,7 +771,7 @@ pub fn paginate(
                 .chain(std::iter::repeat_n(String::new(), padding))
                 .chain(bottom)
                 .collect();
-            if let Some(shared) = page.shared(right(i + 1)) {
+            if let Some(shared) = page.shared(right(i + 1), first(i)) {
                 let row = page.margin_top + page.body_height() - 1;
                 rows[row] = draw(&rows[row], &text(shared));
             }
@@ -746,9 +811,9 @@ fn place(cells: &str, align: Align, width: usize) -> String {
 /// Whether a page selector is supported: a name or none, then `:left`, `:right` or
 /// nothing.
 fn supported(prelude: &str) -> bool {
-    let name = prelude
-        .strip_suffix(":left")
-        .or_else(|| prelude.strip_suffix(":right"))
+    let name = [":left", ":right", ":first"]
+        .iter()
+        .find_map(|pseudo| prelude.strip_suffix(pseudo))
         .unwrap_or(prelude);
     !name.contains(':')
 }

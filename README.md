@@ -151,8 +151,9 @@ document state.
   embedded TeX patterns
 - **Pages:** `@page` with `size`, `margin-top`, `margin-bottom` and the margin boxes
   `@top-*` and `@bottom-*`; their `content` takes `counter(page)`,
-  `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right` and
-  named pages. With `margin-bottom: 0` and `@bottom-right` the only bottom box, as
+  `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right`,
+  `:first` (the first page of a volume: of its front matter if it has any) and named
+  pages, which take margin boxes only. With `margin-bottom: 0` and `@bottom-right` the only bottom box, as
   in the DAISY Pipeline, the body's last line shares its row with the box, for
   BANA's page number: `@bottom-right { content: "   " counter(page) }`, the gap
   being the content's leading blanks. A line that does not fit beside the box is

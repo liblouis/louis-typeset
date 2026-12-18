@@ -1,0 +1,14 @@
+/* @page :first is the first page of each volume: of its front matter if it has
+   any, as volume 1 does, else of the book's pages, as in volume 2. Its margin boxes
+   win over those of :left and :right, and a named page's over its own; the
+   declarations of :first other than margin boxes are not supported */
+@page { size: 12 3; margin-top: 1; @top-right { content: counter(page) } }
+@page :right { @top-left { content: "r" } }
+@page :first { @top-left { content: "first" }; @top-right { content: none }; margin-top: 0 }
+@page title { @top-left { content: "t" } }
+@volume { max-length: 3 }
+@volume:first { @begin { content: flow(title); page: title } }
+title { flow: title }
+title, h, p { display: block }
+h { page-break-before: always }
+p + p { page-break-before: always }
