@@ -606,8 +606,8 @@ impl Declaration {
 }
 
 /// The named strings of a `string-set` value: `name <content>, ...`.
-// ponytail: splits at every comma, also in quoted strings; parse with cssparser when
-// a string needs one.
+// TODO: splits at every comma, also in quoted strings; parse with cssparser when a
+// string needs one.
 fn string_set(value: &str) -> Option<Vec<(String, Vec<Item>)>> {
     value
         .split(',')
