@@ -98,6 +98,8 @@ pub enum WhiteSpace {
     Normal,
     /// As `Normal`, but a newline is a forced line break.
     PreLine,
+    /// As `PreLine`, but spaces are not collapsed either.
+    PreWrap,
 }
 
 /// How text is translated.
@@ -659,6 +661,7 @@ impl Declaration {
             "white-space" => Declaration::WhiteSpace(match value {
                 "normal" => WhiteSpace::Normal,
                 "pre-line" => WhiteSpace::PreLine,
+                "pre-wrap" => WhiteSpace::PreWrap,
                 _ => return None,
             }),
             "list-style-type" => Declaration::ListStyleType(match value {
@@ -1480,8 +1483,10 @@ fn describe(style: &Style) -> String {
     if let Some(cell) = style.hyphenate_character {
         parts.push(format!("hyphenate-character: {cell}"));
     }
-    if style.white_space != initial.white_space {
-        parts.push("white-space: pre-line".to_string());
+    match style.white_space {
+        WhiteSpace::Normal => {}
+        WhiteSpace::PreLine => parts.push("white-space: pre-line".to_string()),
+        WhiteSpace::PreWrap => parts.push("white-space: pre-wrap".to_string()),
     }
     if style.text_align != initial.text_align {
         parts.push(format!("text-align: {:?}", style.text_align).to_lowercase());

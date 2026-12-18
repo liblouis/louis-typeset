@@ -643,6 +643,19 @@ fn fill_line(
     let (gap, word) = piece(whole);
     let offset = if whole == at.word { at.offset } else { 0 };
     let before = used.last().copied().unwrap_or(0) + gap.len();
+    // It ends the line if only the blank cells it ends with do not fit: spaces kept by
+    // `white-space: pre-wrap` hang at the end of a line.
+    let trimmed = word.len() - word.iter().rev().take_while(|&&c| c == BLANK).count();
+    if trimmed < word.len() && before + trimmed <= room {
+        let line = cells(whole)
+            .into_iter()
+            .chain(gap.iter().chain(&word[..trimmed]).copied());
+        let next = Position {
+            word: whole + 1,
+            offset: 0,
+        };
+        return (line.collect(), next, false);
+    }
     let point = words[whole]
         .hyphens
         .iter()

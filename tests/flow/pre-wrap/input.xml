@@ -1,0 +1,10 @@
+<doc>
+  <p class="pre">ab   cd
+    ef gh ij kl mn op qr
+	st
+  </p>
+  <p class="pre">abcdefghijklmnop   rs</p>
+  <p class="pre">abcdefghijklmnopqrs   t</p>
+  <p>ab   cd
+    ef</p>
+</doc>

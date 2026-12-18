@@ -46,7 +46,7 @@ these are not supported yet:
 - **Text:** `line-height` other than whole lines (the draft allows any positive
   length, and its Issue 12 asks about values between 1 and 2; a braille page has no
   half lines), `word-spacing`, `letter-spacing`, `hyphenate-character` on inline
-  elements (the block's applies), and `white-space: pre-wrap`.
+  elements (the block's applies).
 - **Counters:** `@counter-style`.
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
   `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`
@@ -98,9 +98,9 @@ Where louis-typeset goes beyond the draft, on purpose:
 - **`@import`:** `layer()` and `supports()` on it; `@layer`. A
   declaration the stylesheet does not support is reported with its selector, not with
   the imported file it is in.
-- **White space:** `white-space` takes `normal` and `pre-line`, not `pre`,
-  `pre-wrap` or `nowrap`: spaces are always collapsed, so `pre` in `css/html.css`
-  keeps its lines but not their indentation.
+- **White space:** `white-space` takes `normal`, `pre-line` and `pre-wrap`, all
+  Braille CSS has; print CSS's `pre` and `nowrap` are not in it. A braille space
+  (U+2800) in the text is not white space, though the draft says it is.
 - **Hyphenation:** a language from the command line; breaking after an existing
   hyphen without adding one. Embedding the patterns of all languages makes the binary
   about 3 MB larger.

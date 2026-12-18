@@ -137,7 +137,9 @@ document state.
   its leftmost cell to its rightmost)
 - **Forced line breaks:** `white-space: pre-line` makes a newline a line break, so
   `br::before { content: "\A"; white-space: pre-line }` breaks the line at `br`, as
-  `css/html.css` and `css/dtbook.css` do; contractions do not span it
+  `css/html.css` and `css/dtbook.css` do; contractions do not span it.
+  `white-space: pre-wrap` also keeps every space and tab, as `css/html.css` does for
+  `pre`; lines wrap after the last space of a sequence, and spaces hang at a line's end
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
   `target-text(attr(href))` (the text of the element it points to),

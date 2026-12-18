@@ -41,9 +41,9 @@ h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3, h4, h5, h6 { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 br::before { content: "\A"; white-space: pre-line }
-/* pre-line, as louis-typeset has no white-space: pre: lines are kept, their
-   indentation is not */
-pre { white-space: pre-line }
+/* pre-wrap, as Braille CSS has no white-space: pre: lines and their indentation are
+   kept, and a line too long wraps */
+pre { white-space: pre-wrap }
 /* Lists: each numbered from 1, a nested one included; an item starts at the margin of
    its list and its other lines are indented by two cells, so a nested list is two
    cells further in. Numbered items have their number and ". ", others no marker: a

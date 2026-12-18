@@ -27,8 +27,10 @@
 //! White space is collapsed as for `white-space: normal`: within a run, each sequence
 //! of XML white space (also across segments) becomes one space, and a run neither
 //! starts nor ends with one. With `white-space: pre-line`, a newline is a forced line
-//! break instead, with the spaces around it removed; a run does not end with one. Runs
-//! and segments left empty are dropped.
+//! break instead, with the spaces around it removed; a run does not end with one. With
+//! `white-space: pre-wrap`, a newline is a forced line break too, and white space is
+//! not collapsed: each space or tab is a space, kept also at the start of a run or of
+//! a line. Runs and segments left empty are dropped.
 
 use xmloxide::{Document, NodeId};
 
@@ -391,8 +393,8 @@ fn flow(
     generated(PseudoElement::After, children);
 }
 
-/// `run` with its white space collapsed, and its newlines made forced line breaks
-/// where the white space of their text is `pre-line`.
+/// `run` with its white space collapsed, but where it is `pre-wrap`, and its newlines
+/// made forced line breaks where it is `pre-line` or `pre-wrap`.
 fn collapse(run: Run, styles: &Styles) -> Run {
     let mut after_space = true;
     let mut collapsed: Run = Vec::with_capacity(run.len());
@@ -410,10 +412,25 @@ fn collapse(run: Run, styles: &Styles) -> Run {
                 continue;
             }
         };
-        let pre_line = styles.of(segment.node, segment.pseudo).white_space() == WhiteSpace::PreLine;
+        let white_space = styles.of(segment.node, segment.pseudo).white_space();
+        let pre_wrap = white_space == WhiteSpace::PreWrap;
+        let pre_line = white_space == WhiteSpace::PreLine;
         let mut text = String::with_capacity(segment.text.len());
         for c in segment.text.chars() {
-            if c == '\n' && pre_line {
+            if pre_wrap && c == '\n' {
+                if !text.is_empty() {
+                    collapsed.push(Inline::Text(Segment {
+                        node: segment.node,
+                        pseudo: segment.pseudo,
+                        text: std::mem::take(&mut text),
+                    }));
+                }
+                collapsed.push(Inline::Break);
+                after_space = true;
+            } else if pre_wrap && matches!(c, ' ' | '\t') {
+                text.push(' ');
+                after_space = true;
+            } else if c == '\n' && pre_line {
                 if text.ends_with(' ') {
                     text.pop();
                 } else if text.is_empty() {
@@ -443,26 +460,29 @@ fn collapse(run: Run, styles: &Styles) -> Run {
         }
     }
     // A run does not end with a forced line break, nor with a space.
-    while let Some(k) = collapsed
-        .iter()
-        .rposition(|inline| !matches!(inline, Inline::Anchor(_)))
-        && matches!(collapsed[k], Inline::Break)
-    {
-        collapsed.remove(k);
+    loop {
+        trim_end(&mut collapsed);
+        match collapsed
+            .iter()
+            .rposition(|inline| !matches!(inline, Inline::Anchor(_)))
+        {
+            Some(k) if matches!(collapsed[k], Inline::Break) => collapsed.remove(k),
+            _ => break,
+        };
     }
-    trim_end(&mut collapsed);
     collapsed
 }
 
-/// Remove the space that ends the last visible item of `run`, if it is text.
+/// Remove the spaces that end the last visible item of `run`, if it is text, and the
+/// item if it was only spaces, and so on.
 fn trim_end(run: &mut Run) {
-    if let Some(k) = run
+    while let Some(k) = run
         .iter()
         .rposition(|inline| !matches!(inline, Inline::Anchor(_)))
         && let Inline::Text(last) = &mut run[k]
         && last.text.ends_with(' ')
     {
-        last.text.pop();
+        last.text.truncate(last.text.trim_end_matches(' ').len());
         if last.text.is_empty() {
             run.remove(k);
         }

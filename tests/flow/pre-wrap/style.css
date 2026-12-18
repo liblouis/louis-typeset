@@ -1,0 +1,6 @@
+/* white-space: pre-wrap keeps every space and tab as a space, also at the start of a
+   line, and makes a newline a forced line break; lines still wrap, but only after
+   the last space of a sequence, and spaces that do not fit hang at the end of the
+   line; a run ends with no forced line break nor space; normal collapses */
+p { display: block; margin-bottom: 1 }
+p.pre { white-space: pre-wrap }

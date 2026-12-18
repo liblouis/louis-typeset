@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Added
+- `white-space: pre-wrap`: spaces and tabs are kept, a newline is a forced line break,
+  and lines wrap after the last space of a sequence.
 - The `line-height` property, in whole lines: blank lines after each line of a block.
 - `text-transform: none`: text that is braille already is kept as it is, not
   translated. As Braille CSS has it, `auto` under it translates again.
@@ -78,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--output-format`, its extension (`.pef`, `.brf`) gives the format.
 
 ### Changed
+- `css/html.css` sets `pre` to `white-space: pre-wrap`, so its indentation is kept.
 - A blank page has the margin boxes of its side, as Braille CSS says, unless
   `@page :blank` gives others; it had none. `css/html.css`, `css/dtbook.css` and
   `css/bana.css` clear theirs with `@page :blank`, so books typeset with them come

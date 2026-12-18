@@ -433,14 +433,23 @@ fn translate_run(
 
     // A space's braille runs to where the next character's starts. It is a break point
     // when no rule translates the space together with a neighbour, so that both
-    // neighbours start their own braille, or when it is a forced line break.
+    // neighbours start their own braille, or when it is a forced line break. Of a
+    // sequence of spaces, kept by `white-space: pre-wrap`, only the last is one; a
+    // leader ends a sequence.
     let starts_own = |i: usize| i == 0 || positions[i] != positions[i - 1];
-    let breaks = text
-        .chars()
+    let chars: Vec<char> = text.chars().collect();
+    let space = |i: usize| chars.get(i) == Some(&' ') && !forced.contains(&i);
+    let leader_before = |i: usize| leaders.iter().any(|&(l, _)| l == i);
+    let breaks = chars
+        .iter()
         .enumerate()
-        .filter(|&(i, c)| {
+        .filter(|&(i, _)| {
             forced.contains(&i)
-                || c == ' ' && starts_own(i) && i + 1 < positions.len() && starts_own(i + 1)
+                || space(i)
+                    && !(space(i + 1) && !leader_before(i + 1))
+                    && starts_own(i)
+                    && i + 1 < positions.len()
+                    && starts_own(i + 1)
         })
         .map(|(i, _)| (start(at(i))..end(at(i + 1)), forced.contains(&i)))
         .filter(|(space, forced)| *forced || !space.is_empty())

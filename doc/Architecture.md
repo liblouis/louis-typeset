@@ -53,7 +53,8 @@ input ────xmloxide───▶ Document ────┘                 
    element sets and the elements references point to.
 3. **The box tree** (`boxes.rs`, `Block::build`): blocks and, between them, runs of
    inline segments, as CSS's anonymous block boxes. White space is collapsed here,
-   and with `white-space: pre-line` a newline becomes a forced line break.
+   and with `white-space: pre-line` or `pre-wrap` a newline becomes a forced line
+   break; `pre-wrap` also keeps every space.
    Elements with a `flow` are left out of the book; `Block::build_flow` builds a named
    flow instead. Elements that set named strings or that references point to leave an
    anchor in their run.
@@ -120,7 +121,7 @@ necessarily a word gap.
 patterns by `xml:lang`, and kept only where no translation rule spans it, so a broken
 word's braille is the same as the whole word's. The halves are never translated apart.
 
-**Forced line break.** A newline under `white-space: pre-line`. Translation ends the
+**Forced line break.** A newline under `white-space: pre-line` or `pre-wrap`. Translation ends the
 text a rule may translate there, translating the text between forced line breaks in
 calls of their own, and puts a blank cell in its place; it is a break point where line
 breaking always starts a new line.
