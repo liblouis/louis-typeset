@@ -1,7 +1,8 @@
 # louis-typeset
 
-Lays out XML and HTML documents into paged braille according to a [braille CSS](https://braillespecs.github.io/braille-css/20210129/) stylesheet,
-using [louis-rs](https://github.com/liblouis/louis-rs) for translation. The output is
+Lays out XML and HTML documents into paged braille according to a CSS stylesheet
+(see [Supported CSS](#supported-css)), using
+[louis-rs](https://github.com/liblouis/louis-rs) for translation. The output is
 [PEF](https://braillespecs.github.io/pef/pef-specification.html), BRF, or the pages
 as lines of Unicode braille.
 
