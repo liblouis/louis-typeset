@@ -1,0 +1,186 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* PROPOSED ADR-0007: Follow W3C CSS, and the Braille CSS draft only for what is braille's own
+- Deciders :: CE
+- Date :: [2026-12-19 Sat]
+
+Technical Story: Bert Frees, the author of the Braille CSS draft,
+answered [[https://github.com/braillespecs/braille-css/issues/1][braille-css#1]] (the ~braille~ media type, for [[https://github.com/liblouis/louis-typeset/issues/3][issue #3]]) and
+[[https://github.com/braillespecs/braille-css/issues/51][braille-css#51]] (~string(name, first-except)~) on 2026-12-18. His
+answers change what [[file:0006-follow-braille-css.org][ADR-0006]] rests on.
+
+** Context and Problem Statement
+
+[[file:0006-follow-braille-css.org][ADR-0006]] made the [[https://braillespecs.github.io/braille-css/20210129/][Braille CSS]] draft of 29 January 2021 the reference:
+where it defines a feature, implement it as specified or not at all.
+Following it, louis-typeset dropped GCPM's ~first-except~ and left out
+~white-space: pre~, since the draft has neither.
+
+On braille-css#1 Bert wrote that the draft "has gotten a bit out of
+date", that in the DAISY Pipeline his goal "has become to support
+regular CSS (with regular length units for instance) as much as
+possible", and that in hindsight the draft should have been limited to
+the non-standard features rather than "a selection of existing and
+non-standard (newly invented) features". He also pointed out that the
+media types ~braille~ and ~embossed~ are deprecated, in favour of the
+media features ~grid~, ~overflow-block~ and ~update~.
+
+What the code and the specifications show (checked on 2026-12-19):
+
+- The draft's repository has had no commit since May 2022. The DAISY
+  Pipeline's documentation still links to it, but there is no newer
+  document: Bert's CSS parser, [[https://github.com/daisy/braille-css-java][daisy/braille-css-java]] (2.0.0 of
+  2026-12-17), and the Pipeline's modules are the only current
+  reference.
+- The parser leaves standard CSS and features from W3C drafts
+  unprefixed, and gives the braille-only features (~@volume~, ~flow()~,
+  ~volume-break-*~, custom ~text-transform~, ~::alternate~, ...) an
+  /optional/ ~-daisy-~ prefix: their unprefixed names, the draft's, are
+  still accepted.
+- [[https://www.w3.org/TR/mediaqueries-4/][Media Queries 4]] deprecates ~braille~ and ~embossed~: a conforming
+  processor makes them match nothing.
+- [[https://www.w3.org/TR/css-gcpm-3/][CSS GCPM]] still has ~first-except~, which fixes the running head of
+  [[https://github.com/liblouis/louis-typeset/issues/1][issue #1]] that the draft's keywords cannot write. [[https://www.w3.org/TR/css-text-3/][CSS Text 3]], a
+  Candidate Recommendation, has ~white-space: pre~ and ~text-indent~
+  with ~each-line~ and ~hanging~, which [[https://github.com/liblouis/louis-typeset/issues/6][issue #6]] asks for. [[https://www.w3.org/TR/css-counter-styles-3/][CSS Counter
+  Styles 3]] is mature.
+- W3C CSS has nothing for volumes, for choosing a translation through
+  ~text-transform~, or for a page of cells beyond the ~grid~ media
+  feature.
+
+Which CSS does louis-typeset follow now, and what becomes of the
+draft?
+
+** Decision Drivers
+
+- A stylesheet author should be able to rely on what they know of CSS:
+  a property W3C defines should mean here what it means there.
+- Stylesheets should carry over to and from the DAISY Pipeline as far
+  as the features go.
+- A name should say whether a feature is standard, braille's own, or
+  louis-typeset's own.
+- Follow what is maintained; do not tie louis-typeset to a document
+  its author has moved away from, nor to another program's code.
+- louis-typeset is not the DAISY Pipeline: it should not use another
+  implementation's vendor prefix.
+- Stylesheets that work today should keep working.
+
+** Considered Options
+
+- W3C CSS first; for braille-only features the draft's unprefixed
+  names; ~-louis-~ for louis-typeset's own
+- Keep following the draft ([[file:0006-follow-braille-css.org][ADR-0006]])
+- Follow the DAISY Pipeline as implemented, ~-daisy-~ names included
+- W3C CSS only, every braille-only feature under ~-louis-~
+
+** Decision Outcome
+
+Chosen option: "W3C CSS first", because it follows the direction the
+draft's author has taken without adopting his implementation's prefix,
+keeps the names both processors read, and breaks no stylesheet.
+
+- *Where W3C CSS defines a feature*, louis-typeset implements it as
+  W3C CSS has it, also where the draft differs or leaves it out.
+  "W3C CSS" means a Recommendation or Candidate Recommendation, or a
+  Working Draft that paged media processors implement, such as CSS
+  GCPM and CSS Generated Content. A feature left out is dropped with a
+  warning and listed in [[file:../Limitations.md][doc/Limitations.md]].
+- *Where W3C CSS has nothing*, the draft's names and meanings are
+  followed, unprefixed: volumes (~@volume~, ~@begin~, ~@end~,
+  ~volume-break-*~), named flows (~flow~, ~flow()~), translation
+  through ~text-transform~, braille strings, and the ~string()~
+  keywords the draft adds. Where the draft is ambiguous, or the DAISY
+  Pipeline has moved on from it, the Pipeline's reading is followed,
+  under the draft's unprefixed name.
+- *Where neither has a feature*, it takes the ~-louis-~ prefix, as now.
+  A whole open area (tables, notes) is raised at [[https://github.com/braillespecs/braille-css][braillespecs/braille-css]]
+  before louis-typeset settles its syntax, as before.
+- *Deliberate departures from W3C CSS*, kept because braille needs
+  them, each listed in doc/Limitations.md:
+  - lengths without a unit, in cells and lines, as the draft and the
+    Pipeline take them (~size: 40 25~, ~margin-left: 2~);
+  - ~@media embossed~ applies, as the draft and the Pipeline have it,
+    although Media Queries 4 makes it match nothing.
+- *Nothing accepted today is dropped*, unless W3C CSS gives it another
+  meaning.
+
+*** Positive Consequences
+
+- The features [[file:0006-follow-braille-css.org][ADR-0006]] kept out because the draft lacks them can come
+  in, without an extension:
+  - ~string(name, first-except)~ again, which fixes issue #1's running
+    head;
+  - ~white-space: pre~ and ~text-indent~ with ~each-line~ and
+    ~hanging~, for issue #6;
+  - the media features ~grid~, ~overflow-block~ and ~update~, the
+    standard way to tell paged from unpaged layout, for issue #3;
+  - ~@counter-style~, and ~break-before~, ~break-after~ and
+    ~break-inside~ beside the legacy ~page-break-*~.
+- An author who knows CSS finds standard properties meaning what they
+  mean elsewhere.
+- Stylesheets using the draft's unprefixed braille features read the
+  same in louis-typeset and in the DAISY Pipeline.
+
+*** Negative Consequences
+
+- Two references instead of one: W3C CSS, and a draft no longer
+  maintained for what is braille's own. Where the Pipeline has moved
+  on, its code is the only source, and it may change without notice.
+- The Pipeline's own stylesheets still do not carry over: they use
+  ~-daisy-~ names and ~-obfl-~ features tied to Dotify.
+- W3C drafts change too; a feature taken from a Working Draft may
+  change under louis-typeset.
+- doc/Limitations.md, the README and the base stylesheets need going
+  through again, and the decisions ADR-0006 recorded (~first-except~
+  dropped, ~@media~ for ~embossed~ only) are revisited.
+
+** Pros and Cons of the Options
+
+*** W3C CSS first; the draft's names for braille-only features
+
+- Good, because standard properties mean what authors expect.
+- Good, because it matches where the draft's author has taken the
+  Pipeline, and keeps the names the two processors share.
+- Good, because the features ADR-0006 kept out can come in without
+  extensions.
+- Bad, because the braille-only part still rests on a stale draft, or
+  on the Pipeline's code where it has moved on.
+
+*** Keep following the draft
+
+- Good, because nothing changes.
+- Bad, because its author says it is out of date and no longer what he
+  implements.
+- Bad, because it keeps out standard features users need
+  (~first-except~, ~white-space: pre~, ~text-indent: each-line~), and
+  names media types W3C has deprecated.
+
+*** Follow the DAISY Pipeline as implemented
+
+- Good, because it is maintained and used for real books.
+- Bad, because ~-daisy-~ names the Pipeline as the owner of a feature;
+  louis-typeset is not the Pipeline.
+- Bad, because there is no document, only code, and accepting
+  ~-daisy-~ would still not make the Pipeline's stylesheets work: they
+  also use ~-obfl-~ features tied to Dotify.
+
+*** W3C CSS only, braille-only features under ~-louis-~
+
+- Good, because every unprefixed name would be a W3C one.
+- Bad, because ~@-louis-volume~ and the like would break every
+  stylesheet using the draft's names, and part from the Pipeline,
+  which reads them unprefixed.
+
+** Links
+
+- Supersedes [[file:0006-follow-braille-css.org][ADR-0006]]
+- Bert Frees's answers: [[https://github.com/braillespecs/braille-css/issues/1][braille-css#1]], [[https://github.com/braillespecs/braille-css/issues/51][braille-css#51]]
+- Braille CSS, Unofficial Draft 29 January 2021:
+  https://braillespecs.github.io/braille-css/20210129/
+- The DAISY Pipeline's CSS parser: https://github.com/daisy/braille-css-java
+- Media Queries 4: https://www.w3.org/TR/mediaqueries-4/
+- CSS GCPM 3: https://www.w3.org/TR/css-gcpm-3/
+- CSS Text 3: https://www.w3.org/TR/css-text-3/
+- What is left out: [[file:../Limitations.md][doc/Limitations.md]]
