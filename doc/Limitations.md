@@ -8,7 +8,7 @@ still open. What it does is in the [README](../README.md); how, in
 
 | Left out                          | Add when                                          |
 |-----------------------------------|---------------------------------------------------|
-| tables with aligned columns       | Braille CSS says how to ask for them; see below   |
+| tables with aligned columns       | ADR-0005 is taken up again; see below             |
 | a translation table per language  | it is settled how a table is chosen; see below    |
 | a library API                     | another program needs to typeset in-process       |
 | footnotes at the foot of the page | a braille code or a user asks for them; see below |
@@ -30,49 +30,74 @@ liblouisutdml's manual suggests. Not yet:
   blank cells between them, underlines the heading row and fills up short cells with
   guide dots, and also gives the table with rows and columns exchanged. It does not
   wrap cells. [ADR-0005](adr/0005-tables-in-aligned-columns.org) decides for
-  columns where they fit and rows otherwise, but is on hold: the
+  columns where they fit and rows otherwise. It was put on hold because the
   [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft has no
-  tables yet, and the table values of `display` used here come from print CSS.
+  tables; under [ADR-0007](adr/0007-follow-w3c-css-and-braille-css-for-braille.org)
+  the table values of `display` are W3C CSS's, so that reason no longer holds and
+  ADR-0005 can be taken up again.
 
-## Braille CSS
+## CSS
 
-louis-typeset follows the
+louis-typeset follows W3C CSS where it defines a feature, and the
 [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft of 29
-January 2021 ([ADR-0006](adr/0006-follow-braille-css.org)). Of what the draft defines,
-these are not supported yet:
+January 2021 for what is braille's own: volumes, named flows, translation through
+`text-transform`, braille strings and borders of a braille cell
+([ADR-0007](adr/0007-follow-w3c-css-and-braille-css-for-braille.org)).
+
+Where louis-typeset differs from W3C CSS, and will change:
+
+- **Counters:** `counter-set` is applied before `counter-increment`, as the draft
+  orders them; CSS Lists applies it after.
+
+Not supported yet, of W3C CSS:
+
+- **Text:** `white-space: pre`, `nowrap` and `break-spaces`; `text-indent` with
+  `each-line` and `hanging`; `word-spacing` and `letter-spacing`;
+  `hyphenate-character` on inline elements (the block's applies); `line-height`
+  other than whole lines (a braille page has no half lines); `text-transform`'s
+  own keywords (`uppercase`, `capitalize` ...).
+- **Lengths:** units (`ch`, `lh`, `mm` ...); lengths are numbers of cells and lines.
+- **Breaks:** `break-before`, `break-after` and `break-inside`; the legacy
+  `page-break-*` they replace are supported.
+- **Counters:** `@counter-style`.
+- **Pages:** `string(name, first-except)`, which was taken out under ADR-0006;
+  declarations other than margin boxes in `@page :left`, `:right`, `:first` and
+  `:blank`; the margin boxes on the left and right and in the corners; page groups
+  (`:nth()`); running elements; footnotes.
+- **Media:** media features, such as `grid`, `overflow-block` and `update`, which
+  Media Queries 4 has in place of the deprecated media types.
+- **Boxes:** `padding-top` at the top of a page that does not follow a forced page
+  break is dropped, as a margin is, unless a `border-top` comes before it.
+
+Not supported yet, of the draft:
 
 - **Boxes:** `border-left` and `border-right` (so the `border` shorthand only with
-  them `none`), `left` and `right`. At the top of a page that does not follow a
-  forced page break, the blank lines of a block's `padding-top` are dropped, as its
-  margin is, unless a `border-top` comes before them.
-- **Text:** `line-height` other than whole lines (the draft allows any positive
-  length, and its Issue 12 asks about values between 1 and 2; a braille page has no
-  half lines), `word-spacing`, `letter-spacing`, `hyphenate-character` on inline
-  elements (the block's applies).
-- **Counters:** `@counter-style`.
-- **Pages:** declarations other than margin boxes in `@page :left`, `:right`,
-  `:first` and `:blank`, `size: auto`, `:top-of-page`, and `string()`'s `spread-`
-  keywords.
+  them `none`); `left` and `right`, whose meaning in the draft is its own and is
+  left undefined there.
+- **Pages:** `size: auto`, `:top-of-page`, and `string()`'s `spread-` keywords.
 - **Volumes:** the `volume` property and the volume type selectors it names. A
   volume breaks only between pages, so a `prefer` that does not fall at the start of
   a page has no effect.
 - **Flows:** `::alternate` and `::duplicate`. `flow(name)` without a second argument
   holds all the flow's elements, as `document`: the draft's default is not settled,
   the text about it (`backward`, `forward`) is commented out.
-- **Media:** media features in a media query, such as `(width: 40)`.
 
-Where louis-typeset disagrees with the draft:
+Where louis-typeset departs from W3C CSS, on purpose:
 
-- Tables use print CSS's `display` values and `border-spacing`; the draft has no
-  tables yet ([ADR-0005](adr/0005-tables-in-aligned-columns.org) is on hold).
+- Lengths are numbers of cells and lines, without a unit (`margin-left: 2`,
+  `size: 40 25`), as in the draft and the DAISY Pipeline.
+- The rules of `@media embossed` apply, as the draft and the DAISY Pipeline have it,
+  although Media Queries 4 makes the media type match nothing.
+- `text-transform` takes names of translation modes, as the draft has it, where W3C
+  CSS has a fixed list of keywords; `border-top` and `border-bottom` take a braille
+  cell, as the draft has it, where W3C CSS has a width, style and colour.
+- Tables are laid out row by row, with W3C CSS's table values of `display`; see
+  [Tables](#tables).
 
-Where louis-typeset goes beyond the draft, on purpose:
-
-- `list-style-type` takes any string, translated, where the draft allows a braille
-  string only. A braille string still comes out as it is, but text lets one
-  stylesheet serve several braille codes: `css/bana.css`'s `"• "` is `⠸⠲` in UEB and
-  whatever another table makes of a bullet. The draft translates text strings in
-  `content`, `::marker`'s included, so this only lets `list-style-type` do the same.
+`list-style-type` takes any string and translates it, as text in CSS is, where the
+draft allows a braille string only. A braille string still comes out as it is, but
+text lets one stylesheet serve several braille codes: `css/bana.css`'s `"• "` is
+`⠸⠲` in UEB and whatever another table makes of a bullet.
 
 ## Out of scope
 
@@ -99,11 +124,7 @@ Where louis-typeset goes beyond the draft, on purpose:
   `list-style` shorthand. `css/html.css` does not read `ol`'s `start` and
   `reversed` or `li`'s `value`, nor `css/dtbook.css` `list`'s `start`:
   `counter-reset` and `counter-set` take no `attr()`.
-- **`@import`:** `layer()` and `supports()` on it; `@layer`. A
-  declaration the stylesheet does not support is reported with its selector, not with
-  the imported file it is in.
-- **White space:** `white-space` takes `normal`, `pre-line` and `pre-wrap`, all
-  Braille CSS has; print CSS's `pre` and `nowrap` are not in it.
+- **`@import`:** `layer()` and `supports()` on it; `@layer`.
 - **Hyphenation:** a language from the command line; breaking after an existing
   hyphen without adding one. Embedding the patterns of all languages makes the binary
   about 3 MB larger.

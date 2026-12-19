@@ -41,7 +41,7 @@ h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
 h1, h2, h3, h4, h5, h6 { page-break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 br::before { content: "\A"; white-space: pre-line }
-/* pre-wrap, as Braille CSS has no white-space: pre: lines and their indentation are
+/* pre-wrap, until white-space: pre is supported: lines and their indentation are
    kept, and a line too long wraps */
 pre { white-space: pre-wrap }
 /* Lists: each numbered from 1, a nested one included; an item starts at the margin of

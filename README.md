@@ -114,22 +114,28 @@ is not well-formed XML; the stylesheet's first lines say how to fetch and typese
 
 ## Supported CSS
 
-louis-typeset aims to follow the [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) specification,
-in a subset: its properties and values are braille ones, not those of print CSS, so
+louis-typeset follows W3C CSS where it defines a feature, and the
+[Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft for what is
+braille's own: volumes, named flows, translation through `text-transform` (so
 `text-transform: italic` names an emphasis class of the translation table rather than
-a font. Properties and at-rules starting with `-louis-` are its own extensions. A
-declaration it does not support is dropped with a warning.
+a font), braille strings and borders of a braille cell
+([ADR-0007](doc/adr/0007-follow-w3c-css-and-braille-css-for-braille.org)).
+Properties and at-rules starting with `-louis-` are its own extensions. A
+declaration it does not support is dropped with a warning; what is left out, and
+where louis-typeset departs from W3C CSS, is in
+[doc/Limitations.md](doc/Limitations.md).
 
-Lengths are in cells and lines. Selectors are those of Selectors Level 4 that need no
-document state.
+Lengths are numbers of cells and lines, without a unit. Selectors are those of
+Selectors Level 4 that need no document state.
 
 - **Stylesheets:** `@import "file.css"` or `@import url(file.css)`, before all other
   rules, takes in the rules of another sheet, found relative to the importing one;
   the importing sheet's own rules come after them and so win at equal specificity.
   `layer()` and `supports()` on `@import` are not supported
-- **Media:** as Braille CSS says, the rules of `@media embossed` and `@media all`
-  apply, and those for other media types do not; so does a media list after
-  `@import`. A query is a media type, with `only` or `not` before it; one with media
+- **Media:** the rules of `@media embossed`, as Braille CSS has it, and of
+  `@media all` apply, and those for other media types do not; so does a media list
+  after `@import`. Media Queries 4 deprecates `embossed`, in favour of media
+  features. A query is a media type, with `only` or `not` before it; one with media
   features, such as `(width: 40)`, is dropped with a warning
 - **Namespaces:** `@namespace epub url(http://www.idpf.org/2007/ops)` declares a
   prefix for selectors such as `[epub|type~=pagebreak]` or `epub|switch`, and
@@ -159,7 +165,8 @@ document state.
   `target-string(attr(href), name)` (the named string in effect there),
   `leader("⠄")`; `counter-reset`, `counter-set`, `counter-increment` (applied in
   that order, as Braille CSS has it, so `counter-set: list-item 4` numbers an item
-  5), `list-style-type`
+  5; CSS Lists applies `counter-set` last, which louis-typeset will follow),
+  `list-style-type`
 - **Translation:** `text-transform` names emphasis classes of the table, such as
   `italic`; `computer_braille` puts text in computer braille with the table's own
   rules; `none` keeps text that is braille already as it is

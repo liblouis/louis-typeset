@@ -2,9 +2,10 @@
 #+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
 #+language: en
 
-* ACCEPTED ADR-0006: Follow the Braille CSS specification, and extend it only with a prefix
+* SUPERSEDED ADR-0006: Follow the Braille CSS specification, and extend it only with a prefix
+- Status :: superseded by [[file:0007-follow-w3c-css-and-braille-css-for-braille.org][ADR-0007]]
 - Deciders :: CE
-- Date :: [2026-12-18 Fri]
+- Date :: [2026-12-19 Sat]
 
 Technical Story: [[https://github.com/liblouis/louis-typeset/issues/9][issue #9]] asked which CSS louis-typeset supports, and why
 ~text-transform: italic~ is not print CSS. louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]] chose "a

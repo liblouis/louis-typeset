@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+### Changed
+- louis-typeset follows W3C CSS where it defines a feature, and the Braille CSS
+  draft for what is braille's own (ADR-0007, replacing ADR-0006), as the draft's
+  author now does in the DAISY Pipeline. Standard features the draft left out, such
+  as `string(name, first-except)` and `white-space: pre`, are to come.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

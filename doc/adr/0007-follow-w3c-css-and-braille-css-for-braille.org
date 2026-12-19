@@ -2,7 +2,7 @@
 #+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
 #+language: en
 
-* PROPOSED ADR-0007: Follow W3C CSS, and the Braille CSS draft only for what is braille's own
+* ACCEPTED ADR-0007: Follow W3C CSS, and the Braille CSS draft only for what is braille's own
 - Deciders :: CE
 - Date :: [2026-12-19 Sat]
 
