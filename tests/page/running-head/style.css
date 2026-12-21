@@ -1,0 +1,12 @@
+/* string(name, first-except), as CSS GCPM has it: nothing on the page that sets the
+   string, its value on the pages after it; page-first-except is not a keyword */
+@page {
+  size: 16 4;
+  margin-top: 1;
+  @top-center { content: string(chapter, first-except) }
+  @top-right { content: counter(page) }
+}
+h, p { display: block }
+h { page-break-before: always; string-set: chapter content() }
+p { orphans: 1; widows: 1 }
+p.bad::before { content: string(chapter, page-first-except) }

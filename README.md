@@ -197,7 +197,9 @@ Selectors Level 4 that need no document state.
   a page, and `auto` is the page of the nearest ancestor with one
 - **Named strings:** `string-set` (print page numbers in the margin), and
   `string(name, ...)` with `first`, `start`, `last`, `start-except-last` and
-  `last-except-start`, each also with `page-` before it
+  `last-except-start`, each also with `page-` before it, and CSS GCPM's
+  `first-except`: nothing on the page that sets the string, for a running head left
+  off the page of its heading
 - **Volumes:** `@volume`, `@volume:first`, `@volume:last` and `@volume:nth(<n>)`
   with `max-length`, `min-length`, `@begin` and `@end`; `flow: <name>` moves elements into a flow that `@begin` or
   `@end` places in each volume, all of them with `flow(name)` or `flow(name,

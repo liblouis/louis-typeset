@@ -60,8 +60,7 @@ Not supported yet, of W3C CSS:
 - **Breaks:** `break-before`, `break-after` and `break-inside`; the legacy
   `page-break-*` they replace are supported.
 - **Counters:** `@counter-style`.
-- **Pages:** `string(name, first-except)`, which was taken out under ADR-0006;
-  declarations other than margin boxes in `@page :left`, `:right`, `:first` and
+- **Pages:** declarations other than margin boxes in `@page :left`, `:right`, `:first` and
   `:blank`; the margin boxes on the left and right and in the corners; page groups
   (`:nth()`); running elements; footnotes.
 - **Media:** media features, such as `grid`, `overflow-block` and `update`, which

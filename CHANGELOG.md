@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   author now does in the DAISY Pipeline. Standard features the draft left out, such
   as `string(name, first-except)` and `white-space: pre`, are to come.
 
+### Added
+- `string(name, first-except)` again, as CSS GCPM has it: nothing on the page that
+  sets the string, so a running head is left off the page of its heading.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

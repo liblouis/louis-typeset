@@ -29,7 +29,9 @@
 //! value is set on the page after it, else nothing, and `last-except-start` the last
 //! value set after the one `start` takes, else nothing: together they give a range of
 //! print pages, "3-4". Each may be written with `page-` before it; the `spread-` ones
-//! are not supported.
+//! are not supported. `first-except`, from CSS GCPM, is nothing on a page that sets
+//! a value, and the last value set on an earlier page otherwise: a running head left
+//! off the page whose heading sets it.
 //!
 //! Typesetting lays out and paginates the book until the page each reference points
 //! to is the page it was laid out with, at most `PASSES` times: a reference's number
@@ -145,6 +147,7 @@ enum Policy {
     Last,
     StartExceptLast,
     LastExceptStart,
+    FirstExcept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -391,6 +394,7 @@ fn content(value: &str) -> Option<Vec<Item>> {
                             "last-except-start" | "page-last-except-start" => {
                                 Policy::LastExceptStart
                             }
+                            "first-except" => Policy::FirstExcept,
                             _ => return Err(ParseError::custom(())),
                         },
                     };
@@ -705,6 +709,8 @@ fn box_text(
             Policy::StartExceptLast if after.is_empty() => "",
             Policy::StartExceptLast => start.map_or(entry, |s| &s.2),
             Policy::LastExceptStart => after.last().map_or("", |s| &s.2),
+            Policy::FirstExcept if set.is_empty() => entry,
+            Policy::FirstExcept => "",
         }
     };
     let text: String = margin_box

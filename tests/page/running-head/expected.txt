@@ -1,0 +1,16 @@
+warning: p.bad::before: unsupported declaration content: string(chapter, page-first-except)
+--- page
+              #A|
+ONE|
+A B C D E F G H|
+I J K L M N O P|
+--- page
+      ONE     #B|
+Q R S T U V W X|
+Y Z|
+|
+--- page
+              #C|
+TWO|
+A B C D E F G H|
+|
