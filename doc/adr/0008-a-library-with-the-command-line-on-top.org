@@ -136,6 +136,48 @@ needs.
 - Bad, because the stages' types name the XML parser's, so its version
   would be part of the API too.
 
+** Notes
+
+The split was tried, and set aside until a caller wants the library:
+a library crate on crates.io is an API whatever the README says, and
+the API is not ready to be settled. What the trial showed:
+
+- ~--coverage~ cannot stay in the program: it needs the parsed
+  document, which is private, so ~coverage(input, format, &stylesheet)~
+  has to join the API, returning lines about the document and lines
+  about the stylesheet.
+- ~typeset~ should return an opaque ~Book~ rather than volumes of
+  pages: output without pages ([[https://github.com/liblouis/louis-typeset/issues/3][issue #3]]) can then change what a ~Book~
+  holds without changing a signature. The ~Book~ carries what the
+  writers need, the page of ~@page~ and whether it is double-sided, so
+  ~pef(&book, identifier)~, ~brf(&book, &encoder)~ and ~unicode(&book)~
+  need neither the stylesheet nor the options.
+- ~Stylesheet::parse~'s loader has to be spelled out as
+  ~&mut dyn FnMut(&Path) -> Result<String, String>~, since its alias is
+  private.
+- The document's format is an ~InputFormat~ of the library, which the
+  program maps its own option to.
+- About 180 items become ~pub(crate)~; behaviour does not change.
+
+What comparable programs offer is as narrow:
+
+- liblouisutdml's C API takes XML as a string or a file and gives
+  braille as a buffer or a file (~lbu_translateString~,
+  ~lbu_translateFile~). Its settings are a list of configuration files
+  and a string of ~key value~ lines, so a new setting never changes a
+  signature, at the cost of settings that are not typed; errors are a
+  negative return code, with the details in a log.
+- The DAISY Pipeline turns braille CSS into OBFL itself, and hands
+  Dotify OBFL and a ~FormatterConfiguration~ (locale and mode, which
+  choose the translator, a few booleans and the pages per sheet), with
+  a PEF writer given the identifier: one call, ~engine.convert(obfl,
+  pef)~. The options match the ones above. Translation goes the other
+  way through a wide interface: the Pipeline gives Dotify its own
+  translators. Where the narrow API fell short, the Pipeline reaches
+  into Dotify's implementation classes by reflection, and it tells
+  Dotify's errors apart by their messages: the parts a caller depends
+  on beyond the API.
+
 ** Links
 
 - What louis-typeset is: louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]]
