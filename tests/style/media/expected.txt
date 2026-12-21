@@ -1,9 +1,10 @@
-warning: @media embossed and (width: 40): media features are not supported
-warning: line 13: cannot parse @import "late.css";
+warning: @media embossed: the media type embossed is deprecated and matches nothing; use (grid) and (overflow-block: paged)
+warning: @media (width: 40): media feature (width: 40) is not supported
+warning: @media not braille: the media type braille is deprecated and matches nothing; use (grid) and (overflow-block: scroll)
 doc
-  a {display: block; margin-top: 1; margin-left: 2}
+  a {display: block; margin-left: 2}
     "a"
-  b {display: block}
+  b
     "b"
   c {display: block}
     "c"
@@ -13,3 +14,7 @@ doc
     "e"
   f {display: block}
     "f"
+  g {display: block}
+    "g"
+  h {display: block}
+    "h"

@@ -1,13 +1,17 @@
-/* a braille renderer takes the rules for embossed or all, nested ones too, and
-   leaves out those for other media; media features are not supported */
-@import "embossed.css" only embossed, print;
+/* Media Queries 4: of the media types only all applies, nested rules too; braille
+   and embossed are deprecated, match nothing and are reported; louis-typeset's
+   output has the media features grid, overflow-block: paged and update: none, and
+   a feature on its own holds unless it is 0 or none; not, and, or and parentheses
+   combine them; a feature it does not know is reported and its rule dropped */
+@import "embossed.css" (grid) and (overflow-block: paged);
 @import "print.css" print;
 a { display: block }
 @media embossed { b { display: block } }
 @media all { c { display: block } }
 @media print { d { display: block } }
-@media screen, embossed { e { display: block; margin-left: 1 } }
-@media not print { @media all { f { display: block } } }
-@media not embossed { a { margin-left: 9 } }
-@media embossed and (width: 40) { a { margin-left: 8 } }
-@media embossed { @import "late.css"; a { margin-top: 1 } }
+@media screen, (grid) { e { display: block; margin-left: 1 } }
+@media not print { @media (update: none) { f { display: block } } }
+@media (overflow-block: scroll) or (update) { a { margin-left: 9 } }
+@media only all and ((not (grid: 0)) and (overflow-block)) { g { display: block } }
+@media (width: 40) { a { margin-left: 8 } }
+@media not braille { h { display: block } }

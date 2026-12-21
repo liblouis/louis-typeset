@@ -57,8 +57,12 @@ Not supported yet, of W3C CSS:
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`, `:first` and
   `:blank`; the margin boxes on the left and right and in the corners; page groups
   (`:nth()`); running elements; footnotes.
-- **Media:** media features, such as `grid`, `overflow-block` and `update`, which
-  Media Queries 4 has in place of the deprecated media types.
+- **Media:** the size features (`width`, `height`, `aspect-ratio`, `orientation`,
+  with `min-`/`max-` and the range syntax, such as `(width >= 40)`, in cells as
+  other lengths are), which wait for where the width comes from without pages
+  (#3). The other media features (colour, pointer, user preferences ...) have no
+  braille meaning, so they are left out; a query with one is dropped with a
+  warning.
 - **Boxes:** `padding-top` at the top of a page that does not follow a forced page
   break is dropped, as a margin is, unless a `border-top` comes before it.
 
@@ -79,8 +83,6 @@ Where louis-typeset departs from W3C CSS, on purpose:
 
 - Lengths are numbers of cells and lines, without a unit (`margin-left: 2`,
   `size: 40 25`), as in the draft and the DAISY Pipeline.
-- The rules of `@media embossed` apply, as the draft and the DAISY Pipeline have it,
-  although Media Queries 4 makes the media type match nothing.
 - `text-transform` takes names of translation modes, as the draft has it, where W3C
   CSS has a fixed list of keywords; `border-top` and `border-bottom` take a braille
   cell, as the draft has it, where W3C CSS has a width, style and colour.

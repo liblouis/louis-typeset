@@ -4,7 +4,8 @@
 
 * ACCEPTED ADR-0007: Follow W3C CSS, and the Braille CSS draft only for what is braille's own
 - Deciders :: CE
-- Date :: [2026-12-19 Sat]
+- Date :: [2026-12-21 Mon] (revised: ~@media embossed~ follows Media
+  Queries 4; first accepted [2026-12-19 Sat])
 
 Technical Story: Bert Frees, the author of the Braille CSS draft,
 answered [[https://github.com/braillespecs/braille-css/issues/1][braille-css#1]] (the ~braille~ media type, for [[https://github.com/liblouis/louis-typeset/issues/3][issue #3]]) and
@@ -98,13 +99,18 @@ keeps the names both processors read, and breaks no stylesheet.
   A whole open area (tables, notes) is raised at [[https://github.com/braillespecs/braille-css][braillespecs/braille-css]]
   before louis-typeset settles its syntax, as before.
 - *Deliberate departures from W3C CSS*, kept because braille needs
-  them, each listed in doc/Limitations.md:
-  - lengths without a unit, in cells and lines, as the draft and the
-    Pipeline take them (~size: 40 25~, ~margin-left: 2~);
-  - ~@media embossed~ applies, as the draft and the Pipeline have it,
-    although Media Queries 4 makes it match nothing.
+  them, each listed in doc/Limitations.md: lengths without a unit, in
+  cells and lines, as the draft and the Pipeline take them
+  (~size: 40 25~, ~margin-left: 2~).
 - *Nothing accepted today is dropped*, unless W3C CSS gives it another
-  meaning.
+  meaning or deprecates it.
+- *Media types:* ~braille~ and ~embossed~ match nothing, as Media
+  Queries 4 says, with a warning that names the media features to use
+  instead. Keeping ~embossed~, as this record first did, would have
+  been the one departure from W3C CSS with no need behind it:
+  louis-typeset has no stylesheets that depend on it, the Pipeline's
+  own stylesheets do not carry over anyway, and the Pipeline reads the
+  media features too, so they are the portable way to write it.
 
 *** Positive Consequences
 

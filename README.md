@@ -133,11 +133,15 @@ Selectors Level 4 that need no document state.
   rules, takes in the rules of another sheet, found relative to the importing one;
   the importing sheet's own rules come after them and so win at equal specificity.
   `layer()` and `supports()` on `@import` are not supported
-- **Media:** the rules of `@media embossed`, as Braille CSS has it, and of
-  `@media all` apply, and those for other media types do not; so does a media list
-  after `@import`. Media Queries 4 deprecates `embossed`, in favour of media
-  features. A query is a media type, with `only` or `not` before it; one with media
-  features, such as `(width: 40)`, is dropped with a warning
+- **Media:** as Media Queries 4 has it, for `@media` and a media list after
+  `@import`: of the media types only `all` matches, and `braille` and `embossed`
+  are deprecated, match nothing and are reported. The output has the media features
+  `grid`, `overflow-block: paged` and `update: none`, so
+  `@media (grid) and (overflow-block: paged)` holds the rules for paged braille.
+  A query is a media type, with `only` or `not` before it and conditions after
+  `and`, or conditions alone: features in parentheses joined by `and` or by `or`,
+  `not` before one. A query with another feature, such as `(width: 40)`, is
+  dropped with a warning
 - **Namespaces:** `@namespace epub url(http://www.idpf.org/2007/ops)` declares a
   prefix for selectors such as `[epub|type~=pagebreak]` or `epub|switch`, and
   `@namespace url(...)` a default namespace for type selectors; `|p` selects in no

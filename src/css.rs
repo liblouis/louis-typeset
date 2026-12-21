@@ -245,7 +245,8 @@ enum Rule {
     Import(String),
     /// An `@namespace`, already taken into the sheet's namespaces.
     Namespace,
-    /// The rules of an `@media` for braille, or a warning for each that cannot be parsed.
+    /// The rules of an `@media` that applies, or a warning for each that cannot be
+    /// parsed or names a deprecated media type.
     Media(Vec<Result<Rule, String>>),
     /// An `@media` or `@import` for other media, which a braille renderer leaves out.
     Skipped,
@@ -254,40 +255,180 @@ enum Rule {
     Unsupported(String),
 }
 
-/// Whether a braille renderer takes the rules for `media`, a media query list: those
-/// for `embossed` or `all`, as Braille CSS says, and an empty list is `all`. A query is
-/// a media type, with `only` or `not` before it; `None` for one with media features,
-/// such as `(width: 40)`, which are not supported.
-fn for_braille(media: &str) -> Option<bool> {
-    let braille = |media_type: &str| ["embossed", "all"].contains(&media_type);
-    let queries: Vec<String> = media
-        .split(',')
-        .map(|q| q.trim().to_ascii_lowercase())
-        .collect();
+/// Whether the media query list `media` holds for paged braille, as Media Queries 4
+/// evaluates it: of the media types only `all` matches, and of the media features
+/// those `paged_braille_has` knows. `Err` names what is not supported.
+fn for_paged_braille(media: &str) -> Result<bool, String> {
     if media.trim().is_empty() {
-        return Some(true);
+        return Ok(true);
     }
     let mut taken = false;
-    for query in &queries {
-        taken |= match query.split_whitespace().collect::<Vec<_>>()[..] {
-            [media_type] | ["only", media_type] => braille(media_type),
-            ["not", media_type] => !braille(media_type),
-            _ => return None,
+    for query in media.split(',') {
+        let spaced = query
+            .to_ascii_lowercase()
+            .replace('(', " ( ")
+            .replace(')', " ) ")
+            .replace(':', " : ");
+        let tokens: Vec<&str> = spaced.split_whitespace().collect();
+        let mut query = Query {
+            tokens: &tokens,
+            next: 0,
         };
+        let holds = query.query()?;
+        if query.next < tokens.len() {
+            return Err(format!("cannot parse {}", tokens.join(" ")));
+        }
+        taken |= holds;
     }
-    Some(taken)
+    Ok(taken)
 }
 
-/// The rule an `@media` or `@import` with `media` becomes when it does not apply, or
-/// `None` if it does.
-fn not_for_braille(rule: &str, media: &str) -> Option<Rule> {
-    match for_braille(media) {
-        Some(true) => None,
-        Some(false) => Some(Rule::Skipped),
-        None => Some(Rule::Unsupported(format!(
-            "@{rule} {media}: media features are not supported"
-        ))),
+/// A media query being read, token by token.
+struct Query<'t> {
+    tokens: &'t [&'t str],
+    next: usize,
+}
+
+impl<'t> Query<'t> {
+    fn peek(&self) -> Option<&'t str> {
+        self.tokens.get(self.next).copied()
     }
+
+    fn take(&mut self, token: &str) -> bool {
+        let found = self.peek() == Some(token);
+        self.next += usize::from(found);
+        found
+    }
+
+    fn word(&mut self) -> Result<String, String> {
+        match self.peek() {
+            Some(word) if !["(", ")", ":"].contains(&word) => {
+                self.next += 1;
+                Ok(word.to_string())
+            }
+            _ => Err(format!("cannot parse {}", self.tokens.join(" "))),
+        }
+    }
+
+    /// A whole query: a media type with its conditions, or conditions alone.
+    fn query(&mut self) -> Result<bool, String> {
+        let starts_condition = self.peek() == Some("(")
+            || self.peek() == Some("not") && self.tokens.get(self.next + 1) == Some(&"(");
+        if starts_condition {
+            return self.condition(true);
+        }
+        let negated = self.take("not");
+        if !negated {
+            self.take("only");
+        }
+        let media_type = self.word()?;
+        let mut holds = media_type == "all";
+        if self.take("and") {
+            holds &= self.condition(false)?;
+        }
+        Ok(holds != negated)
+    }
+
+    /// Conditions joined by `and`, or by `or` if `or` is allowed, but not both.
+    fn condition(&mut self, or: bool) -> Result<bool, String> {
+        if self.take("not") {
+            return Ok(!self.in_parens()?);
+        }
+        let mut holds = self.in_parens()?;
+        let joiner = match self.peek() {
+            Some("or") if or => "or",
+            _ => "and",
+        };
+        while self.take(joiner) {
+            let next = self.in_parens()?;
+            holds = if joiner == "and" {
+                holds && next
+            } else {
+                holds || next
+            };
+        }
+        Ok(holds)
+    }
+
+    /// A condition or a media feature in parentheses.
+    fn in_parens(&mut self) -> Result<bool, String> {
+        if !self.take("(") {
+            return Err(format!("cannot parse {}", self.tokens.join(" ")));
+        }
+        let holds = match self.peek() {
+            Some("(") | Some("not") => self.condition(true)?,
+            _ => {
+                let name = self.word()?;
+                let value = match self.take(":") {
+                    true => Some(self.word()?),
+                    false => None,
+                };
+                paged_braille_has(&name, value.as_deref()).ok_or_else(|| match &value {
+                    Some(value) => format!("media feature ({name}: {value}) is not supported"),
+                    None => format!("media feature ({name}) is not supported"),
+                })?
+            }
+        };
+        match self.take(")") {
+            true => Ok(holds),
+            false => Err(format!("cannot parse {}", self.tokens.join(" "))),
+        }
+    }
+}
+
+/// Whether paged braille, a grid of braille cells on pages that do not change, has the
+/// media feature `name`, with `value` if given; `None` for a feature
+/// or value it does not know. Without a value a feature holds unless its value is
+/// `0` or `none`.
+fn paged_braille_has(name: &str, value: Option<&str>) -> Option<bool> {
+    let (actual, values): (&str, &[&str]) = match name {
+        "grid" => ("1", &["0", "1"]),
+        "overflow-block" => ("paged", &["none", "scroll", "paged"]),
+        "update" => ("none", &["none", "slow", "fast"]),
+        _ => return None,
+    };
+    match value {
+        None => Some(!["0", "none"].contains(&actual)),
+        Some(value) if values.contains(&value) => Some(value == actual),
+        Some(_) => None,
+    }
+}
+
+/// A warning for each deprecated braille media type `media` names, with the media
+/// features to use instead.
+fn deprecated(rule: &str, media: &str) -> Vec<String> {
+    let names: Vec<String> = media
+        .split(|c: char| c == ',' || c == '(' || c == ')' || c.is_whitespace())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    [
+        ("embossed", "(grid) and (overflow-block: paged)"),
+        ("braille", "(grid) and (overflow-block: scroll)"),
+    ]
+    .into_iter()
+    .filter(|(media_type, _)| names.iter().any(|name| name == media_type))
+    .map(|(media_type, instead)| {
+        format!(
+            "@{rule} {media}: the media type {media_type} is deprecated and matches \
+             nothing; use {instead}"
+        )
+    })
+    .collect()
+}
+
+/// The rule an `@media` or `@import` with `media` becomes: `rule` if it applies, with
+/// a warning for each deprecated media type it names.
+fn for_media(name: &str, media: &str, rule: Rule) -> Rule {
+    let applied = match for_paged_braille(media) {
+        Ok(true) => rule,
+        Ok(false) => Rule::Skipped,
+        Err(reason) => Rule::Unsupported(format!("@{name} {media}: {reason}")),
+    };
+    let warnings = deprecated(name, media);
+    if warnings.is_empty() {
+        return applied;
+    }
+    Rule::Media(warnings.into_iter().map(Err).chain([Ok(applied)]).collect())
 }
 
 type Error = ParseError<SelectorParseErrorKind>;
@@ -389,7 +530,7 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             let rules: Vec<_> = StyleSheetParser::new(input, self)
                 .map(|rule| rule.map_err(cannot_parse))
                 .collect();
-            return Ok(not_for_braille(&name, &prelude).unwrap_or(Rule::Media(rules)));
+            return Ok(for_media(&name, &prelude, Rule::Media(rules)));
         }
         let (declarations, at_rules) = body(input);
         Ok(Rule::Page(PageRule {
@@ -410,7 +551,7 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             "import" if self.other_rules || self.namespace_rules => Err(()),
             "import" => {
                 let (url, media) = prelude.split_once('\n').ok_or(())?;
-                Ok(not_for_braille("import", media).unwrap_or(Rule::Import(url.to_string())))
+                Ok(for_media("import", media, Rule::Import(url.to_string())))
             }
             "namespace" if self.other_rules => Err(()),
             "namespace" => {

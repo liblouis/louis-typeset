@@ -13,11 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft for what is braille's own (ADR-0007, replacing ADR-0006), as the draft's
   author now does in the DAISY Pipeline, so standard features the draft left out,
   such as `string(name, first-except)` and `white-space: pre`, are supported.
+- The media types `braille` and `embossed` match nothing, as Media Queries 4 says,
+  with a warning naming the media features to use instead:
+  `@media (grid) and (overflow-block: paged)` for what was `@media embossed`.
 - `counter-set` is applied after `counter-increment`, a list item's implicit one
   included, as CSS Lists orders them, where it came before, as the Braille CSS
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- The media features `grid`, `overflow-block` and `update` in `@media` and after
+  `@import`, with `and`, `or`, `not` and parentheses, as Media Queries 4 has them:
+  the output is a grid, `paged`, and does not `update`.
 - `white-space: pre` and `nowrap`, as CSS Text has them: a line breaks only at a
   newline, or not at all, and a line too long for the page is cut at its edge.
 - `text-indent` with `each-line` and `hanging`, as CSS Text has them: with
