@@ -46,8 +46,7 @@ January 2021 for what is braille's own: volumes, named flows, translation throug
 
 Not supported yet, of W3C CSS:
 
-- **Text:** `white-space: pre`, `nowrap` and `break-spaces`; `text-indent` with
-  `each-line` and `hanging`; `word-spacing` and `letter-spacing`;
+- **Text:** `white-space: break-spaces`; `word-spacing` and `letter-spacing`;
   `hyphenate-character` on inline elements (the block's applies); `line-height`
   other than whole lines (a braille page has no half lines); `text-transform`'s
   own keywords (`uppercase`, `capitalize` ...).

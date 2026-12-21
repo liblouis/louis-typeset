@@ -1,0 +1,12 @@
+/* white-space: pre keeps spaces and newlines and breaks a line only at a newline: a
+   line too long for the page is cut at its edge, as a word too long is; nowrap
+   collapses white space and does not break at all; text-indent with each-line
+   moves each line after a newline as well as the first, so a listing's lines start
+   in cell 1 and their runovers in cell 3; hanging moves the other lines instead; a
+   keyword twice, or no length, is dropped */
+pre, p { display: block; margin-bottom: 1 }
+pre { white-space: pre; margin-left: 2; text-indent: -2 each-line }
+pre.wrap { white-space: pre-wrap }
+p.nowrap { white-space: nowrap }
+p.hanging { text-indent: 2 hanging }
+p.bad { text-indent: 1 each-line each-line; text-indent: hanging }

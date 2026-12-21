@@ -148,7 +148,9 @@ Selectors Level 4 that need no document state.
   `table-footer-group`: a block after its siblings, for `tfoot`), `margin-*` and
   the `margin` shorthand, `padding-*` and the `padding` shorthand (blank lines and
   cells between the borders and the content, which do not collapse with margins),
-  `text-indent`, `text-align` (`left`, `center`, `right`), `line-height` in whole
+  `text-indent` (with `each-line`, each line after a forced line break too, and
+  `hanging`, the other lines instead), `text-align` (`left`, `center`, `right`),
+  `line-height` in whole
   lines (blank lines after each line of the block), `border-top` and
   `border-bottom` (`none` or one braille cell, such as `border-bottom: ⠒`: a line of
   it between the block's margins, kept on the page of the block), and the `border`
@@ -159,7 +161,12 @@ Selectors Level 4 that need no document state.
   `br::before { content: "\A"; white-space: pre-line }` breaks the line at `br`, as
   `css/html.css` and `css/dtbook.css` do; contractions do not span it.
   `white-space: pre-wrap` also keeps every space and tab, as `css/html.css` does for
-  `pre`; lines wrap after the last space of a sequence, and spaces hang at a line's end
+  `pre`; lines wrap after the last space of a sequence, and spaces hang at a line's
+  end. `white-space: pre` keeps them too, but a line breaks only at a newline, and
+  `nowrap` collapses them as `normal` does, but a line does not break at all: a
+  line too long for the page is then cut at its edge, as a word too long is. For a
+  listing, `margin-left: 2; text-indent: -2 each-line` starts each line in cell 1
+  and its runovers in cell 3
 - **Generated content:** `::before`, `::after`, `::marker` with `content`: strings,
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
   `target-text(attr(href))` (the text of the element it points to),

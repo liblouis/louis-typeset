@@ -348,6 +348,8 @@ fn translate_run(
     let mut forced = BTreeSet::new();
     // Before which characters of `text` a zero width space was.
     let mut zero_width = BTreeSet::new();
+    // The characters of `text` before which a line may not break, by `white-space`.
+    let mut nowrap = BTreeSet::new();
     // The characters of `text` that are braille already, kept as they are.
     let mut kept = BTreeSet::new();
     for inline in run {
@@ -376,6 +378,9 @@ fn translate_run(
         let style = styles.of(segment.node(), segment.pseudo());
         let start = owners.len();
         for c in segment_text.chars() {
+            if !style.white_space().wraps() {
+                nowrap.insert(owners.len());
+            }
             if c == ZERO_WIDTH_SPACE {
                 zero_width.insert(owners.len());
             } else if c == SOFT_HYPHEN {
@@ -462,6 +467,7 @@ fn translate_run(
         .filter(|&(i, _)| {
             forced.contains(&i)
                 || space(i)
+                    && !nowrap.contains(&i)
                     && !(space(i + 1) && !leader_before(i + 1))
                     && starts_own(i)
                     && i + 1 < positions.len()
@@ -478,13 +484,13 @@ fn translate_run(
         zero_width
             .iter()
             .filter(|&&i| 0 < i && i < chars.len())
-            .filter(|&&i| starts_own(i) && !white(i) && !white(i - 1))
+            .filter(|&&i| starts_own(i) && !white(i) && !white(i - 1) && !nowrap.contains(&i))
             .map(|&i| (start(at(i))..start(at(i)), false)),
     );
     breaks.sort_by_key(|(space, _)| space.start);
     let mut hyphens: Vec<usize> = points
         .into_iter()
-        .filter(|&i| starts_own(i))
+        .filter(|&i| starts_own(i) && !nowrap.contains(&i))
         .map(|i| start(at(i)))
         .collect();
     hyphens.dedup();

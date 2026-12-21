@@ -11,8 +11,10 @@
 //! fit is hyphenated at its last hyphenation point that leaves room for the hyphen,
 //! with at least two cells on either side; a word longer than the line that cannot be
 //! hyphenated is cut at the line's end. A block's left and right margins add to those of the
-//! blocks around it; `text-indent` moves the first line of each run, `text-align:
-//! center` centers each line between the margins, `right` puts it at the right one.
+//! blocks around it; `text-indent` moves the first line of each run, and with
+//! `each-line` each line after a forced line break too, or with `hanging` the other
+//! lines instead; `text-align: center` centers each line between the margins, `right`
+//! puts it at the right one.
 //!
 //! A line of a run also says where it comes from, so that pagination can break it
 //! again, shorter, with the rest of its run (`rebreak`): a centered line stays
@@ -61,7 +63,7 @@
 //! before it since the previous line.
 
 use crate::boxes::{Block, Content};
-use crate::style::{PageBreak, Style, Styles, TextAlign, VolumeBreak};
+use crate::style::{PageBreak, Style, Styles, TextAlign, TextIndent, VolumeBreak};
 use crate::translate::{Braille, Word};
 use std::ops::Range;
 use std::rc::Rc;
@@ -123,7 +125,7 @@ pub struct Run {
     settings: Settings,
     left: usize,
     right: usize,
-    indent: i32,
+    indent: TextIndent,
     align: TextAlign,
     orphans: usize,
     widows: usize,
@@ -605,26 +607,34 @@ fn break_lines(
     first: bool,
     limit: Option<usize>,
 ) -> Option<Vec<(String, Position)>> {
-    let start = |first: bool| match first {
-        true => (run.left as i64 + run.indent as i64).max(0) as usize,
+    // Whether the line starting at `line_start` is indented: the run's first
+    // (`run_first`), and with `each-line` one after a forced line break; with
+    // `hanging` the others.
+    let is_indented = |line_start: Position, run_first: bool| {
+        let word = words.get(line_start.word);
+        let after_break = line_start.offset == 0 && word.is_some_and(|w| w.forced);
+        (run_first || run.indent.each_line && after_break) != run.indent.hanging
+    };
+    let start = |indented: bool| match indented {
+        true => (run.left as i64 + run.indent.cells as i64).max(0) as usize,
         false => run.left,
     };
     // At least one cell, so that a word always makes progress.
-    let room = |first: bool| {
+    let room = |indented: bool| {
         run.settings
             .width
-            .saturating_sub(start(first) + run.right)
+            .saturating_sub(start(indented) + run.right)
             .max(1)
     };
     // The line's cells filled to at most `fill`, placed in `place` cells.
-    let place = |cells: &[char], first: bool, fill: usize, place: usize| {
+    let place = |cells: &[char], indented: bool, fill: usize, place: usize| {
         let cells = expand(&run.braille, cells, fill);
         let pad = match run.align {
             TextAlign::Left => 0,
             TextAlign::Center => place.saturating_sub(cells.len()) / 2,
             TextAlign::Right => place.saturating_sub(cells.len()),
         };
-        let blanks = std::iter::repeat_n(BLANK, start(first) + pad);
+        let blanks = std::iter::repeat_n(BLANK, start(indented) + pad);
         blanks.chain(cells).collect::<String>()
     };
 
@@ -632,11 +642,12 @@ fn break_lines(
         return Some(Vec::new());
     }
     // The first line's room to fill, and to place it in.
-    let whole = room(first);
+    let first_indented = is_indented(at, first);
+    let whole = room(first_indented);
     let (fill, room_first) = match limit {
         None => (whole, whole),
         Some(limit) => {
-            let free = limit.saturating_sub(start(first)).min(whole);
+            let free = limit.saturating_sub(start(first_indented)).min(whole);
             match run.align {
                 // The longest line that, centered in the whole room, ends in time.
                 TextAlign::Center => {
@@ -654,10 +665,12 @@ fn break_lines(
     if cut && limit.is_some() {
         return None;
     }
-    let mut lines = vec![(place(&cells, first, fill, room_first), at)];
+    let mut lines = vec![(place(&cells, first_indented, fill, room_first), at)];
     while next.word < words.len() {
-        let (cells, after, _) = fill_line(words, next, room(false), &run.settings.hyphen);
-        lines.push((place(&cells, false, room(false), room(false)), next));
+        let line_indented = is_indented(next, false);
+        let line_room = room(line_indented);
+        let (cells, after, _) = fill_line(words, next, line_room, &run.settings.hyphen);
+        lines.push((place(&cells, line_indented, line_room, line_room), next));
         next = after;
     }
     Some(lines)

@@ -11,13 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - louis-typeset follows W3C CSS where it defines a feature, and the Braille CSS
   draft for what is braille's own (ADR-0007, replacing ADR-0006), as the draft's
-  author now does in the DAISY Pipeline. Standard features the draft left out, such
-  as `string(name, first-except)` and `white-space: pre`, are to come.
+  author now does in the DAISY Pipeline, so standard features the draft left out,
+  such as `string(name, first-except)` and `white-space: pre`, are supported.
 - `counter-set` is applied after `counter-increment`, a list item's implicit one
   included, as CSS Lists orders them, where it came before, as the Braille CSS
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- `white-space: pre` and `nowrap`, as CSS Text has them: a line breaks only at a
+  newline, or not at all, and a line too long for the page is cut at its edge.
+- `text-indent` with `each-line` and `hanging`, as CSS Text has them: with
+  `each-line` a line after a forced line break is indented too, so a listing's
+  runovers can be set apart (#6); with `hanging` the other lines are.
 - `string(name, first-except)` again, as CSS GCPM has it: nothing on the page that
   sets the string, so a running head is left off the page of its heading.
 

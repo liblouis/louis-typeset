@@ -423,7 +423,8 @@ fn collapse(run: Run, styles: &Styles) -> Run {
             }
         };
         let white_space = styles.of(segment.node, segment.pseudo).white_space();
-        let pre_wrap = white_space == WhiteSpace::PreWrap;
+        // `pre` keeps white space as `pre-wrap` does; `nowrap` collapses it as `normal`
+        let pre_wrap = matches!(white_space, WhiteSpace::PreWrap | WhiteSpace::Pre);
         let pre_line = white_space == WhiteSpace::PreLine;
         let mut text = String::with_capacity(segment.text.len());
         for c in segment.text.chars() {

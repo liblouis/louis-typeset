@@ -1,0 +1,22 @@
+warning: p.bad: unsupported declaration text-indent: 1 each-line each-line
+warning: p.bad: unsupported declaration text-indent: hanging
+DEF F|
+  WHILE X|
+    A B C D E F GG H|
+  H II J K L|
+  RETURN A|
+|
+DEF F|
+  WHILE X|
+    A B C D E F GG|
+  HH II J K L|
+  RETURN A|
+|
+ONE TWO THREE FOUR F|
+IVE SIX SEVEN|
+|
+ONE TWO THREE FOUR|
+  FIVE SIX SEVEN|
+  EIGHT NINE TEN|
+|
+BAD|

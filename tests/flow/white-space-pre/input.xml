@@ -1,0 +1,13 @@
+<doc>
+<pre>def f
+  while x
+    a b c d e f gg hh ii j k l
+  return a</pre>
+<pre class="wrap">def f
+  while x
+    a b c d e f gg hh ii j k l
+  return a</pre>
+<p class="nowrap">one   two three four five six seven</p>
+<p class="hanging">one two three four five six seven eight nine ten</p>
+<p class="bad">bad</p>
+</doc>

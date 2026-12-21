@@ -122,6 +122,26 @@ pub enum WhiteSpace {
     PreLine,
     /// As `PreLine`, but spaces are not collapsed either.
     PreWrap,
+    /// As `PreWrap`, but a line breaks only at a forced line break.
+    Pre,
+    /// As `Normal`, but a line does not break at all.
+    NoWrap,
+}
+
+impl WhiteSpace {
+    /// Whether a line may break other than at a forced line break.
+    pub fn wraps(self) -> bool {
+        !matches!(self, WhiteSpace::Pre | WhiteSpace::NoWrap)
+    }
+}
+
+/// `text-indent`: how far a line is moved, and which lines are: a block's first and,
+/// with `each_line`, each after a forced line break; `hanging` the others instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TextIndent {
+    pub cells: i32,
+    pub each_line: bool,
+    pub hanging: bool,
 }
 
 /// How text is translated.
@@ -187,7 +207,7 @@ pub struct Style {
     /// The cell of a line under the block's text, from `-louis-underline`.
     underline: Option<char>,
     /// Inherited.
-    text_indent: i32,
+    text_indent: TextIndent,
     /// Inherited.
     text_align: TextAlign,
     /// Inherited.
@@ -438,7 +458,7 @@ impl Style {
         self.underline
     }
 
-    pub fn text_indent(&self) -> i32 {
+    pub fn text_indent(&self) -> TextIndent {
         self.text_indent
     }
 
@@ -567,7 +587,7 @@ enum Declaration {
     BorderTop(Option<char>),
     BorderBottom(Option<char>),
     Underline(Option<char>),
-    TextIndent(i32),
+    TextIndent(TextIndent),
     TextAlign(TextAlign),
     PageBreakBefore(PageBreak),
     PageBreakAfter(PageBreak),
@@ -705,7 +725,21 @@ impl Declaration {
                 Declaration::Border(top, bottom)
             }
             "-louis-underline" => Declaration::Underline(border(value)?),
-            "text-indent" => Declaration::TextIndent(value.parse().ok()?),
+            // a length, with `each-line` and `hanging` in any order, each at most once
+            "text-indent" => {
+                let mut indent = TextIndent::default();
+                let mut cells = None;
+                for word in value.split_whitespace() {
+                    match word {
+                        "each-line" if !indent.each_line => indent.each_line = true,
+                        "hanging" if !indent.hanging => indent.hanging = true,
+                        _ if cells.is_none() => cells = Some(word.parse().ok()?),
+                        _ => return None,
+                    }
+                }
+                indent.cells = cells?;
+                Declaration::TextIndent(indent)
+            }
             "text-align" => Declaration::TextAlign(match value {
                 "left" => TextAlign::Left,
                 "right" => TextAlign::Right,
@@ -779,6 +813,8 @@ impl Declaration {
                 "normal" => WhiteSpace::Normal,
                 "pre-line" => WhiteSpace::PreLine,
                 "pre-wrap" => WhiteSpace::PreWrap,
+                "pre" => WhiteSpace::Pre,
+                "nowrap" => WhiteSpace::NoWrap,
                 _ => return None,
             }),
             "list-style-type" => Declaration::ListStyleType(match value {
@@ -1724,8 +1760,11 @@ fn describe(style: &Style) -> String {
             parts.push(format!("{name}: {cell}"));
         }
     }
-    if style.text_indent != 0 {
-        parts.push(format!("text-indent: {}", style.text_indent));
+    let indent = style.text_indent;
+    if indent != TextIndent::default() {
+        let each_line = if indent.each_line { " each-line" } else { "" };
+        let hanging = if indent.hanging { " hanging" } else { "" };
+        parts.push(format!("text-indent: {}{each_line}{hanging}", indent.cells));
     }
     if style.hyphens != initial.hyphens {
         parts.push(format!("hyphens: {:?}", style.hyphens).to_lowercase());
@@ -1737,6 +1776,8 @@ fn describe(style: &Style) -> String {
         WhiteSpace::Normal => {}
         WhiteSpace::PreLine => parts.push("white-space: pre-line".to_string()),
         WhiteSpace::PreWrap => parts.push("white-space: pre-wrap".to_string()),
+        WhiteSpace::Pre => parts.push("white-space: pre".to_string()),
+        WhiteSpace::NoWrap => parts.push("white-space: nowrap".to_string()),
     }
     if style.text_align != initial.text_align {
         parts.push(format!("text-align: {:?}", style.text_align).to_lowercase());
