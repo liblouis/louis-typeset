@@ -184,8 +184,11 @@ pass, and the layout runs again until it holds.
 Each stage has fixtures under `tests/<stage>/<name>/`: `input.xml` (or `input.html`), `style.css`, a small
 `table.utb` without includes where translation is involved, and `expected.txt`, the
 stylesheet's warnings and what the stage prints, with braille written as braille ASCII.
+A fixture may also hold a `fixture.toml`, with the command line's options it runs
+with and a `known-failure` for output louis-typeset should give but does not yet.
 The fixtures of a stage run in one test, which writes a differing output to `actual.txt`
-and names every fixture that differs; `BLESS=1` writes it to `expected.txt` instead. The
+and names every fixture that differs; `BLESS=1` writes it to `expected.txt` instead,
+except for a known failure, which fails the test once it passes. The
 sample books are checked by comparing their whole output before and after a change.
 
 ## Further reading

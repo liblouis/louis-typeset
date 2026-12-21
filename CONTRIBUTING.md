@@ -59,7 +59,12 @@ The most useful contribution after a report is the understanding behind a fix:
   `input.xml` (or `input.html`), a `style.css`, the `expected.txt`, and a small `table.utb` where
   translation is involved. A minimal input and stylesheet that show the problem,
   in that shape, is the best start of a fix; `BLESS=1 cargo test` writes what
-  louis-typeset gives today, which you can then correct by hand.
+  louis-typeset gives today, which you can then correct by hand. A
+  `fixture.toml` gives the command line's options it needs, named without the
+  dashes, such as `duplex = true`. Output louis-typeset should give but does not
+  yet goes in as it is, with `known-failure = "..."` in `fixture.toml` saying
+  why (an issue number, say): the test passes while the output differs and fails
+  once it matches.
 - **Which stage is wrong.** The pipeline is parse, style, boxes, translate,
   flow, page, volume. The fixtures of style, boxes, translate, flow and page
   each dump that stage's result, so they show where the output first goes

@@ -32,7 +32,11 @@ includes — where translation is involved). `expected.txt` is the stylesheet's
 warnings (`warning: ...`) then the stage's dump, with braille as braille ASCII and each
 line ending in `|` (`fixtures::ascii`). A differing fixture writes `actual.txt` next to
 `expected.txt` (git-ignored) and the test names all failures. To add a case, add a
-fixture directory and bless it. The harness is `src/fixtures.rs`.
+fixture directory and bless it. A fixture may hold a `fixture.toml`: the command
+line's options it runs with, named without the dashes (only `duplex = true` so far),
+and `known-failure = "..."`, saying why its hand-written `expected.txt` is not met
+yet: `BLESS` leaves it alone, and the test fails once it passes, so the marker gets
+removed. The harness is `src/fixtures.rs`.
 
 ## Architecture
 

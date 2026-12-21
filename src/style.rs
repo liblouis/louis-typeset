@@ -1926,7 +1926,9 @@ mod tests {
 
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/style", |_, document, styles| styles.dump(document));
+        crate::fixtures::run("tests/style", |_, document, styles, _| {
+            styles.dump(document)
+        });
     }
 
     #[test]

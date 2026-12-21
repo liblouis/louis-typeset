@@ -263,7 +263,9 @@ The tests run fixtures per stage under `tests/<stage>/<name>/`: `input.xml` (or
 `expected.txt`. Every fixture runs; one whose output differs gets it in
 `actual.txt` next to `expected.txt` (ignored by git), and the test fails naming all
 of them. `BLESS=1 cargo test` writes the output to `expected.txt` instead, to review
-with `git diff`.
+with `git diff`. A fixture's `fixture.toml` gives the command line's options it runs
+with, such as `duplex = true`, and `known-failure = "..."` marks output
+louis-typeset does not give yet; such a fixture fails the test once it passes.
 
 To report a problem or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); for how
 the code is organised, [doc/Architecture.md](doc/Architecture.md).

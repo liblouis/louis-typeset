@@ -506,7 +506,7 @@ mod tests {
 
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/boxes", |_, document, styles| {
+        crate::fixtures::run("tests/boxes", |_, document, styles, _| {
             Block::build(document, styles).dump_segments(document)
         });
     }

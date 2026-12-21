@@ -635,7 +635,7 @@ mod tests {
     /// Each fixture also holds `table.utb`, a table without includes.
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/translate", |dir, document, styles| {
+        crate::fixtures::run("tests/translate", |dir, document, styles, _| {
             let table = std::fs::read_to_string(dir.join("table.utb")).unwrap();
             let translator = Translator::from_table_source(&table, Direction::Forward).unwrap();
             let (block, warnings) = translate(

@@ -4,9 +4,16 @@
 //! `warning: `, then what the stage under test prints. A stage may read more files
 //! from the fixture's directory.
 //!
+//! A fixture may also hold `fixture.toml`, its [`Settings`]: the command line's options
+//! it runs with, named as there without the dashes, and `known-failure`, saying why its
+//! `expected.txt` is not met yet: output louis-typeset should give, written by hand
+//! before the feature exists.
+//!
 //! Every fixture runs. One whose output differs gets it in `actual.txt` next to
-//! `expected.txt`, to compare; the test then fails naming them all. With `BLESS` set
-//! in the environment, the output is written to `expected.txt` instead.
+//! `expected.txt`, to compare; the test then fails naming them all, except the known
+//! failures, which fail it once they pass instead, so that the marker is removed. With
+//! `BLESS` set in the environment, the output is written to `expected.txt` instead,
+//! except for the known failures.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +21,26 @@ use xmloxide::Document;
 
 use crate::style::{Styles, Stylesheet};
 
-pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
+/// A fixture's `fixture.toml`; without one, the defaults.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Settings {
+    /// As `--duplex`: double-sided.
+    pub duplex: bool,
+    /// Why `expected.txt` is not met yet, such as an issue.
+    pub known_failure: Option<String>,
+}
+
+fn settings(dir: &Path) -> Settings {
+    match std::fs::read_to_string(dir.join("fixture.toml")) {
+        Ok(text) => {
+            toml::from_str(&text).unwrap_or_else(|e| panic!("{}/fixture.toml: {e}", dir.display()))
+        }
+        Err(_) => Settings::default(),
+    }
+}
+
+pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles, &Settings) -> String) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
     let mut dirs: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
@@ -22,8 +48,9 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
         .collect();
     dirs.sort();
     assert!(!dirs.is_empty(), "no fixtures in {}", root.display());
-    // Each fixture's output, and whether it is the expected one.
-    let outputs: Vec<(&PathBuf, String, bool)> = dirs
+    // Each fixture's output, whether it is the expected one, and whether it is a known
+    // failure.
+    let outputs: Vec<(&PathBuf, String, bool, bool)> = dirs
         .iter()
         .map(|dir| {
             let read = |name| std::fs::read_to_string(dir.join(name));
@@ -38,34 +65,45 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles) -> String) {
                 crate::contents::generate(document, stylesheet.contents());
             warnings.extend(contents_warnings);
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
-            let actual =
-                warnings + &stage(dir, &document, &Styles::compute(&document, &stylesheet));
+            let styles = Styles::compute(&document, &stylesheet);
+            let settings = settings(dir);
+            let actual = warnings + &stage(dir, &document, &styles, &settings);
             let same = read("expected.txt").is_ok_and(|expected| expected == actual);
-            (dir, actual, same)
+            (dir, actual, same, settings.known_failure.is_some())
         })
         .collect();
 
     let bless = std::env::var_os("BLESS").is_some();
-    for (dir, actual, same) in &outputs {
+    for (dir, actual, same, known_failure) in &outputs {
         // An actual.txt from an earlier run is stale either way.
         let _ = std::fs::remove_file(dir.join("actual.txt"));
-        match (bless, same) {
+        match (bless && !known_failure, same) {
             (true, _) => std::fs::write(dir.join("expected.txt"), actual).unwrap(),
             (false, false) => std::fs::write(dir.join("actual.txt"), actual).unwrap(),
             (false, true) => {}
         }
     }
-    let failed: Vec<String> = outputs
-        .iter()
-        .filter(|(_, _, same)| !bless && !same)
-        .map(|(dir, ..)| dir.display().to_string())
-        .collect();
-    assert!(
-        failed.is_empty(),
-        "{} fixture(s) differ, actual.txt next to expected.txt in:\n  {}",
-        failed.len(),
-        failed.join("\n  ")
+    let names = |wanted: &dyn Fn(bool, bool) -> bool| -> Vec<String> {
+        outputs
+            .iter()
+            .filter(|(_, _, same, known_failure)| wanted(*same, *known_failure))
+            .map(|(dir, ..)| dir.display().to_string())
+            .collect()
+    };
+    let failed = names(&|same, known_failure| !bless && !same && !known_failure);
+    let passing = names(&|same, known_failure| same && known_failure);
+    let report = |dirs: &[String], what: &str| match dirs {
+        [] => String::new(),
+        _ => format!("{} {what} in:\n  {}\n", dirs.len(), dirs.join("\n  ")),
+    };
+    let message = report(
+        &failed,
+        "fixture(s) differ, actual.txt next to expected.txt",
+    ) + &report(
+        &passing,
+        "known failure(s) pass, remove known-failure from fixture.toml",
     );
+    assert!(message.is_empty(), "{message}");
 }
 
 /// Reads the sheets a fixture's `style.css` imports from the fixture's directory.

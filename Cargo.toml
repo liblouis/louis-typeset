@@ -19,3 +19,7 @@ louis-rs = "0.4.3"
 precomputed-hash = "0.1"
 selectors = "0.43"
 xmloxide = { version = "0.6", default-features = false }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "1"

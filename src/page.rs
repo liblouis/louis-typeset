@@ -995,20 +995,17 @@ mod tests {
     /// with each line ending in `|`. Each fixture also holds `table.utb`.
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/page", |dir, document, styles| {
+        crate::fixtures::run("tests/page", |dir, document, styles, settings| {
             let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
             let (stylesheet, _) = crate::style::Stylesheet::parse(
                 &read("style.css"),
                 std::path::Path::new("style.css"),
                 &mut crate::fixtures::load(dir),
             );
-            // Fixtures whose name starts with `duplex` are double-sided.
-            let duplex = dir
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with("duplex"));
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
-            let (volumes, warnings) = typeset(document, styles, &stylesheet, &translator, duplex);
+            let (volumes, warnings) =
+                typeset(document, styles, &stylesheet, &translator, settings.duplex);
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             // Volumes are shown only if there is more than one.
             let volume = |k: usize| match volumes.len() {

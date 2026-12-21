@@ -206,7 +206,7 @@ fn heading_id(document: &mut Document, heading: NodeId, ids: &mut BTreeSet<Strin
 mod tests {
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/contents", |_, document, _| {
+        crate::fixtures::run("tests/contents", |_, document, _, _| {
             xmloxide::serial::serialize(document)
         });
     }
