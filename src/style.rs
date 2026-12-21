@@ -1402,11 +1402,7 @@ impl Stylesheet {
     /// The selectors of the rules that match no element of `document`, each with its
     /// stylesheet as warnings name it, in the order of the stylesheets.
     pub fn unused(&self, document: &Document) -> Vec<&str> {
-        let root = dom::root_element(document);
-        let elements: Vec<NodeId> = std::iter::once(root)
-            .chain(document.descendants(root))
-            .filter(|&node| document.is_element(node))
-            .collect();
+        let elements = elements(document);
         let mut unused: Vec<&Rule> = self
             .rules
             .iter()
@@ -1418,6 +1414,34 @@ impl Stylesheet {
             .collect();
         unused.sort_by_key(|rule| rule.position);
         unused.iter().map(|rule| rule.source.as_str()).collect()
+    }
+
+    /// The rules with no declarations, none written or every one dropped, that match
+    /// elements of `document`, so that the elements count as matched although the rule
+    /// gives them nothing: each with its stylesheet as warnings name it and the number
+    /// of elements, in the order of the stylesheets.
+    pub fn empty(&self, document: &Document) -> Vec<String> {
+        let elements = elements(document);
+        let mut empty: Vec<(&Rule, usize)> = self
+            .rules
+            .iter()
+            .filter(|rule| rule.declarations.is_empty())
+            .map(|rule| {
+                let matching = elements
+                    .iter()
+                    .filter(|&&element| css::matches(&rule.selector, document, element));
+                (rule, matching.count())
+            })
+            .filter(|&(_, count)| count > 0)
+            .collect();
+        empty.sort_by_key(|(rule, _)| rule.position);
+        empty
+            .into_iter()
+            .map(|(rule, count)| {
+                let elements = if count == 1 { "element" } else { "elements" };
+                format!("{} has no declarations ({count} {elements})", rule.source)
+            })
+            .collect()
     }
 
     /// The style of `element`, or of its pseudo-element `pseudo`, inheriting from
@@ -1462,6 +1486,15 @@ impl Stylesheet {
 
 /// The elements of `document` that are displayed: all but those with `display: none`
 /// and what is inside them.
+/// Every element of `document`, the root first.
+fn elements(document: &Document) -> Vec<NodeId> {
+    let root = dom::root_element(document);
+    std::iter::once(root)
+        .chain(document.descendants(root))
+        .filter(|&node| document.is_element(node))
+        .collect()
+}
+
 fn displayed(document: &Document, styles: &Styles) -> Vec<NodeId> {
     let mut displayed = Vec::new();
     let mut elements = vec![dom::root_element(document)];
@@ -1954,10 +1987,10 @@ mod tests {
                    em, note { margin-left: 1; text-align: center; page-break-before: always } \
                    p { content: 'x' } h::before { content: '#'; margin-top: 1 } \
                    head { display: none; margin-top: 1 } meta { margin-top: 1 }";
-        let stylesheet = stylesheet(css);
-        let styles = Styles::compute(&document, &stylesheet);
+        let ineffective_sheet = stylesheet(css);
+        let styles = Styles::compute(&document, &ineffective_sheet);
         assert_eq!(
-            stylesheet.ineffective(&document, &styles),
+            ineffective_sheet.ineffective(&document, &styles),
             vec![
                 "em: margin-left has no effect on inline elements (1 element)",
                 "em: break-before has no effect on inline elements (1 element)",
@@ -1966,6 +1999,17 @@ mod tests {
                 "p: content has no effect on elements, only on ::before, ::after and ::marker \
                  (2 elements)",
                 "h::before: margin-top has no effect on inline elements (1 element)",
+            ]
+        );
+        // rules with no declarations, also when every one is dropped, that match an
+        // element, in the order written; not one that matches none
+        let css = "p { display: block } meta {} em, h { display: flex } x {}";
+        assert_eq!(
+            stylesheet(css).empty(&document),
+            vec![
+                "meta has no declarations (2 elements)",
+                "em has no declarations (1 element)",
+                "h has no declarations (1 element)",
             ]
         );
     }

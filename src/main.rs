@@ -49,8 +49,9 @@ struct Args {
     #[arg(long)]
     duplex: bool,
     /// List on standard error the elements no rule of the stylesheet matches, by name,
-    /// and the rules that match no element, to see what a stylesheet does not cover
-    /// yet and which of its selectors are mistaken
+    /// the rules that match no element or have no declarations, and the declarations
+    /// that have no effect, to see what a stylesheet does not cover yet and which of
+    /// its selectors are mistaken
     #[arg(long)]
     coverage: bool,
     /// XML or HTML document; - or none for standard input
@@ -120,6 +121,9 @@ fn run(args: &Args) -> Result<(), String> {
         }
         for selector in stylesheet.unused(&document) {
             eprintln!("{}: {selector} matches no element", args.css);
+        }
+        for warning in stylesheet.empty(&document) {
+            eprintln!("{}: {warning}", args.css);
         }
         for warning in stylesheet.ineffective(&document, &styles) {
             eprintln!("{}: {warning}", args.css);

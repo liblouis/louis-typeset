@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- `--coverage` also lists the rules with no declarations that match elements, such
+  as a placeholder `a {}`, whose elements count as matched although the rule gives
+  them nothing.
 - The counter styles `disc`, `circle` and `square`, whose marker is the symbol and a
   space.
 - `break-before`, `break-after` and `break-inside`, as CSS Fragmentation has them, the
