@@ -1,0 +1,7 @@
+/* a run is translated in one call across its forced line breaks, so an emphasized
+   listing has one passage, its indicators before its first line and after its
+   last, not around each line; but where a rule would translate a forced line
+   break together with a neighbour, as "o w" here, the text on either side is
+   translated in calls of its own, as across the end of a run */
+pre { display: block; white-space: pre-wrap }
+em { text-transform: italic }

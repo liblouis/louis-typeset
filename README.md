@@ -163,7 +163,8 @@ Selectors Level 4 that need no document state.
   its leftmost cell to its rightmost)
 - **Forced line breaks:** `white-space: pre-line` makes a newline a line break, so
   `br::before { content: "\A"; white-space: pre-line }` breaks the line at `br`, as
-  `css/html.css` and `css/dtbook.css` do; contractions do not span it.
+  `css/html.css` and `css/dtbook.css` do; contractions do not span it, but emphasis
+  does: an emphasized listing is one passage, with its indicators once.
   `white-space: pre-wrap` also keeps every space and tab, as `css/html.css` does for
   `pre`; lines wrap after the last space of a sequence, and spaces hang at a line's
   end. `white-space: pre` keeps them too, but a line breaks only at a newline, and

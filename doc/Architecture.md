@@ -126,10 +126,11 @@ necessarily a word gap.
 patterns by `xml:lang`, and kept only where no translation rule spans it, so a broken
 word's braille is the same as the whole word's. The halves are never translated apart.
 
-**Forced line break.** A newline under `white-space: pre-line` or `pre-wrap`. Translation ends the
-text a rule may translate there, translating the text between forced line breaks in
-calls of their own, and puts a blank cell in its place; it is a break point where line
-breaking always starts a new line.
+**Forced line break.** A newline under `white-space: pre-line` or `pre-wrap`. Translation
+translates it with the rest of the run, as a space, so that emphasis over several lines
+is one passage; but where a rule would translate it together with a neighbour, it ends
+the text a rule may translate, and the text on either side is translated in calls of
+its own. It is a break point where line breaking always starts a new line.
 
 **Placeholder cell.** A leader is one cell from the private use area (`0xF0000` plus its
 index) in the braille, so translation and line breaking treat it as one character;

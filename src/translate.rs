@@ -19,9 +19,12 @@
 //!
 //! A line may break at a space of the text, unless a rule translates it together with
 //! a neighbouring character: its braille is then not a word gap. A forced line break
-//! ends the text a rule may translate, as the end of the run does: the text between
-//! forced line breaks is translated in a call of its own, and each forced line break
-//! becomes a blank cell, where a line always breaks.
+//! is translated with the rest of the run, as a space, where a line always breaks, so
+//! that emphasis over several lines is one passage, its indicators once; spans of an
+//! emphasis class that only forced line breaks part are one span. But where a rule
+//! would translate a forced line break together with a neighbour, it ends the text a
+//! rule may translate, as the end of the run does: the text on either side is
+//! translated in calls of its own, and the forced line break becomes a blank cell.
 //!
 //! A zero width space (U+200B) is removed before translation, and a line may break
 //! where it was, with no cell for it, as Braille CSS has it: unless a rule translates
@@ -161,21 +164,21 @@ pub fn translate(
 }
 
 /// `text` with the emphasis `spans`, translated in a call per stretch between the
-/// forced line breaks at `forced`, each of which becomes a blank cell, and the
+/// forced line breaks at `splits`, each of which becomes a blank cell, and the
 /// characters at `kept`, which are braille already and kept as they are: the braille,
 /// and for each character of `text` where its braille starts.
 fn translate_between(
     translator: &Translator,
     text: &str,
     spans: &[(String, Range<usize>)],
-    forced: &BTreeSet<usize>,
+    splits: &BTreeSet<usize>,
     kept: &BTreeSet<usize>,
 ) -> (Vec<char>, Vec<usize>) {
     let chars: Vec<char> = text.chars().collect();
     let mut output = Vec::new();
     let mut positions = Vec::with_capacity(chars.len());
     let mut from = 0;
-    for to in forced.iter().copied().chain([chars.len()]) {
+    for to in splits.iter().copied().chain([chars.len()]) {
         // Stretches of characters kept and of characters translated.
         let mut start = from;
         while start < to {
@@ -417,7 +420,46 @@ fn translate_run(
             .flatten()
     });
 
-    let (output, positions) = translate_between(translator, &text, &spans, &forced, &kept);
+    // Of each class, the spans that touch or that only forced line breaks part, as one
+    // span, so that the passage of a listing has its indicators once.
+    spans.sort_by_key(|(class, range)| (class.clone(), range.start));
+    let mut merged: Vec<(String, Range<usize>)> = Vec::with_capacity(spans.len());
+    for (class, range) in spans {
+        match merged.last_mut() {
+            Some((last_class, last_range))
+                if *last_class == class
+                    && (last_range.end..range.start).all(|i| forced.contains(&i)) =>
+            {
+                last_range.end = last_range.end.max(range.end);
+            }
+            _ => merged.push((class, range)),
+        }
+    }
+
+    // The text is translated in one call, forced line breaks and all, as spaces; but a
+    // forced line break that a rule translates together with a neighbour ends the text a
+    // rule may translate, as the end of the run does, and the text is translated again.
+    let mut splits = BTreeSet::new();
+    let (output, positions) = loop {
+        let (translated, translated_positions) =
+            translate_between(translator, &text, &merged, &splits, &kept);
+        // Whether the braille of character `k` starts with it, not with one before it.
+        let starts_braille =
+            |k: usize| k == 0 || translated_positions[k] != translated_positions[k - 1];
+        // Whether no rule translates the forced line break at `b` with a neighbour.
+        let alone = |b: usize| {
+            starts_braille(b) && (b + 1 >= translated_positions.len() || starts_braille(b + 1))
+        };
+        let spanned: Vec<usize> = forced
+            .iter()
+            .copied()
+            .filter(|&b| !splits.contains(&b) && !alone(b))
+            .collect();
+        if spanned.is_empty() {
+            break (translated, translated_positions);
+        }
+        splits.extend(spanned);
+    };
     let output_length = output.len();
     // Where the braille of character `i` starts; at the end for the end.
     let at = |i: usize| {

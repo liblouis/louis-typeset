@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased] - ReleaseDate
 
 ### Changed
+- A run is translated in one call across its forced line breaks, so that an
+  emphasized listing is one passage, with its indicators before its first line and
+  after its last rather than around each line (#6); it is split only at a forced
+  line break that a translation rule would span, so contractions still do not.
 - louis-typeset follows W3C CSS where it defines a feature, and the Braille CSS
   draft for what is braille's own (ADR-0007, replacing ADR-0006), as the draft's
   author now does in the DAISY Pipeline, so standard features the draft left out,
