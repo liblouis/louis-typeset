@@ -39,10 +39,10 @@
 //! `display: none`, so that print page numbers can set a string without showing.
 //!
 //! Counters follow CSS: `counter-reset` starts one on an element, in scope for the
-//! element, its descendants and its following siblings; `counter-set` sets the one in
-//! scope, and `counter-increment` adds to it, each starting one at 0 there if there is
-//! none; reset first, then set, then increment, as Braille CSS orders them (CSS Lists
-//! increments before it sets). Elements are counted in document
+//! element, its descendants and its following siblings; `counter-increment` adds to
+//! the one in scope, and `counter-set` sets it, each starting one at 0 there if there
+//! is none; reset first, then increment, a list item's implicit one included, then
+//! set, as CSS Lists orders them. Elements are counted in document
 //! order, the element first, then its `::before`, its children and its `::after`;
 //! elements with `display: none` and their descendants are not counted.
 
@@ -1000,12 +1000,6 @@ impl Counters {
                 _ => self.0.push((name.clone(), *value, depth)),
             }
         }
-        for (name, value) in &style.counter_set {
-            match self.0.iter_mut().rev().find(|c| &c.0 == name) {
-                Some(counter) => counter.1 = *value,
-                None => self.0.push((name.clone(), *value, depth)),
-            }
-        }
         for (name, value) in &style.counter_increment {
             self.increment(name, *value, depth);
         }
@@ -1017,6 +1011,12 @@ impl Counters {
                 .any(|(name, _)| name == list_item)
         {
             self.increment(list_item, 1, depth);
+        }
+        for (name, value) in &style.counter_set {
+            match self.0.iter_mut().rev().find(|c| &c.0 == name) {
+                Some(counter) => counter.1 = *value,
+                None => self.0.push((name.clone(), *value, depth)),
+            }
         }
     }
 

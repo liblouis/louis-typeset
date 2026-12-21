@@ -164,9 +164,8 @@ Selectors Level 4 that need no document state.
   `attr()`, `counter()`, `counters()`, `target-counter(attr(href), page)`,
   `target-text(attr(href))` (the text of the element it points to),
   `target-string(attr(href), name)` (the named string in effect there),
-  `leader("⠄")`; `counter-reset`, `counter-set`, `counter-increment` (applied in
-  that order, as Braille CSS has it, so `counter-set: list-item 4` numbers an item
-  5; CSS Lists applies `counter-set` last, which louis-typeset will follow),
+  `leader("⠄")`; `counter-reset`, `counter-increment`, `counter-set` (applied in
+  that order, as CSS Lists has it, so `counter-set: list-item 4` numbers an item 4),
   `list-style-type`
 - **Translation:** `text-transform` names emphasis classes of the table, such as
   `italic`; `computer_braille` puts text in computer braille with the table's own

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft for what is braille's own (ADR-0007, replacing ADR-0006), as the draft's
   author now does in the DAISY Pipeline. Standard features the draft left out, such
   as `string(name, first-except)` and `white-space: pre`, are to come.
+- `counter-set` is applied after `counter-increment`, a list item's implicit one
+  included, as CSS Lists orders them, where it came before, as the Braille CSS
+  draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
 - `string(name, first-except)` again, as CSS GCPM has it: nothing on the page that

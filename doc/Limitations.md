@@ -44,11 +44,6 @@ January 2021 for what is braille's own: volumes, named flows, translation throug
 `text-transform`, braille strings and borders of a braille cell
 ([ADR-0007](adr/0007-follow-w3c-css-and-braille-css-for-braille.org)).
 
-Where louis-typeset differs from W3C CSS, and will change:
-
-- **Counters:** `counter-set` is applied before `counter-increment`, as the draft
-  orders them; CSS Lists applies it after.
-
 Not supported yet, of W3C CSS:
 
 - **Text:** `white-space: pre`, `nowrap` and `break-spaces`; `text-indent` with

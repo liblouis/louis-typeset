@@ -1,7 +1,7 @@
-/* counter-set sets the counter in scope, after counter-reset and before
-   counter-increment, as Braille CSS orders them, so a list item set to 4 is
-   numbered 5; without a value it sets 0, and with no counter in scope it starts
-   one there */
+/* counter-set sets the counter in scope, after counter-reset and counter-increment,
+   a list item's implicit one included, as CSS Lists orders them, so a list item set
+   to 4 is numbered 4; without a value it sets 0, and with no counter in scope it
+   starts one there */
 ol { counter-reset: list-item }
 li { display: list-item; list-style-type: decimal }
 li.five { counter-set: list-item 4 }
