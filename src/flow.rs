@@ -35,8 +35,8 @@
 //!
 //! A line also says whether a page may end after it. It may not inside a run where
 //! that leaves fewer than `orphans` lines of it before the break or fewer than `widows`
-//! after; inside a block with `page-break-inside: avoid`; and between a block with
-//! `page-break-after: avoid` or one before a block with `page-break-before: avoid` and
+//! after; inside a block with `break-inside: avoid`; and between a block with
+//! `break-after: avoid` or one before a block with `break-before: avoid` and
 //! the line that follows, the blank lines between them included.
 //!
 //! A line also says whether a volume may break before it: the `volume-break-before` and
@@ -146,7 +146,7 @@ pub struct Origin {
     own: Range<usize>,
 }
 
-/// Whether a block, or one around it, has `page-break-inside: avoid` and
+/// Whether a block, or one around it, has `break-inside: avoid` and
 /// `volume-break-inside: avoid`.
 #[derive(Clone, Copy, Default)]
 struct Avoid {

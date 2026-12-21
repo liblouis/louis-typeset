@@ -27,7 +27,7 @@ dtbook
           li {display: list-item; margin-left: 2; text-indent: -2}
             "bullet"
         list {display: block; counter-reset: list-item 0}
-          hd {display: block; page-break-after: avoid}
+          hd {display: block; break-after: avoid}
             "a heading"
           li {display: list-item; margin-left: 2; text-indent: -2}
             "(x) own marker"

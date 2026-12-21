@@ -1,0 +1,13 @@
+/* break-before, break-after and break-inside, CSS Fragmentation's names for the
+   page-break-* properties they replace: page, always and all break, avoid and
+   avoid-page avoid one, recto and verso are right and left pages, and the column
+   and region values do nothing, as there are neither; the later declaration wins
+   whichever name it uses; an unknown value is dropped */
+* { display: block }
+a { break-before: page; break-after: avoid-page }
+b { break-before: always; break-after: all; break-inside: avoid-page }
+c { break-before: recto; break-after: verso; break-inside: avoid }
+d { break-before: right; break-after: left }
+e { break-before: column; break-after: avoid-region; break-inside: avoid-column }
+f { page-break-before: always; break-before: auto; break-inside: avoid; page-break-inside: auto }
+g { break-before: avoid; break-after: volume; break-inside: page }

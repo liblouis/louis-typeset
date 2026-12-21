@@ -5,8 +5,8 @@
   @end { content: flow(notes, volume) }
 }
 
-h2 { page-break-before: always; text-align: center; margin-bottom: 1 }
-byline { text-align: right; margin-bottom: 1; page-break-after: avoid }
+h2 { break-before: page; text-align: center; margin-bottom: 1 }
+byline { text-align: right; margin-bottom: 1; break-after: avoid }
 blockquote { margin-left: 2; margin-top: 1; margin-bottom: 1 }
 blockquote p { text-indent: 0 }
 imggroup { margin-top: 1; margin-bottom: 1 }

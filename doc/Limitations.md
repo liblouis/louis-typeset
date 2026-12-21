@@ -51,8 +51,6 @@ Not supported yet, of W3C CSS:
   other than whole lines (a braille page has no half lines); `text-transform`'s
   own keywords (`uppercase`, `capitalize` ...).
 - **Lengths:** units (`ch`, `lh`, `mm` ...); lengths are numbers of cells and lines.
-- **Breaks:** `break-before`, `break-after` and `break-inside`; the legacy
-  `page-break-*` they replace are supported.
 - **Counters:** `@counter-style`.
 - **Pages:** declarations other than margin boxes in `@page :left`, `:right`, `:first` and
   `:blank`; the margin boxes on the left and right and in the corners; page groups

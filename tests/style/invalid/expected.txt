@@ -4,5 +4,5 @@ warning: p: unsupported declaration color: red
 warning: p: unsupported declaration margin-left: 2em
 warning: p: unsupported declaration text-align: justify
 doc
-  p {margin-left: 2; page-break-before: avoid}
+  p {margin-left: 2; break-before: avoid}
     "a"

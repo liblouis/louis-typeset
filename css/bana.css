@@ -31,7 +31,7 @@ p { hyphens: none; text-indent: 2; margin-top: 0; margin-bottom: 0 }
 
 /* 4.2: centered headings, then cell-5 headings, then cell-7 headings. 4.3.9: a
    heading is followed by at least one line of text on its page. */
-h1, h2, h3, h4, h5, h6 { page-break-after: avoid; text-indent: 0 }
+h1, h2, h3, h4, h5, h6 { break-after: avoid; text-indent: 0 }
 /* 4.4: a blank line before and after, at least three blank cells on either side;
    none before at the top of a page (4.3.1), where the base sheets start h1. */
 h1 {

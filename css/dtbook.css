@@ -22,8 +22,8 @@ level6, h1, h2, h3, h4, h5, h6, hd, bridgehead, doctitle, docauthor, covertitle,
 list, dl, dt, dd, div, blockquote, imggroup, caption, poem, linegroup, line,
 byline, dateline, epigraph, address, author, sidebar, annotation, note, table,
 thead, tbody, tr { display: block }
-h1 { page-break-before: right; text-align: center; margin-bottom: 1 }
-h1, h2, h3, h4, h5, h6, hd, bridgehead { page-break-after: avoid }
+h1 { break-before: right; text-align: center; margin-bottom: 1 }
+h1, h2, h3, h4, h5, h6, hd, bridgehead { break-after: avoid }
 p { text-indent: 2; hyphens: auto }
 br::before { content: "\A"; white-space: pre-line }
 /* Lists, as in html.css: each numbered from 1, a nested one included; an item starts
@@ -49,9 +49,9 @@ li p { text-indent: 0 }
    counted. A caption and the head stay on the page of what follows them, and the foot
    comes last, wherever the source has it. */
 tfoot { display: table-footer-group }
-tr { margin-left: 2; text-indent: -2; page-break-inside: avoid }
+tr { margin-left: 2; text-indent: -2; break-inside: avoid }
 * + td::before, * + th::before { content: "; " }
-caption, thead { page-break-after: avoid }
+caption, thead { break-after: avoid }
 /* as in a list item, a cell's first paragraph stays on the row's line */
 td > p:first-child, th > p:first-child { display: inline }
 td p, th p { text-indent: 0 }

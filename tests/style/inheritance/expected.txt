@@ -1,5 +1,5 @@
 doc
-  div {display: block; margin-left: 2; text-indent: -2; text-align: center; page-break-before: always; text-transform: bold}
+  div {display: block; margin-left: 2; text-indent: -2; text-align: center; break-before: page; text-transform: bold}
     p {display: block; text-indent: -2; text-align: center; text-transform: bold}
       "a"
       em {text-indent: -2; text-align: center; text-transform: italic bold}

@@ -76,7 +76,7 @@ The input is a file, or standard input if it is `-` or left out.
   - the selectors that match no element, with the stylesheet they are in, as
     warnings name it, imported ones included
   - the declarations that have no effect on the elements their rule matches, with
-    their number: margins, borders, `-louis-underline`, `page-break-*` and
+    their number: margins, borders, `-louis-underline`, `break-*`, `page-break-*` and
     `volume-break-*` on an inline element or pseudo-element, and `content` on an
     element. Inherited properties such as `text-align` are left out, as an inline
     element passes them on to the blocks inside it
@@ -198,8 +198,12 @@ Selectors Level 4 that need no document state.
   BANA's page number: `@bottom-right { content: "   " counter(page) }`, the gap
   being the content's leading blanks. A line that does not fit beside the box is
   broken again, shorter
-- **Breaks:** `page-break-before`, `page-break-after` (`always`, `avoid`, `left`,
-  `right`), `page-break-inside: avoid`, `orphans`, `widows`; `volume-break-before`
+- **Breaks:** `break-before` and `break-after` (`page`, `always`, `all`, `avoid`,
+  `avoid-page`, `left`, `right`, `recto`, `verso`; the column and region values do
+  nothing, as there are neither), `break-inside` (`avoid`, `avoid-page`), and the
+  legacy `page-break-before`, `page-break-after` (`always`, `avoid`, `left`,
+  `right`) and `page-break-inside: avoid` they replace; `orphans`, `widows`;
+  `volume-break-before`
   and `volume-break-after` (`auto`, `always`, `prefer`, `avoid`) and
   `volume-break-inside` (`auto`, `avoid`), between pages
 - **Named pages:** `page: <name>` puts a block on pages of that name, styled by

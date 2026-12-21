@@ -227,7 +227,7 @@ pub struct Style {
     volume_break_after: VolumeBreak,
     /// `volume-break-inside: avoid`.
     avoid_volume_break_inside: bool,
-    /// `page-break-inside: avoid`.
+    /// `break-inside: avoid`.
     avoid_break_inside: bool,
     /// Inherited; 2 if `None`.
     orphans: Option<u32>,
@@ -634,9 +634,9 @@ impl Declaration {
             Declaration::BorderTop(_) => "border-top",
             Declaration::BorderBottom(_) => "border-bottom",
             Declaration::Underline(_) => "-louis-underline",
-            Declaration::PageBreakBefore(_) => "page-break-before",
-            Declaration::PageBreakAfter(_) => "page-break-after",
-            Declaration::AvoidBreakInside(_) => "page-break-inside",
+            Declaration::PageBreakBefore(_) => "break-before",
+            Declaration::PageBreakAfter(_) => "break-after",
+            Declaration::AvoidBreakInside(_) => "break-inside",
             Declaration::VolumeBreakBefore(_) => "volume-break-before",
             Declaration::VolumeBreakAfter(_) => "volume-break-after",
             Declaration::AvoidVolumeBreakInside(_) => "volume-break-inside",
@@ -672,6 +672,15 @@ impl Declaration {
             "avoid" => Some(PageBreak::Avoid),
             "left" => Some(PageBreak::Left),
             "right" => Some(PageBreak::Right),
+            _ => None,
+        };
+        // braille is written left to right, so a recto page is a right one
+        let break_between = |value| match value {
+            "auto" | "column" | "region" | "avoid-column" | "avoid-region" => Some(PageBreak::Auto),
+            "page" | "always" | "all" => Some(PageBreak::Always),
+            "avoid" | "avoid-page" => Some(PageBreak::Avoid),
+            "left" | "verso" => Some(PageBreak::Left),
+            "right" | "recto" => Some(PageBreak::Right),
             _ => None,
         };
         let lines = |value: &str| value.parse::<u32>().ok().filter(|&n| n > 0);
@@ -751,6 +760,15 @@ impl Declaration {
             "page-break-inside" => Declaration::AvoidBreakInside(match value {
                 "avoid" => true,
                 "auto" => false,
+                _ => return None,
+            }),
+            // CSS Fragmentation's names, of which the page-break-* are legacy aliases;
+            // the column and region values apply to nothing here, as there are neither.
+            "break-before" => Declaration::PageBreakBefore(break_between(value)?),
+            "break-after" => Declaration::PageBreakAfter(break_between(value)?),
+            "break-inside" => Declaration::AvoidBreakInside(match value {
+                "avoid" | "avoid-page" => true,
+                "auto" | "avoid-column" | "avoid-region" => false,
                 _ => return None,
             }),
             "volume-break-before" => Declaration::VolumeBreakBefore(volume_break(value)?),
@@ -1783,15 +1801,20 @@ fn describe(style: &Style) -> String {
         parts.push(format!("text-align: {:?}", style.text_align).to_lowercase());
     }
     for (name, value) in [
-        ("page-break-before", style.page_break_before),
-        ("page-break-after", style.page_break_after),
+        ("break-before", style.page_break_before),
+        ("break-after", style.page_break_after),
     ] {
-        if value != PageBreak::Auto {
-            parts.push(format!("{name}: {value:?}").to_lowercase());
-        }
+        let keyword = match value {
+            PageBreak::Auto => continue,
+            PageBreak::Always => "page",
+            PageBreak::Avoid => "avoid",
+            PageBreak::Left => "left",
+            PageBreak::Right => "right",
+        };
+        parts.push(format!("{name}: {keyword}"));
     }
     if style.avoid_break_inside {
-        parts.push("page-break-inside: avoid".into());
+        parts.push("break-inside: avoid".into());
     }
     for (name, value) in [
         ("volume-break-before", style.volume_break_before),
@@ -1918,9 +1941,9 @@ mod tests {
             stylesheet.ineffective(&document, &styles),
             vec![
                 "em: margin-left has no effect on inline elements (1 element)",
-                "em: page-break-before has no effect on inline elements (1 element)",
+                "em: break-before has no effect on inline elements (1 element)",
                 "note: margin-left has no effect on inline elements (1 element)",
-                "note: page-break-before has no effect on inline elements (1 element)",
+                "note: break-before has no effect on inline elements (1 element)",
                 "p: content has no effect on elements, only on ::before, ::after and ::marker \
                  (2 elements)",
                 "h::before: margin-top has no effect on inline elements (1 element)",

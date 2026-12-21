@@ -18,8 +18,8 @@ a.pagenum { display: none; string-set: print-page attr(title) }
 #toc a.pagenum { string-set: none }
 
 /* the chapters, "I." to "III." */
-h2 { display: block; page-break-before: right; text-align: center; margin-bottom: 1 }
+h2 { display: block; break-before: right; text-align: center; margin-bottom: 1 }
 
-#toc { display: block; page-break-after: right }
+#toc { display: block; break-after: right }
 #toc li { display: block; margin-left: 2; text-indent: -2 }
 #toc a::after { content: " " leader("⠄") " " target-counter(attr(href), page) }

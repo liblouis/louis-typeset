@@ -1,0 +1,10 @@
+warning: g: unsupported declaration break-after: volume
+warning: g: unsupported declaration break-inside: page
+doc {display: block}
+  a {display: block; break-before: page; break-after: avoid}
+  b {display: block; break-before: page; break-after: page; break-inside: avoid}
+  c {display: block; break-before: right; break-after: left; break-inside: avoid}
+  d {display: block; break-before: right; break-after: left}
+  e {display: block}
+  f {display: block}
+  g {display: block; break-before: avoid}
