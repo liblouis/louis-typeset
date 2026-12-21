@@ -1,0 +1,142 @@
+#+options: todo:t
+#+TODO: DRAFT PROPOSED | ACCEPTED REJECTED DEPRECATED SUPERSEDED
+#+language: en
+
+* PROPOSED ADR-0008: A library, with the command line on top of it
+- Deciders :: CE
+- Date :: [2026-12-21 Mon]
+
+Technical Story: louis-typeset could be offered as a library, so that
+other programs that make braille, such as the DAISY Pipeline,
+authoring systems like PreTeXt ([[https://github.com/liblouis/louis-typeset/issues/1][issue #1]]) or editors, could use it.
+
+** Context and Problem Statement
+
+louis-typeset is a binary crate: the only way to use it is to run the
+program, with its input, stylesheet and output as files. Its stages are
+already pure functions ([[file:../Architecture.md][doc/Architecture.md]]), from the parsed
+document and stylesheet to pages of braille, but they are private to
+the binary, and ~main.rs~ mixes reading files and options with calling
+them. CLAUDE.md and ~release.toml~ say a library API "may follow".
+
+A program that makes braille as one of its steps would rather call
+louis-typeset than run it: no files to write and read
+back, warnings as values, and its own translator. Should louis-typeset
+become a library, and what should it make public?
+
+** Decision Drivers
+
+- Other programs should be able to typeset with louis-typeset without
+  running a process and going through files.
+- What is public is what has to stay stable: keep it small, so the
+  stages can go on changing.
+- No mutation across stages, and warnings returned, not printed
+  (CONTRIBUTING.md): the API should be the same functions the program
+  uses.
+- One crate is simpler to build, test and release than several.
+- A version number should say what changed for the people who depend
+  on it.
+
+** Considered Options
+
+- One crate, a library and the program on top of it, with a narrow
+  public API
+- Stay a program only; other programs run it
+- Two crates: a library crate and a program crate
+- One crate, with the stages public
+
+** Decision Outcome
+
+Chosen option: "One crate, a library and the program on top of it",
+because it lets other programs call louis-typeset at the cost of moving
+code, keeps one crate to release, and makes public only what a caller
+needs.
+
+- ~src/lib.rs~ holds the modules and the public API; ~src/main.rs~
+  keeps only the command line: reading the arguments and files,
+  printing the warnings, writing the output. Everything the program
+  does goes through the public API, so the API is exercised by every
+  run and every test.
+- The public API takes text and gives text, so that it names no type
+  of the XML parser:
+  - ~Stylesheet::parse(css, path, load)~, with the sheets it imports
+    read by ~load~, and its warnings;
+  - ~typeset(input, format, &stylesheet, &translator, &options)~: the
+    document as text, XML or HTML, typeset into volumes of pages of
+    lines of Unicode braille, with the warnings; an error only for
+    input that does not parse;
+  - ~pef~, ~brf~ and the Unicode text, from those volumes;
+  - ~Options~, with ~duplex~ for now, as a struct whose fields can grow
+    without breaking callers (~#[non_exhaustive]~ or a builder).
+
+  The translator is louis-rs's ~Translator~, which callers make
+  themselves: louis-typeset is built on louis-rs, so its version is
+  part of louis-typeset's API.
+- Inside, items are ~pub(crate)~ rather than ~pub~, so that ~pub~ means
+  public. ~--coverage~ stays in the program for now; it can join the
+  API when a caller wants it.
+- Versions follow the API as well as the options and the CSS: a change
+  that breaks a caller's code is a new major version (before 1.0, a new
+  minor one). ~release.toml~'s comment and CLAUDE.md say so.
+- A C API, for programs in other languages, which would call it as
+  they call liblouis (from Java through JNA, for instance), is a
+  separate decision, taken when a caller asks for it; it would be a
+  thin layer over this Rust API.
+
+*** Positive Consequences
+
+- Other programs can typeset with louis-typeset in process, with their
+  own translator, and get the warnings as values.
+- The command line becomes a small client of the library, which shows
+  what the API is for.
+- What is public is written down in one place, ~lib.rs~, instead of
+  being everything the modules happen to export to each other.
+
+*** Negative Consequences
+
+- The public API has to stay stable: a change to it is a breaking
+  change, and needs a new version.
+- louis-rs's types are in the API, so a breaking change of louis-rs is
+  one of louis-typeset too.
+- Errors are strings, as warnings are; a caller that wants to tell
+  errors apart would need an error type, a later change to the API.
+- Programs not written in Rust cannot use it until there is a C API.
+
+** Pros and Cons of the Options
+
+*** One crate, a library and the program on top of it
+
+- Good, because one crate is built, tested and released as now.
+- Good, because the program and other callers use the same API.
+- Good, because a narrow API leaves the stages free to change.
+- Bad, because a library crate's API is checked by its users: a
+  mistake in what is public shows only when someone depends on it.
+
+*** Stay a program only
+
+- Good, because nothing changes, and nothing has to stay stable but the
+  options and the CSS.
+- Bad, because a caller has to write files, run a process and read its
+  output and standard error back, and cannot pass its own translator.
+
+*** Two crates
+
+- Good, because the library would not depend on the program's own
+  dependencies, such as ~clap~.
+- Bad, because two crates are two versions to release and keep in
+  step, for a program that is a few dozen lines on top of the library;
+  ~clap~ can be an optional dependency of one crate instead.
+
+*** One crate, with the stages public
+
+- Good, because callers could use any stage: the box tree, the
+  translated runs, the lines.
+- Bad, because every stage would have to stay stable, and they are the
+  part of louis-typeset that changes most.
+- Bad, because the stages' types name the XML parser's, so its version
+  would be part of the API too.
+
+** Links
+
+- What louis-typeset is: louis-rs's [[https://github.com/liblouis/louis-rs/blob/main/doc/adr/0017-braille-formatter.org][ADR-0017]]
+- The stages: [[file:../Architecture.md][doc/Architecture.md]]

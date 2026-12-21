@@ -17,3 +17,4 @@ When you add a record or change its status, update its row in the table below to
 | [[file:0005-tables-in-aligned-columns.org][ADR-0005]] | Tables in aligned columns, row by row when they do not fit               | ONHOLD     |
 | [[file:0006-follow-braille-css.org][ADR-0006]] | Follow the Braille CSS specification, and extend it only with a prefix    | SUPERSEDED |
 | [[file:0007-follow-w3c-css-and-braille-css-for-braille.org][ADR-0007]] | Follow W3C CSS, and the Braille CSS draft only for what is braille's own | ACCEPTED   |
+| [[file:0008-a-library-with-the-command-line-on-top.org][ADR-0008]] | A library, with the command line on top of it                            | PROPOSED   |
