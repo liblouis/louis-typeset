@@ -1,0 +1,12 @@
+warning: volume 1, page 1, line 2: a word longer than the line is cut
+warning: volume 1, page 2, line 1: a word longer than the line is cut
+--- page
+SEE|
+ABCDEFGHI|
+|
+        #A|
+--- page
+_/JKLMNOP|
+_/QRST4UVW|
+OK|
+        #B|

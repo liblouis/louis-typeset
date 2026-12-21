@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `string(name, first-except)` again, as CSS GCPM has it: nothing on the page that
   sets the string, so a running head is left off the page of its heading.
 
+### Fixed
+- A word longer than the line with no break point is cut where the braille of a
+  character starts, so the cells of one character stay together, and each such cut
+  gives a warning with its volume, page and line (#5).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

@@ -1,0 +1,7 @@
+/* pages of 3 lines, 10 cells, a page number in the bottom margin: a word longer
+   than the line, with no break or hyphenation point, is cut where the braille of a
+   character starts, so the two cells of "/" stay together, and at the line's end
+   only where one character's braille is longer than the line; each line that ends
+   inside a cut word gives a warning with its volume, page and line */
+@page { size: 10 4; @bottom-right { content: counter(page) } }
+p { display: block }

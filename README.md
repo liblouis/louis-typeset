@@ -188,7 +188,10 @@ Selectors Level 4 that need no document state.
   embedded TeX patterns; `hyphenate-character` (a cell, or `auto` for the
   translation of a hyphen)
 - **Line breaks:** a line may break at a zero width space (U+200B), which has no
-  cell, unless a translation rule spans it
+  cell, unless a translation rule spans it. A word longer than the line with no
+  break or hyphenation point is cut where the braille of a character starts, never
+  inside it unless one character's braille is longer than the line, with a warning
+  naming the volume, page and line
 - **Pages:** `@page` with `size`, `margin-top`, `margin-bottom` and the margin boxes
   `@top-*` and `@bottom-*`; their `content` takes `counter(page)`,
   `counter(volume)`, `counter(volumes)` and `string()`; `@page :left`, `:right`,

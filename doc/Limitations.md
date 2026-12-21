@@ -122,6 +122,12 @@ text lets one stylesheet serve several braille codes: `css/bana.css`'s `"• "` 
 - **Hyphenation:** a language from the command line; breaking after an existing
   hyphen without adding one. Embedding the patterns of all languages makes the binary
   about 3 MB larger.
+- **Cutting a word:** a word longer than the line is cut where a character's braille
+  starts, but in braille that is ready-made (`text-transform: none`) every cell is a
+  character of its own, so the cut can fall inside a symbol of several cells, such
+  as Nemeth's multiplication cross; a zero width space (U+200B) in the input marks
+  where a line may break instead. No indicator marks a cut; whether one should is
+  for the braille code.
 - **Named strings and margin boxes:** page ranges that collapse equal ends ("12" for
   "12-12"), separator lines with leaders, `string-set` values with commas inside
   strings.

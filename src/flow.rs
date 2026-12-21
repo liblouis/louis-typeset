@@ -10,7 +10,9 @@
 //! line break, after which the next line starts (empty for two in a row). A word that does not
 //! fit is hyphenated at its last hyphenation point that leaves room for the hyphen,
 //! with at least two cells on either side; a word longer than the line that cannot be
-//! hyphenated is cut at the line's end. A block's left and right margins add to those of the
+//! hyphenated is cut where the braille of a character starts, the last that fits, and
+//! at the line's end only if one character's braille is longer than the line; the line
+//! is marked (`Mark::Cut`), for a warning. A block's left and right margins add to those of the
 //! blocks around it; `text-indent` moves the first line of each run, and with
 //! `each-line` each line after a forced line break too, or with `hanging` the other
 //! lines instead; `text-align: center` centers each line between the margins, `right`
@@ -81,6 +83,8 @@ pub enum Mark {
     Target(String),
     /// An element taken out into a named flow, where it would be.
     InFlow(NodeId),
+    /// The line ends inside a word longer than the line, which is cut.
+    Cut,
 }
 
 /// Marks in the order they are set.
@@ -561,7 +565,7 @@ fn run_lines(
     let ends: Vec<usize> = lines
         .iter()
         .skip(1)
-        .map(|(_, at)| offset(*at))
+        .map(|(_, at, _)| offset(*at))
         .chain([usize::MAX])
         .collect();
     let n = k + lines.len();
@@ -571,7 +575,13 @@ fn run_lines(
         .into_iter()
         .zip(ends)
         .enumerate()
-        .map(|(i, ((text, at), end))| (text, marks(run, offset(at)..end), keep(k + i), at))
+        .map(|(i, ((text, at, cut), end))| {
+            let mut line_marks = marks(run, offset(at)..end);
+            if cut {
+                line_marks.push(Mark::Cut);
+            }
+            (text, line_marks, keep(k + i), at)
+        })
         .collect();
     Some(lines)
 }
@@ -596,7 +606,8 @@ fn marks_of(styles: &Styles, element: NodeId) -> Marks {
 }
 
 /// The lines of `run`, whose braille cut into words is `words`, from `at`, each
-/// starting with the blank cells that place it, and where each starts. `first` if
+/// starting with the blank cells that place it, where each starts, and whether it
+/// ends inside a word that is cut. `first` if
 /// `at` starts the run's first line. If `limit` is given, the first line ends before
 /// that cell, `None` if it cannot without cutting a word; a centered line stays
 /// centered between the margins.
@@ -606,7 +617,7 @@ fn break_lines(
     at: Position,
     first: bool,
     limit: Option<usize>,
-) -> Option<Vec<(String, Position)>> {
+) -> Option<Vec<(String, Position, bool)>> {
     // Whether the line starting at `line_start` is indented: the run's first
     // (`run_first`), and with `each-line` one after a forced line break; with
     // `hanging` the others.
@@ -665,12 +676,16 @@ fn break_lines(
     if cut && limit.is_some() {
         return None;
     }
-    let mut lines = vec![(place(&cells, first_indented, fill, room_first), at)];
+    let mut lines = vec![(place(&cells, first_indented, fill, room_first), at, cut)];
     while next.word < words.len() {
         let line_indented = is_indented(next, false);
         let line_room = room(line_indented);
-        let (cells, after, _) = fill_line(words, next, line_room, &run.settings.hyphen);
-        lines.push((place(&cells, line_indented, line_room, line_room), next));
+        let (cells, after, line_cut) = fill_line(words, next, line_room, &run.settings.hyphen);
+        lines.push((
+            place(&cells, line_indented, line_room, line_room),
+            next,
+            line_cut,
+        ));
         next = after;
     }
     Some(lines)
@@ -794,11 +809,21 @@ fn fill_line(
         }
         None if whole > at.word => (cells(whole), next, false),
         None => {
+            // Where the braille of a character starts, the last that fits; the line's
+            // end only if none does, a character's braille being longer than the line.
+            let cut = words[whole]
+                .cuts
+                .iter()
+                .rev()
+                .filter(|&&c| c > offset)
+                .map(|c| c - offset)
+                .find(|&c| c <= room)
+                .unwrap_or(room);
             let next = Position {
                 word: whole,
-                offset: offset + room,
+                offset: offset + cut,
             };
-            (word[..room].to_vec(), next, true)
+            (word[..cut].to_vec(), next, true)
         }
     }
 }

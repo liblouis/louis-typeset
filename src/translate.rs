@@ -70,6 +70,9 @@ pub struct Word<'b> {
     pub cells: &'b [char],
     /// Where in `cells` it may be hyphenated, in order.
     pub hyphens: Vec<usize>,
+    /// Where in `cells` the braille of a character starts, in order: where it may be
+    /// cut if it is longer than the line.
+    pub cuts: Vec<usize>,
     /// Where it starts in the run's braille.
     pub start: usize,
     /// Whether a forced line break is before it.
@@ -88,6 +91,8 @@ pub struct Braille {
     breaks: Vec<(Range<usize>, bool)>,
     /// The positions in `braille` where a word may be hyphenated, in order.
     hyphens: Vec<usize>,
+    /// The positions in `braille` where the braille of a character starts, in order.
+    cuts: Vec<usize>,
     /// The anchors of elements that set named strings or that references point to,
     /// with their position in `braille`, in order.
     anchors: Vec<(usize, NodeId)>,
@@ -123,17 +128,21 @@ impl Braille {
         let end = (self.braille.len()..self.braille.len(), false);
         for (space, must) in self.breaks.iter().chain([&end]) {
             let word = gap.end..space.start;
-            let hyphens = self
-                .hyphens
-                .iter()
-                .filter(|&&h| word.start < h && h < word.end)
-                .map(|h| h - word.start)
-                .collect();
+            let inside = |positions: &[usize]| {
+                positions
+                    .iter()
+                    .filter(|&&p| word.start < p && p < word.end)
+                    .map(|p| p - word.start)
+                    .collect()
+            };
+            let hyphens = inside(&self.hyphens);
+            let cuts = inside(&self.cuts);
             words.push(Word {
                 gap: &self.braille[gap.clone()],
                 start: word.start,
                 cells: &self.braille[word],
                 hyphens,
+                cuts,
                 forced,
             });
             gap = space.clone();
@@ -536,6 +545,11 @@ fn translate_run(
         .map(|i| start(at(i)))
         .collect();
     hyphens.dedup();
+    let mut cuts: Vec<usize> = (1..chars.len())
+        .filter(|&i| starts_own(i))
+        .map(|i| start(at(i)))
+        .collect();
+    cuts.dedup();
 
     let anchors = anchors
         .into_iter()
@@ -543,6 +557,7 @@ fn translate_run(
         .collect();
 
     Braille {
+        cuts,
         braille,
         breaks,
         hyphens,

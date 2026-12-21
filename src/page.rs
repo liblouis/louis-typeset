@@ -70,6 +70,14 @@ pub struct Facts {
 /// The pages of a volume, each its lines.
 pub type Volume = Vec<Vec<String>>;
 
+/// A line that ends inside a word that is cut.
+pub struct Cut {
+    /// Its page, counted from 0.
+    page: usize,
+    /// Its row on the page, counted from 1.
+    row: usize,
+}
+
 /// The most layouts of the book before typesetting gives up on settling the pages.
 const PASSES: usize = 5;
 
@@ -411,7 +419,8 @@ fn content(value: &str) -> Option<Vec<Item>> {
 }
 
 /// A page's body lines, the named strings set on it with the line they are set on,
-/// the ids of the targets on it, the elements in named flows that would be on it, and, in the lines the page is cut from: the line on
+/// the ids of the targets on it, the elements in named flows that would be on it, its
+/// rows that end inside a cut word, and, in the lines the page is cut from: the line on
 /// its last row if they fill it before the page ends earlier for a line it may not
 /// end after, where the next page starts, and the forced page break before that one.
 struct Body {
@@ -419,6 +428,8 @@ struct Body {
     strings: Vec<(usize, String, String)>,
     targets: Vec<String>,
     in_flow: Vec<NodeId>,
+    /// The rows that end inside a word that is cut.
+    cuts: Vec<usize>,
     /// Whether a volume may start with the page.
     volume: VolumeBreak,
     last_row: Option<usize>,
@@ -479,10 +490,14 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
         })
         .collect();
     let in_flow = marks
+        .clone()
         .filter_map(|(_, mark)| match mark {
             Mark::InFlow(element) => Some(*element),
             _ => None,
         })
+        .collect();
+    let cuts = marks
+        .filter_map(|(row, mark)| matches!(mark, Mark::Cut).then_some(row))
         .collect();
     let (next, page_break) = match lines.get(end) {
         Some(Line::PageBreak(page_break)) => (end + 1, Some(*page_break)),
@@ -496,6 +511,7 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
         strings,
         targets,
         in_flow,
+        cuts,
         volume,
         last_row,
         next,
@@ -566,7 +582,7 @@ pub fn typeset(
             );
         let lines = flow(&braille, styles, &width, &hyphen);
         // The volumes are not known yet, nor so their first pages.
-        let (_, starts, found) = paginate(
+        let (_, starts, found, _) = paginate(
             &lines,
             &page_of,
             |text| translator.translate(text),
@@ -630,7 +646,7 @@ pub fn typeset(
         let lines = lines.join(&Line::PageBreak(PageBreak::Always));
         let volume = |_| Some((k + 1, ranges.len()));
         let first = |i| begin && i == 0;
-        let (pages, ..) = paginate(
+        let (pages, _, _, cuts) = paginate(
             &lines,
             &page_of,
             |text| translator.translate(text),
@@ -638,21 +654,21 @@ pub fn typeset(
             &first,
             begin,
         );
-        (pages, warnings.concat())
+        (pages, warnings.concat(), cuts)
     };
     // Each volume's front and back matter; double-sided, the front matter ends with a
     // blank page if need be, so that the book's pages go on starting on a right page.
     let areas: Vec<_> = (0..ranges.len())
         .map(|k| {
             let count = ranges.len();
-            let (front, front_warnings) = area(k, &volumes.begin(k, count), true);
-            let (back, back_warnings) = area(k, &volumes.end(k, count), false);
+            let (front, front_warnings, front_cuts) = area(k, &volumes.begin(k, count), true);
+            let (back, back_warnings, back_cuts) = area(k, &volumes.end(k, count), false);
             for warning in front_warnings.into_iter().chain(back_warnings) {
                 if !warnings.contains(&warning) {
                     warnings.push(warning);
                 }
             }
-            (front, back)
+            (front, back, front_cuts, back_cuts)
         })
         .collect();
     // A page of the book is the first of its volume if the volume has no front matter.
@@ -661,7 +677,7 @@ pub fn typeset(
         starts.any(|(range, (front, ..))| range.start == i && front.is_empty())
     };
     let lines = flow(&braille, styles, &width, &hyphen);
-    let (pages, ..) = paginate(
+    let (pages, _, _, body_cuts) = paginate(
         &lines,
         &page_of,
         |text| translator.translate(text),
@@ -669,10 +685,31 @@ pub fn typeset(
         &first,
         false,
     );
+    // Each cut, as its volume and its page in the volume, both from 1, and its row.
+    let mut cuts: Vec<(usize, usize, usize)> = body_cuts
+        .into_iter()
+        .filter_map(|cut| {
+            let k = ranges.iter().position(|range| range.contains(&cut.page))?;
+            let page = areas[k].0.len() + cut.page - ranges[k].start + 1;
+            Some((k + 1, page, cut.row))
+        })
+        .collect();
+    for (k, (front, _, front_cuts, back_cuts)) in areas.iter().enumerate() {
+        let before_back = front.len() + ranges[k].len();
+        cuts.extend(front_cuts.iter().map(|cut| (k + 1, cut.page + 1, cut.row)));
+        let back = back_cuts
+            .iter()
+            .map(|cut| (k + 1, before_back + cut.page + 1, cut.row));
+        cuts.extend(back);
+    }
+    cuts.sort();
+    warnings.extend(cuts.into_iter().map(|(volume, page, row)| {
+        format!("volume {volume}, page {page}, line {row}: a word longer than the line is cut")
+    }));
     let volumes = areas
         .into_iter()
         .enumerate()
-        .map(|(k, (front, back))| {
+        .map(|(k, (front, back, ..))| {
             front
                 .into_iter()
                 .chain(pages[ranges[k].clone()].iter().cloned())
@@ -733,8 +770,9 @@ fn box_text(
 
 /// The lines cut into pages of `page.height` lines each, with the margin boxes, their
 /// text translated by `translate` and the volume of each page and the count of volumes
-/// as `volume` says, the first page of a volume as `first` says, how each starts, and
-/// the page each target is on. Double-sided, `even`
+/// as `volume` says, the first page of a volume as `first` says, how each starts, the
+/// page each target is on, and the lines that end inside a word that is cut.
+/// Double-sided, `even`
 /// adds a blank page at the end if they are odd, so that what follows starts on a
 /// right page.
 ///
@@ -748,7 +786,7 @@ pub fn paginate(
     volume: &dyn Fn(usize) -> Option<(usize, usize)>,
     first: &dyn Fn(usize) -> bool,
     even: bool,
-) -> (Vec<Vec<String>>, Vec<Start>, Facts) {
+) -> (Vec<Vec<String>>, Vec<Start>, Facts, Vec<Cut>) {
     let kind = |i: usize| if first(i) { Kind::First } else { Kind::Plain };
     let duplex = page_of(None).duplex;
     // Odd pages are right pages, even ones left pages, single-sided all are right ones.
@@ -828,6 +866,18 @@ pub fn paginate(
             }
         }
     }
+    let cuts = pages
+        .iter()
+        .zip(&named)
+        .enumerate()
+        .flat_map(|(i, (body, page))| {
+            let rows = body.iter().flat_map(|body| body.cuts.iter());
+            rows.map(move |row| Cut {
+                page: i,
+                row: page.margin_top + row + 1,
+            })
+        })
+        .collect();
 
     let pages = pages
         .iter()
@@ -841,6 +891,7 @@ pub fn paginate(
                 strings: Vec::new(),
                 targets: Vec::new(),
                 in_flow: Vec::new(),
+                cuts: Vec::new(),
                 volume: VolumeBreak::Auto,
                 last_row: None,
                 next: 0,
@@ -883,7 +934,7 @@ pub fn paginate(
             rows
         })
         .collect();
-    (pages, starts, facts)
+    (pages, starts, facts, cuts)
 }
 
 /// `over` drawn over `under`, cell by cell, its blanks excepted, without blanks at
