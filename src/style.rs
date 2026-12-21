@@ -26,12 +26,12 @@
 //! counter, unless its `counter-increment` names that counter, and has a `::marker`,
 //! inline before its `::before`. The marker's text is its `content`; by default it
 //! comes from the inherited `list-style-type`: a counter style gives the `list-item`
-//! counter in that style followed by `". "`, a string gives the string, and `none`
-//! no marker. `content: none` leaves it out too.
+//! counter in that style followed by `". "`, or by a space after a symbol, a string
+//! gives the string, and `none` no marker. `content: none` leaves it out too.
 //!
 //! Counter styles are `decimal`, `lower-alpha`/`lower-latin`, `upper-alpha`/
-//! `upper-latin`, `lower-roman` and `upper-roman`; a value out of a style's range is
-//! written in decimal.
+//! `upper-latin`, `lower-roman` and `upper-roman`, and the symbols `disc`, `circle` and
+//! `square`; a value out of a style's range is written in decimal.
 //!
 //! `string-set` gives named strings, as in CSS GCPM, for the margin boxes of the page
 //! the element lands on: strings, `attr()`, counters and `content()`, the element's
@@ -340,6 +340,10 @@ pub enum CounterStyle {
     UpperAlpha,
     LowerRoman,
     UpperRoman,
+    /// `•`, whatever the value; so are `Circle`, `◦`, and `Square`, `▪`.
+    Disc,
+    Circle,
+    Square,
 }
 
 impl CounterStyle {
@@ -350,6 +354,9 @@ impl CounterStyle {
             "upper-alpha" | "upper-latin" => CounterStyle::UpperAlpha,
             "lower-roman" => CounterStyle::LowerRoman,
             "upper-roman" => CounterStyle::UpperRoman,
+            "disc" => CounterStyle::Disc,
+            "circle" => CounterStyle::Circle,
+            "square" => CounterStyle::Square,
             _ => return None,
         })
     }
@@ -360,11 +367,23 @@ impl CounterStyle {
             CounterStyle::Decimal => None,
             CounterStyle::LowerAlpha | CounterStyle::UpperAlpha => alphabetic(n),
             CounterStyle::LowerRoman | CounterStyle::UpperRoman => roman(n),
+            CounterStyle::Disc => Some("\u{2022}".into()),
+            CounterStyle::Circle => Some("\u{25E6}".into()),
+            CounterStyle::Square => Some("\u{25AA}".into()),
         };
         let text = text.unwrap_or_else(|| n.to_string());
         match self {
             CounterStyle::UpperAlpha | CounterStyle::UpperRoman => text.to_uppercase(),
             _ => text,
+        }
+    }
+
+    /// What follows the value in a marker: a space after a symbol, `". "` after a
+    /// number.
+    fn suffix(self) -> &'static str {
+        match self {
+            CounterStyle::Disc | CounterStyle::Circle | CounterStyle::Square => " ",
+            _ => ". ",
         }
     }
 }
@@ -1543,7 +1562,7 @@ impl Styles {
                     ListStyleType::String(s) => vec![Item::String(s.clone())],
                     ListStyleType::Counter(counter_style) => vec![
                         Item::Counter("list-item".into(), *counter_style),
-                        Item::String(". ".into()),
+                        Item::String(counter_style.suffix().into()),
                     ],
                 };
                 let items = match (&style.content, pseudo) {

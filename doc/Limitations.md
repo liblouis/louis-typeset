@@ -113,8 +113,9 @@ text lets one stylesheet serve several braille codes: `css/bana.css`'s `"• "` 
   ([xmloxide#92](https://github.com/jonwiggins/xmloxide/issues/92)).
   `lang=""`, which pandoc writes for a document without a language, gives a
   hyphenation warning naming no language.
-- **Counter styles:** symbolic styles (`disc` ...), `@counter-style`, the
-  `list-style` shorthand. `css/html.css` does not read `ol`'s `start` and
+- **Counter styles:** `@counter-style`, and the predefined styles other than those
+  listed in the README (`disclosure-open`, `lower-greek` ...); the `list-style`
+  shorthand. `css/html.css` does not read `ol`'s `start` and
   `reversed` or `li`'s `value`, nor `css/dtbook.css` `list`'s `start`:
   `counter-reset` and `counter-set` take no `attr()`.
 - **`@import`:** `layer()` and `supports()` on it; `@layer`.

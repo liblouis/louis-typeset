@@ -177,7 +177,9 @@ Selectors Level 4 that need no document state.
   `target-string(attr(href), name)` (the named string in effect there),
   `leader("⠄")`; `counter-reset`, `counter-increment`, `counter-set` (applied in
   that order, as CSS Lists has it, so `counter-set: list-item 4` numbers an item 4),
-  `list-style-type`
+  `list-style-type` (a string, `none`, or a counter style: `decimal`,
+  `lower-alpha`/`lower-latin`, `upper-alpha`/`upper-latin`, `lower-roman`,
+  `upper-roman`, and the symbols `disc`, `circle` and `square`)
 - **Translation:** `text-transform` names emphasis classes of the table, such as
   `italic`; `computer_braille` puts text in computer braille with the table's own
   rules; `none` keeps text that is braille already as it is

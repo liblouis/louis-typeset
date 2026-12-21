@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- The counter styles `disc`, `circle` and `square`, whose marker is the symbol and a
+  space.
 - `break-before`, `break-after` and `break-inside`, as CSS Fragmentation has them, the
   standard names for the `page-break-*` properties, which stay as legacy aliases.
 - The media features `grid`, `overflow-block` and `update` in `@media` and after

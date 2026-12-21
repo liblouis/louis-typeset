@@ -1,4 +1,4 @@
-warning: list.big li:last-child: unsupported declaration list-style-type: disc
+warning: list.big li:last-child: unsupported declaration list-style-type: lower-greek
 doc
   list.alpha {display: block; counter-reset: list-item 0}
     li {display: list-item}
@@ -42,3 +42,13 @@ doc
     li {display: list-item}
       li::marker "0. "
       "l"
+  list.symbols {display: block; counter-reset: list-item 0}
+    li {display: list-item}
+      li::marker "• "
+      "m"
+    li {display: list-item}
+      li::marker "◦ "
+      "n"
+    li {display: list-item}
+      li::marker "▪ "
+      "o"

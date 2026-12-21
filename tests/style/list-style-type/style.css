@@ -1,7 +1,8 @@
 /* list-style-type is inherited; a counter style gives the counter in that style
    and ". ", a string is the marker, none gives no marker; out of a style's range
    it is decimal; counter() and counters() take the same styles; content on
-   ::marker wins; an unknown style drops the declaration */
+   ::marker wins; disc, circle and square give their symbol and a space; an
+   unknown style drops the declaration */
 list { display: block; counter-reset: list-item }
 li { display: list-item }
 list.alpha { list-style-type: upper-alpha }
@@ -12,6 +13,9 @@ list.roman li:last-child { list-style-type: upper-roman; counter-increment: list
 list.string { list-style-type: "-- " }
 li.none { list-style-type: none }
 list.big { list-style-type: lower-alpha; counter-reset: list-item 25 }
-list.big li:last-child { list-style-type: disc }
+list.big li:last-child { list-style-type: lower-greek }
+list.symbols li { list-style-type: disc }
+list.symbols li + li { list-style-type: circle }
+list.symbols li + li + li { list-style-type: square }
 list.big li:first-child::after { content: counter(list-item, upper-roman) }
 list.zero { list-style-type: lower-roman; counter-reset: list-item -1 }

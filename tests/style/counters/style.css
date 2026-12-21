@@ -11,5 +11,5 @@ pagenum { display: none; counter-increment: section 5 }
 ol { counter-reset: item }
 li { counter-increment: item 10 }
 li::before { content: counter(item) " " counter(nothing) }
-ol::after { content: counter(item, disc) }
+ol::after { content: counter(item, lower-greek) }
 ol::after { content: "/" counter(item) }
