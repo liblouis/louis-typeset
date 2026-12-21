@@ -54,12 +54,15 @@ fn escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::css::Layout;
+    use crate::style::Stylesheet;
 
     #[test]
     fn two_pages() {
-        let (stylesheet, _) = crate::style::Stylesheet::parse(
+        let (stylesheet, _) = Stylesheet::parse(
             "@page { size: 3 2 }",
             std::path::Path::new(""),
+            Layout::Paged,
             &mut |_| Err(String::new()),
         );
         let page = stylesheet.page();

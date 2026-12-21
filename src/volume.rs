@@ -391,10 +391,15 @@ fn split(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::css::Layout;
 
     /// The volumes of the `@volume` rules in `css`.
     fn parse(css: &str) -> Volumes {
-        let rules = crate::css::parse(css, std::path::Path::new(""), &mut |_| Err(String::new())).1;
+        let layout = Layout::Paged;
+        let rules = crate::css::parse(css, std::path::Path::new(""), layout, &mut |_| {
+            Err(String::new())
+        })
+        .1;
         let (volumes, warnings) = Volumes::from_rules(&rules);
         assert!(warnings.is_empty(), "{warnings:?}");
         volumes

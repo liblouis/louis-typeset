@@ -1,0 +1,15 @@
+warning: line 9: a word longer than the line is cut
+warning: target-counter() of #h_1: a continuous layout has no pages, left out
+warning: target-counter() of #h_2: a continuous layout has no pages, left out
+ONE.........|
+TWO.........|
+|
+ONE|
+A|
+B|
+|
+TWO|
+ABCDEFGHIJKL|
+MNOP|
+END OF #A OF|
+#A|

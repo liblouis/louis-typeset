@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use xmloxide::Document;
 
+use crate::css::Layout;
 use crate::style::{Styles, Stylesheet};
 
 /// A fixture's `fixture.toml`; without one, the defaults.
@@ -27,6 +28,10 @@ use crate::style::{Styles, Stylesheet};
 pub struct Settings {
     /// As `--duplex`: double-sided.
     pub duplex: bool,
+    /// As `--layout`: `"paged"` or `"continuous"`.
+    pub layout: Layout,
+    /// As `--cells-per-line`, for a continuous layout: 40 if not given.
+    pub cells_per_line: Option<u16>,
     /// Why `expected.txt` is not met yet, such as an issue.
     pub known_failure: Option<String>,
 }
@@ -59,14 +64,18 @@ pub fn run(root: &str, stage: impl Fn(&Path, &Document, &Styles, &Settings) -> S
                 Ok(html) => crate::dom::parse_html(&html),
                 Err(_) => crate::dom::parse(&read("input.xml").unwrap()).unwrap(),
             };
-            let (stylesheet, mut warnings) =
-                Stylesheet::parse(&css, Path::new("style.css"), &mut load(dir));
+            let settings = settings(dir);
+            let (stylesheet, mut warnings) = Stylesheet::parse(
+                &css,
+                Path::new("style.css"),
+                settings.layout,
+                &mut load(dir),
+            );
             let (document, contents_warnings) =
                 crate::contents::generate(document, stylesheet.contents());
             warnings.extend(contents_warnings);
             let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
             let styles = Styles::compute(&document, &stylesheet);
-            let settings = settings(dir);
             let actual = warnings + &stage(dir, &document, &styles, &settings);
             let same = read("expected.txt").is_ok_and(|expected| expected == actual);
             (dir, actual, same, settings.known_failure.is_some())

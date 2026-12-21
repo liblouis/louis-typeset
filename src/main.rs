@@ -18,6 +18,7 @@ mod volume;
 use std::process::ExitCode;
 
 use clap::Parser;
+use css::Layout;
 use louis::{BrailleEncoding, Direction, Translator};
 use style::{Styles, Stylesheet};
 
@@ -48,6 +49,12 @@ struct Args {
     /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
     #[arg(long)]
     duplex: bool,
+    /// How the braille is laid out: on pages, or as one stream of lines
+    #[arg(long, value_enum, default_value_t = Layout::Paged)]
+    layout: Layout,
+    /// Cells per line of the continuous layout, as many as the display has [default: 40]
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    cells_per_line: Option<u16>,
     /// List on standard error the elements no rule of the stylesheet matches, by name,
     /// the rules that match no element or have no declarations, and the declarations
     /// that have no effect, to see what a stylesheet does not cover yet and which of
@@ -77,17 +84,47 @@ enum Format {
     Unicode,
 }
 
+/// The cells per line of a continuous layout if not given.
+const CELLS_PER_LINE: u16 = 40;
+
+/// Options that go only with the other layout, or a format it cannot have.
+fn check(args: &Args, format: Format) -> Result<(), String> {
+    match args.layout {
+        Layout::Paged if args.cells_per_line.is_some() => {
+            Err("--cells-per-line goes only with --layout continuous".to_string())
+        }
+        Layout::Continuous if args.duplex => {
+            Err("--duplex goes only with --layout paged".to_string())
+        }
+        Layout::Continuous if matches!(format, Format::Pef) => {
+            Err("PEF has pages: use --layout paged, or BRF or Unicode braille".to_string())
+        }
+        _ => Ok(()),
+    }
+}
+
 fn run(args: &Args) -> Result<(), String> {
     let read = |path: &str| std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"));
+    let extension = args
+        .output
+        .as_deref()
+        .and_then(|path| std::path::Path::new(path).extension())
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
+    let format = args.output_format.unwrap_or(match extension.as_deref() {
+        Some("pef") => Format::Pef,
+        Some("brf") => Format::Brf,
+        _ => Format::Unicode,
+    });
+    check(args, format)?;
 
     let translator = Translator::new(&args.table, Direction::Forward)
         .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
 
     let css = read(&args.css)?;
-    let (stylesheet, warnings) =
-        Stylesheet::parse(&css, std::path::Path::new(&args.css), &mut |path| {
-            std::fs::read_to_string(path).map_err(|e| e.to_string())
-        });
+    let css_path = std::path::Path::new(&args.css);
+    let (stylesheet, warnings) = Stylesheet::parse(&css, css_path, args.layout, &mut |path| {
+        std::fs::read_to_string(path).map_err(|e| e.to_string())
+    });
     let page = &stylesheet.page().clone().with_duplex(args.duplex);
     for warning in warnings {
         eprintln!("{}: {warning}", args.css);
@@ -129,27 +166,29 @@ fn run(args: &Args) -> Result<(), String> {
             eprintln!("{}: {warning}", args.css);
         }
     }
-    let (pages, warnings) =
-        page::typeset(&document, &styles, &stylesheet, &translator, args.duplex);
+    // A continuous layout is one volume of one page with no end.
+    let (pages, warnings) = match args.layout {
+        Layout::Paged => page::typeset(&document, &styles, &stylesheet, &translator, args.duplex),
+        Layout::Continuous => {
+            let cells_per_line = args.cells_per_line.unwrap_or(CELLS_PER_LINE).into();
+            let (lines, warnings) =
+                page::continuous(&document, &styles, &stylesheet, &translator, cells_per_line);
+            (vec![vec![lines]], warnings)
+        }
+    };
     for warning in contents_warnings.into_iter().chain(warnings) {
         eprintln!("{name}: {warning}");
     }
-    let extension = args
-        .output
-        .as_deref()
-        .and_then(|path| std::path::Path::new(path).extension())
-        .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
-    let format = args.output_format.unwrap_or(match extension.as_deref() {
-        Some("pef") => Format::Pef,
-        Some("brf") => Format::Brf,
-        _ => Format::Unicode,
-    });
     let output = match format {
         Format::Unicode => page::dump(&pages),
         Format::Brf => {
             let encoding = BrailleEncoding::new(&args.braille_encoding)
                 .map_err(|e| format!("{}: {e}", args.braille_encoding))?;
-            let (brf, undefined) = brf::brf(&pages, args.duplex, &encoding.encoder());
+            let encoder = encoding.encoder();
+            let (brf, undefined) = match args.layout {
+                Layout::Paged => brf::brf(&pages, args.duplex, &encoder),
+                Layout::Continuous => brf::continuous(&pages.concat().concat(), &encoder),
+            };
             if undefined > 0 {
                 eprintln!(
                     "{}: {undefined} cells not in {}, left as Unicode braille",

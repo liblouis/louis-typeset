@@ -98,6 +98,12 @@ input ────xmloxide───▶ Document ────┘                 
 9. **Output**: `pef.rs` writes PEF, one `<volume>` per volume; `brf.rs` writes BRF in a
    braille encoding with louis-rs's `Encoder`; `page::dump` writes Unicode braille text.
 
+With `--layout continuous`, `page::continuous` takes the place of steps 6 to 8: the
+flows of `@begin`, the body and the flows of `@end` are translated and flowed, in
+lines of `--cells-per-line` cells, and joined into one stream, with no pages, no
+fixpoint and no volumes. The stylesheet is parsed for that layout, so that its
+media queries see `overflow-block: scroll`.
+
 ## Concepts
 
 **`Stylesheet`, `Style`, `Styles`.** The parsed stylesheet: style rules with typed

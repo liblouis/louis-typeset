@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- `--layout continuous`, for a braille display or notetaker: one continuous stream
+  of lines of `--cells-per-line` cells (40 by default), without pages or volumes, as
+  BRF or Unicode braille with no form feeds. Media queries see
+  `overflow-block: scroll`, so one stylesheet can hold the rules of both layouts;
+  `@page`, page breaks and volume breaks have no effect, and a page reference is left
+  out, with a warning (#3).
 - `--coverage` also lists the rules with no declarations that match elements, such
   as a placeholder `a {}`, whose elements count as matched although the rule gives
   them nothing.

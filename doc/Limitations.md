@@ -57,8 +57,8 @@ Not supported yet, of W3C CSS:
   (`:nth()`); running elements; footnotes.
 - **Media:** the size features (`width`, `height`, `aspect-ratio`, `orientation`,
   with `min-`/`max-` and the range syntax, such as `(width >= 40)`, in cells as
-  other lengths are), which wait for where the width comes from without pages
-  (#3). The other media features (colour, pointer, user preferences ...) have no
+  other lengths are); `overflow-block` tells the two layouts apart. The other media
+  features (colour, pointer, user preferences ...) have no
   braille meaning, so they are left out; a query with one is dropped with a
   warning.
 - **Boxes:** `padding-top` at the top of a page that does not follow a forced page

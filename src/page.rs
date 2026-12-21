@@ -48,7 +48,7 @@
 //! are dropped after a page that ended without a forced break, and kept after one, as
 //! CSS keeps margins at forced breaks only.
 
-use crate::boxes::Block;
+use crate::boxes::{Block, Inline};
 use crate::css::{Declaration, PageRule};
 use crate::flow::{BLANK, Line, Mark, flow, rebreak};
 use crate::style::{PageBreak, Reference, Styles, Stylesheet, VolumeBreak};
@@ -57,7 +57,7 @@ use crate::volume::{Area, Start};
 use xmloxide::{Document, NodeId};
 
 use louis::Translator;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What layout found out: the number of the page each target is on, by id, and the
 /// page each element in a named flow would be on.
@@ -720,6 +720,79 @@ pub fn typeset(
     (volumes, warnings)
 }
 
+/// The document laid out as one stream of lines of `cells_per_line` cells, for a
+/// braille display or notetaker, with the warnings: the flows of `@begin` of the one
+/// volume, the body, then the flows of `@end`. Without pages, `@page` and page and
+/// volume breaks have no effect, as CSS has it for continuous media, and a page
+/// reference is left out, with a warning.
+pub fn continuous(
+    document: &Document,
+    styles: &Styles,
+    stylesheet: &Stylesheet,
+    translator: &Translator,
+    cells_per_line: usize,
+) -> (Vec<String>, Vec<String>) {
+    let width = |_: Option<&str>| cells_per_line;
+    let hyphen: Vec<char> = translator.translate("-").chars().collect();
+    let number = |reference: &Reference| match reference {
+        Reference::Page(_) => None,
+        Reference::Volume | Reference::Volumes => Some(1),
+    };
+    let volumes = stylesheet.volumes();
+    // An area's flows, of all elements, since all are in the one volume.
+    let flows = |area: Area| -> Vec<Block> {
+        let all = |_| true;
+        let in_volume = |_: &str| true;
+        let flows = area.flows().iter();
+        flows
+            .map(|flow| Block::build_flow(document, styles, &flow.name, &all, &in_volume))
+            .collect()
+    };
+    let blocks: Vec<Block> = flows(volumes.begin(0, 1))
+        .into_iter()
+        .chain([Block::build(document, styles)])
+        .chain(flows(volumes.end(0, 1)))
+        .collect();
+    // The targets of the page references, which translation leaves out.
+    let unnumbered: BTreeSet<&str> = blocks
+        .iter()
+        .flat_map(Block::runs)
+        .flatten()
+        .filter_map(|inline| match inline {
+            Inline::Reference(_, Reference::Page(id), _) => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut warnings: Vec<String> = styles
+        .missing_targets()
+        .iter()
+        .map(|id| format!("reference: no element with id {id}"))
+        .collect();
+    let mut lines = Vec::new();
+    for block in &blocks {
+        let (braille, translation_warnings) =
+            translate(document, block, styles, translator, &number);
+        for warning in translation_warnings {
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }
+        for line in flow(&braille, styles, &width, &hyphen) {
+            if let Line::Text { cells, marks, .. } = line {
+                if marks.iter().any(|mark| matches!(mark, Mark::Cut)) {
+                    let row = lines.len() + 1;
+                    warnings.push(format!("line {row}: a word longer than the line is cut"));
+                }
+                lines.push(cells);
+            }
+        }
+    }
+    warnings.extend(unnumbered.into_iter().map(|id| {
+        format!("target-counter() of #{id}: a continuous layout has no pages, left out")
+    }));
+    (lines, warnings)
+}
+
 /// The text of `margin_box` on page `i`, counted from 0, with `body` on it, the named
 /// strings having the values `entry` gives when the page starts, translated by
 /// `translate`, and the volume of the page and the count of volumes as `volume` says.
@@ -989,24 +1062,37 @@ pub fn dump(volumes: &[Volume]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::css::Layout;
+    use crate::fixtures;
     use louis::{Direction, Translator};
 
     /// Each page after a `--- page` line, in braille ASCII
     /// with each line ending in `|`. Each fixture also holds `table.utb`.
     #[test]
     fn fixtures() {
-        crate::fixtures::run("tests/page", |dir, document, styles, settings| {
+        fixtures::run("tests/page", |dir, document, styles, settings| {
             let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
-            let (stylesheet, _) = crate::style::Stylesheet::parse(
+            let (stylesheet, _) = Stylesheet::parse(
                 &read("style.css"),
                 std::path::Path::new("style.css"),
-                &mut crate::fixtures::load(dir),
+                settings.layout,
+                &mut fixtures::load(dir),
             );
             let translator =
                 Translator::from_table_source(&read("table.utb"), Direction::Forward).unwrap();
+            let show = |warnings: Vec<String>| -> String {
+                warnings.iter().map(|w| format!("warning: {w}\n")).collect()
+            };
+            if settings.layout == Layout::Continuous {
+                let cells_per_line = settings.cells_per_line.unwrap_or(40).into();
+                let (lines, warnings) =
+                    continuous(document, styles, &stylesheet, &translator, cells_per_line);
+                let lines: String = lines.iter().map(|line| format!("{line}\n")).collect();
+                return show(warnings) + &fixtures::ascii(&lines);
+            }
             let (volumes, warnings) =
                 typeset(document, styles, &stylesheet, &translator, settings.duplex);
-            let warnings: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
+            let warnings = show(warnings);
             // Volumes are shown only if there is more than one.
             let volume = |k: usize| match volumes.len() {
                 1 => String::new(),
@@ -1018,7 +1104,7 @@ mod tests {
                 .flat_map(|(k, pages)| {
                     let pages = pages.iter().map(|lines| {
                         let lines: String = lines.iter().map(|line| format!("{line}\n")).collect();
-                        "--- page\n".to_string() + &crate::fixtures::ascii(&lines)
+                        "--- page\n".to_string() + &fixtures::ascii(&lines)
                     });
                     std::iter::once(volume(k)).chain(pages)
                 })

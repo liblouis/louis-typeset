@@ -54,7 +54,7 @@ use selectors::parser::Selector;
 use xmloxide::{Document, NodeId};
 
 use crate::contents::{self, Contents};
-use crate::css::{self, Impl, PseudoElement};
+use crate::css::{self, Impl, Layout, PseudoElement};
 use crate::dom;
 use crate::page::Page;
 use crate::volume::Volumes;
@@ -1243,10 +1243,16 @@ pub struct Stylesheet {
 }
 
 impl Stylesheet {
-    /// Parse `css`, read from `path`, with the sheets it imports, which `load` reads;
-    /// with a warning for everything that is dropped.
-    pub fn parse(css: &str, path: &Path, load: &mut css::Load) -> (Stylesheet, Vec<String>) {
-        let (style_rules, page_rules, mut warnings) = css::parse(css, path, load);
+    /// Parse `css`, read from `path`, with the sheets it imports, which `load` reads,
+    /// its media queries evaluated for `layout`; with a warning for everything that is
+    /// dropped.
+    pub fn parse(
+        css: &str,
+        path: &Path,
+        layout: Layout,
+        load: &mut css::Load,
+    ) -> (Stylesheet, Vec<String>) {
+        let (style_rules, page_rules, mut warnings) = css::parse(css, path, layout, load);
         let mut rules = Vec::new();
         for rule in style_rules {
             let declarations: Vec<_> = rule
@@ -1939,9 +1945,11 @@ mod tests {
         )
         .unwrap();
         let stylesheet = |css: &str| {
-            let (stylesheet, _) = Stylesheet::parse(css, Path::new("style.css"), &mut |_| {
-                Err("no imports".to_string())
-            });
+            let layout = Layout::Paged;
+            let (stylesheet, _) =
+                Stylesheet::parse(css, Path::new("style.css"), layout, &mut |_| {
+                    Err("no imports".to_string())
+                });
             stylesheet
         };
         let unmatched = |css: &str| {

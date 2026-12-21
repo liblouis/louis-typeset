@@ -22,6 +22,7 @@ Running the binary on a real book needs liblouis tables on `LOUIS_TABLE_PATH`
 `table.utb`:
 
     louis-typeset --table de-g2.ctb --css css/book.css -o book.pef book.xml   # or -O pef|brf|unicode, --duplex
+    louis-typeset --layout continuous --cells-per-line 40 --table de-g2.ctb --css css/book.css -O brf book.xml
 
 ## Tests
 
@@ -33,9 +34,9 @@ warnings (`warning: ...`) then the stage's dump, with braille as braille ASCII a
 line ending in `|` (`fixtures::ascii`). A differing fixture writes `actual.txt` next to
 `expected.txt` (git-ignored) and the test names all failures. To add a case, add a
 fixture directory and bless it. A fixture may hold a `fixture.toml`: the command
-line's options it runs with, named without the dashes (only `duplex = true` so far),
-and `known-failure = "..."`, saying why its hand-written `expected.txt` is not met
-yet: `BLESS` leaves it alone, and the test fails once it passes, so the marker gets
+line's options it runs with, named without the dashes (`duplex = true`,
+`layout = "continuous"`, `cells-per-line = 20`), and `known-failure = "..."`, saying
+why its hand-written `expected.txt` is not met yet: `BLESS` leaves it alone, and the test fails once it passes, so the marker gets
 removed. The harness is `src/fixtures.rs`.
 
 ## Architecture
@@ -48,7 +49,8 @@ content, named strings, targets) → `boxes.rs` (`Block::build`: box tree of blo
 of inline segments) → `translate.rs` (one louis-rs call per run, split back to segments)
 → `flow.rs` (lines) → `page.rs` (`paginate`, and `typeset` which drives everything) →
 `volume.rs` (split into volumes, per-volume `@begin`/`@end` flows) → `pef.rs` / `brf.rs`
-/ `page::dump`.
+/ `page::dump`. `--layout continuous` replaces pagination and volumes with
+`page::continuous`, one stream of lines.
 
 Rules that span modules:
 

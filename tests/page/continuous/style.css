@@ -1,0 +1,21 @@
+/* a continuous layout, as --layout continuous --cells-per-line 12 gives: one stream
+   of lines with no pages or volumes. The rules for paged braille drop out of the
+   media queries, and so do @page and its margin boxes, page breaks and the volume's
+   length; @begin's contents list comes before the body and @end's flow after it,
+   each once. A page reference is left out, with a warning, and so the leader runs
+   to the end of the line; a word longer than the line is cut, with a warning */
+@-louis-contents toc { headings: h }
+@page { size: 12 4; margin-top: 1; @top-right { content: counter(page) } }
+@volume { max-length: 3; @begin { content: flow(contents) } @end { content: flow(back) } }
+#toc { flow: contents }
+end { flow: back }
+ol, li, h, p, end { display: block }
+a::after { content: leader(".") target-counter(attr(href), page) }
+end::after { content: " " counter(volume) " of " counter(volumes) }
+h { break-before: page }
+@media (overflow-block: paged) {
+  p { margin-top: 3 }
+}
+@media (overflow-block: scroll) {
+  h { margin-top: 1 }
+}

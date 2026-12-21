@@ -135,35 +135,87 @@ pub struct Namespaces {
 /// Reads a stylesheet that `@import` names, by its path.
 pub type Load<'a> = dyn FnMut(&Path) -> Result<String, String> + 'a;
 
-/// The rules of `css`, read from `path`, in source order, each `@import` replaced by
-/// the rules of the sheet it names, which `load` reads; with a warning for each part
-/// that cannot be parsed and is dropped.
+/// How the braille is laid out, which media queries ask about: always a grid of cells
+/// that does not change once laid out. The command line's `--layout`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "lowercase"))]
+pub enum Layout {
+    /// On pages, as `@page` says
+    #[default]
+    Paged,
+    /// One continuous stream of lines, without pages or volumes, for a braille display
+    /// or notetaker
+    Continuous,
+}
+
+impl Layout {
+    /// Whether the layout has the media feature `name`, with `value` if given; `None`
+    /// for a feature or value it does not know. Without a value a feature holds unless
+    /// its value is `0` or `none`.
+    fn has(self, name: &str, value: Option<&str>) -> Option<bool> {
+        let overflow = match self {
+            Layout::Paged => "paged",
+            Layout::Continuous => "scroll",
+        };
+        let (actual, values): (&str, &[&str]) = match name {
+            "grid" => ("1", &["0", "1"]),
+            "overflow-block" => (overflow, &["none", "scroll", "paged"]),
+            "update" => ("none", &["none", "slow", "fast"]),
+            _ => return None,
+        };
+        match value {
+            None => Some(!["0", "none"].contains(&actual)),
+            Some(value) if values.contains(&value) => Some(value == actual),
+            Some(_) => None,
+        }
+    }
+}
+
+/// The rules of `css` for `layout`, read from `path`, in source order, each `@import`
+/// replaced by the rules of the sheet it names, which `load` reads; with a warning for
+/// each part that cannot be parsed and is dropped.
 pub fn parse(
     css: &str,
     path: &Path,
+    layout: Layout,
     load: &mut Load,
 ) -> (Vec<StyleRule>, Vec<PageRule>, Vec<String>) {
     let mut sheet = (Vec::new(), Vec::new(), Vec::new());
-    parse_sheet(css, &normalize(path), "", load, &mut vec![], &mut sheet);
+    let source = Source {
+        path: &normalize(path),
+        prefix: "",
+        layout,
+    };
+    parse_sheet(css, &source, load, &mut vec![], &mut sheet);
     sheet
 }
 
-/// Parse `css` into `sheet`, its warnings prefixed with `prefix`; `importing` are the
-/// sheets that import it, to stop at cycles.
+/// Where a sheet being parsed comes from: its path, the prefix of its warnings, and the
+/// layout its media queries are evaluated for.
+struct Source<'a> {
+    path: &'a Path,
+    prefix: &'a str,
+    layout: Layout,
+}
+
+/// Parse `css`, from `source`, into `sheet`; `importing` are the sheets that import
+/// it, to stop at cycles.
 fn parse_sheet(
     css: &str,
-    path: &Path,
-    prefix: &str,
+    source: &Source,
     load: &mut Load,
     importing: &mut Vec<PathBuf>,
     sheet: &mut (Vec<StyleRule>, Vec<PageRule>, Vec<String>),
 ) {
     let mut input = Parser::new(css);
-    let mut top = TopLevel::default();
+    let mut top = TopLevel {
+        layout: source.layout,
+        ..TopLevel::default()
+    };
     let rules: Vec<_> = StyleSheetParser::new(&mut input, &mut top)
         .map(|rule| rule.map_err(cannot_parse))
         .collect();
-    take_rules(rules, path, prefix, load, importing, sheet);
+    take_rules(rules, source, load, importing, sheet);
 }
 
 /// The warning for a rule that cannot be parsed, from its source and location.
@@ -174,18 +226,18 @@ fn cannot_parse((_, source, location): (Error, &str, SourceLocation)) -> String 
 /// Take `rules` of the sheet at `path` into `sheet`, as [`parse_sheet`] says.
 fn take_rules(
     rules: Vec<Result<Rule, String>>,
-    path: &Path,
-    prefix: &str,
+    source: &Source,
     load: &mut Load,
     importing: &mut Vec<PathBuf>,
     sheet: &mut (Vec<StyleRule>, Vec<PageRule>, Vec<String>),
 ) {
+    let (path, prefix) = (source.path, source.prefix);
     for rule in rules {
         let warnings = &mut sheet.2;
         match rule {
             Ok(Rule::Namespace | Rule::Skipped) => {}
             Ok(Rule::Unsupported(warning)) => warnings.push(format!("{prefix}{warning}")),
-            Ok(Rule::Media(rules)) => take_rules(rules, path, prefix, load, importing, sheet),
+            Ok(Rule::Media(rules)) => take_rules(rules, source, load, importing, sheet),
             Ok(Rule::Import(url)) => {
                 let target = normalize(&path.parent().unwrap_or(Path::new("")).join(&url));
                 if target == path || importing.contains(&target) {
@@ -196,7 +248,12 @@ fn take_rules(
                     Ok(text) => {
                         importing.push(path.to_path_buf());
                         let prefix = format!("{}: ", target.display());
-                        parse_sheet(&text, &target, &prefix, load, importing, sheet);
+                        let imported = Source {
+                            path: &target,
+                            prefix: &prefix,
+                            layout: source.layout,
+                        };
+                        parse_sheet(&text, &imported, load, importing, sheet);
                         importing.pop();
                     }
                     Err(e) => warnings.push(format!("{prefix}@import {url}: {e}")),
@@ -255,10 +312,10 @@ enum Rule {
     Unsupported(String),
 }
 
-/// Whether the media query list `media` holds for paged braille, as Media Queries 4
+/// Whether the media query list `media` holds for `layout`, as Media Queries 4
 /// evaluates it: of the media types only `all` matches, and of the media features
-/// those `paged_braille_has` knows. `Err` names what is not supported.
-fn for_paged_braille(media: &str) -> Result<bool, String> {
+/// those [`Layout::has`] knows. `Err` names what is not supported.
+fn for_layout(media: &str, layout: Layout) -> Result<bool, String> {
     if media.trim().is_empty() {
         return Ok(true);
     }
@@ -273,6 +330,7 @@ fn for_paged_braille(media: &str) -> Result<bool, String> {
         let mut query = Query {
             tokens: &tokens,
             next: 0,
+            layout,
         };
         let holds = query.query()?;
         if query.next < tokens.len() {
@@ -287,6 +345,7 @@ fn for_paged_braille(media: &str) -> Result<bool, String> {
 struct Query<'t> {
     tokens: &'t [&'t str],
     next: usize,
+    layout: Layout,
 }
 
 impl<'t> Query<'t> {
@@ -363,7 +422,8 @@ impl<'t> Query<'t> {
                     true => Some(self.word()?),
                     false => None,
                 };
-                paged_braille_has(&name, value.as_deref()).ok_or_else(|| match &value {
+                let has = self.layout.has(&name, value.as_deref());
+                has.ok_or_else(|| match &value {
                     Some(value) => format!("media feature ({name}: {value}) is not supported"),
                     None => format!("media feature ({name}) is not supported"),
                 })?
@@ -373,24 +433,6 @@ impl<'t> Query<'t> {
             true => Ok(holds),
             false => Err(format!("cannot parse {}", self.tokens.join(" "))),
         }
-    }
-}
-
-/// Whether paged braille, a grid of braille cells on pages that do not change, has the
-/// media feature `name`, with `value` if given; `None` for a feature
-/// or value it does not know. Without a value a feature holds unless its value is
-/// `0` or `none`.
-fn paged_braille_has(name: &str, value: Option<&str>) -> Option<bool> {
-    let (actual, values): (&str, &[&str]) = match name {
-        "grid" => ("1", &["0", "1"]),
-        "overflow-block" => ("paged", &["none", "scroll", "paged"]),
-        "update" => ("none", &["none", "slow", "fast"]),
-        _ => return None,
-    };
-    match value {
-        None => Some(!["0", "none"].contains(&actual)),
-        Some(value) if values.contains(&value) => Some(value == actual),
-        Some(_) => None,
     }
 }
 
@@ -416,10 +458,10 @@ fn deprecated(rule: &str, media: &str) -> Vec<String> {
     .collect()
 }
 
-/// The rule an `@media` or `@import` with `media` becomes: `rule` if it applies, with
-/// a warning for each deprecated media type it names.
-fn for_media(name: &str, media: &str, rule: Rule) -> Rule {
-    let applied = match for_paged_braille(media) {
+/// The rule an `@media` or `@import` with `media` becomes for `layout`: `rule` if it
+/// applies, with a warning for each deprecated media type it names.
+fn for_media(name: &str, media: &str, layout: Layout, rule: Rule) -> Rule {
+    let applied = match for_layout(media, layout) {
         Ok(true) => rule,
         Ok(false) => Rule::Skipped,
         Err(reason) => Rule::Unsupported(format!("@{name} {media}: {reason}")),
@@ -438,6 +480,8 @@ type Error = ParseError<SelectorParseErrorKind>;
 /// that comes later is invalid, and reported as a rule that cannot be parsed.
 #[derive(Default)]
 struct TopLevel {
+    /// The layout media queries are evaluated for.
+    layout: Layout,
     namespaces: Namespaces,
     /// Whether an `@namespace` has come.
     namespace_rules: bool,
@@ -530,7 +574,7 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             let rules: Vec<_> = StyleSheetParser::new(input, self)
                 .map(|rule| rule.map_err(cannot_parse))
                 .collect();
-            return Ok(for_media(&name, &prelude, Rule::Media(rules)));
+            return Ok(for_media(&name, &prelude, self.layout, Rule::Media(rules)));
         }
         let (declarations, at_rules) = body(input);
         Ok(Rule::Page(PageRule {
@@ -551,7 +595,8 @@ impl<'i> AtRuleParser<'i> for TopLevel {
             "import" if self.other_rules || self.namespace_rules => Err(()),
             "import" => {
                 let (url, media) = prelude.split_once('\n').ok_or(())?;
-                Ok(for_media("import", media, Rule::Import(url.to_string())))
+                let import = Rule::Import(url.to_string());
+                Ok(for_media("import", media, self.layout, import))
             }
             "namespace" if self.other_rules => Err(()),
             "namespace" => {

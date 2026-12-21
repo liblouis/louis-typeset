@@ -68,6 +68,17 @@ The input is a file, or standard input if it is `-` or left out.
   characters stand for the cells, `en-us-brf.dis` (braille ASCII) by default; a
   cell it has no character for stays Unicode braille, with a warning
 - `--duplex`: double-sided; odd pages are right pages
+- `--layout`: how the braille is laid out:
+  - `paged` (the default): on pages, as `@page` says, split into volumes as
+    `@volume` says
+  - `continuous`: one continuous stream of lines, without pages or volumes, for a
+    braille display or notetaker. `@page`, page breaks and volume breaks have no
+    effect, as CSS has it for continuous media; `@volume`'s `@begin` and `@end`
+    come before and after the body, once; `target-counter(…, page)` is left out,
+    with a warning. The output is BRF or Unicode braille with no form feeds; PEF has
+    pages, so it cannot be continuous
+- `--cells-per-line`: for `--layout continuous`, the cells per line, as many as the
+  display has, 40 by default; paged, the width comes from `@page`
 - `--coverage`: list on standard error, to see what a stylesheet does not cover yet
   and which of its selectors are mistaken:
   - by name and with their number, the elements that no rule of the stylesheet
@@ -139,8 +150,10 @@ Selectors Level 4 that need no document state.
 - **Media:** as Media Queries 4 has it, for `@media` and a media list after
   `@import`: of the media types only `all` matches, and `braille` and `embossed`
   are deprecated, match nothing and are reported. The output has the media features
-  `grid`, `overflow-block: paged` and `update: none`, so
-  `@media (grid) and (overflow-block: paged)` holds the rules for paged braille.
+  `grid`, `overflow-block` and `update: none`: `overflow-block` is `paged` with
+  `--layout paged` and `scroll` with `--layout continuous`, so one stylesheet holds
+  the rules of each in `@media (overflow-block: paged)` and
+  `@media (overflow-block: scroll)`.
   A query is a media type, with `only` or `not` before it and conditions after
   `and`, or conditions alone: features in parentheses joined by `and` or by `or`,
   `not` before one. A query with another feature, such as `(width: 40)`, is
