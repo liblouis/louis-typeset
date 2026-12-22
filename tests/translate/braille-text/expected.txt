@@ -2,10 +2,10 @@ warning: .bad: unsupported declaration text-transform: italic none
 warning: span.braille: text-transform: none: text that is not braille is translated
 doc
   p
-    "⠺⠕" span.braille"⠗⠙⠀⠿" "⠀⠸"
+    "⠺⠕⠗⠙⠀⠿⠀⠸"
   p.braille
-    "⠁⠀" span"⠃" "⠀" span.auto"⠸" "⠀" em"⠨⠁⠨⠨"
+    "⠁⠀⠃⠀⠸⠀⠨⠁⠨⠨"
   p
-    span.braille"⠗⠙"
+    "⠗⠙"
   p.bad
     "⠸"

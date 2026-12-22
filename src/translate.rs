@@ -1,6 +1,5 @@
 //! Translation: each run of segments into braille, with one call to the translator, so
-//! that contractions span element boundaries; then the braille split back to the
-//! segments.
+//! that contractions span element boundaries.
 //!
 //! A segment's emphasis is the `text-transform` of its element: each keyword is an
 //! emphasis class of the table. A class the table does not declare gives a warning and
@@ -12,10 +11,6 @@
 //! kept cell for cell, white space as blank cells, and ends the text a rule may
 //! translate on either side. If it has a character that is neither braille nor white
 //! space, it is translated after all, with a warning.
-//!
-//! The braille of a segment starts where its first character's translation starts.
-//! When one rule translates characters of several segments, such as a contraction of
-//! `wo` + `rd`, its braille goes to the last of them; the others get none.
 //!
 //! A line may break at a space of the text, unless a rule translates it together with
 //! a neighbouring character: its braille is then not a word gap. A forced line break
@@ -49,7 +44,6 @@ use louis::{EmphasisSpan, TranslationOptions, Translator};
 use xmloxide::{Document, NodeId};
 
 use crate::boxes::{Block, Inline, Run};
-use crate::css::PseudoElement;
 use crate::style::{Hyphens, Reference, Styles, label};
 
 /// The placeholder cell of the first leader of a run, in a private use plane.
@@ -79,14 +73,10 @@ pub struct Word<'b> {
     pub forced: bool,
 }
 
-/// A translated run: its braille, and which part of it each segment's text became.
+/// A translated run: its braille, and the positions in it that layout needs.
 #[derive(Clone)]
 pub struct Braille {
     braille: Vec<char>,
-    /// Per segment, a range of `braille`. The ranges follow each other and cover all
-    /// of it. Only the tests read it so far; page references will.
-    #[cfg_attr(not(test), allow(dead_code))]
-    segments: Vec<(NodeId, Option<PseudoElement>, Range<usize>)>,
     /// The braille of the spaces a line may break at, in order, and whether it must.
     breaks: Vec<(Range<usize>, bool)>,
     /// The positions in `braille` where a word may be hyphenated, in order.
@@ -102,14 +92,6 @@ pub struct Braille {
 }
 
 impl Braille {
-    /// Each segment's element and its braille.
-    #[cfg(test)]
-    pub fn segments(&self) -> impl Iterator<Item = (NodeId, Option<PseudoElement>, &[char])> {
-        self.segments
-            .iter()
-            .map(|(node, pseudo, range)| (*node, *pseudo, &self.braille[range.clone()]))
-    }
-
     pub fn anchors(&self) -> &[(usize, NodeId)] {
         &self.anchors
     }
@@ -347,7 +329,8 @@ fn translate_run(
 ) -> Braille {
     let segments: Vec<_> = run.iter().filter_map(Inline::segment).collect();
     let mut text = String::new();
-    let mut starts = Vec::with_capacity(segments.len());
+    // How many segments have come.
+    let mut begun: usize = 0;
     let mut spans = Vec::new();
     // Per character of `text`, the index of its segment.
     let mut owners = Vec::new();
@@ -382,11 +365,12 @@ fn translate_run(
             Inline::Break => {
                 forced.insert(owners.len());
                 text.push(' ');
-                owners.push(starts.len().saturating_sub(1));
+                owners.push(begun.saturating_sub(1));
                 continue;
             }
         };
-        let k = starts.len();
+        let k = begun;
+        begun += 1;
         let style = styles.of(segment.node(), segment.pseudo());
         let start = owners.len();
         for c in segment_text.chars() {
@@ -408,18 +392,15 @@ fn translate_run(
         if matches!(inline, Inline::Text(_)) && style.untranslated() && is_braille(&segment_text) {
             kept.extend(range.clone());
         }
-        if range.is_empty() {
-            starts.push(start);
-            continue;
+        if !range.is_empty() {
+            spans.extend(
+                style
+                    .text_transform()
+                    .iter()
+                    .filter(|class| declared.contains(class.as_str()))
+                    .map(|class| (class.clone(), range.clone())),
+            );
         }
-        spans.extend(
-            style
-                .text_transform()
-                .iter()
-                .filter(|class| declared.contains(class.as_str()))
-                .map(|class| (class.clone(), range.clone())),
-        );
-        starts.push(start);
     }
     let points = hyphenation_points(&text, &soft, |i| {
         let segment = segments[owners[i]];
@@ -492,17 +473,6 @@ fn translate_run(
         })
         .collect();
 
-    // Where each segment's braille starts, never before the previous one's.
-    let mut boundaries: Vec<usize> = Vec::with_capacity(segments.len() + 1);
-    for (k, &first) in starts.iter().enumerate() {
-        let position = match k {
-            0 => 0,
-            _ => start(at(first)),
-        };
-        boundaries.push(position.max(boundaries.last().copied().unwrap_or(0)));
-    }
-    boundaries.push(braille.len());
-
     // A space's braille runs to where the next character's starts. It is a break point
     // when no rule translates the space together with a neighbour, so that both
     // neighbours start their own braille, or when it is a forced line break. Of a
@@ -563,11 +533,6 @@ fn translate_run(
         hyphens,
         anchors,
         leaders: leaders.into_iter().map(|(_, pattern)| pattern).collect(),
-        segments: segments
-            .iter()
-            .zip(boundaries.windows(2))
-            .map(|(segment, b)| (segment.node(), segment.pseudo(), b[0]..b[1]))
-            .collect(),
     }
 }
 
@@ -611,19 +576,10 @@ fn hyphenation_points<'d>(
 }
 
 #[cfg(test)]
-/// The tree, with each run as its segments' braille, each prefixed with its element
-/// when that is not the block's own.
+/// The tree, with each run as its braille.
 pub fn dump(document: &Document, block: &Block<Braille>) -> String {
-    block.dump(document, &|block, run: &Braille| {
-        let segments: Vec<_> = run
-            .segments()
-            .map(|(node, pseudo, braille)| {
-                let braille: String = braille.iter().collect();
-                crate::boxes::segment_label(document, block.node(), block.pseudo(), node, pseudo)
-                    + &format!("{braille:?}")
-            })
-            .collect();
-        segments.join(" ")
+    block.dump(document, &|_, run: &Braille| {
+        format!("{:?}", run.braille.iter().collect::<String>())
     })
 }
 

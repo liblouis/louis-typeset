@@ -46,7 +46,7 @@ and a "where does new logic go?" table. The essentials:
 
 Pipeline: `css.rs` (parse) → `style.rs` (`Styles::compute`: cascade, counters, generated
 content, named strings, targets) → `boxes.rs` (`Block::build`: box tree of blocks and runs
-of inline segments) → `translate.rs` (one louis-rs call per run, split back to segments)
+of inline segments) → `translate.rs` (one louis-rs call per run)
 → `flow.rs` (lines) → `page.rs` (`paginate`, and `typeset` which drives everything) →
 `volume.rs` (split into volumes, per-volume `@begin`/`@end` flows) → `pef.rs` / `brf.rs`
 / `page::dump`. `--layout continuous` replaces pagination and volumes with

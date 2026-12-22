@@ -10,8 +10,7 @@ It is meant as a replacement for
 [liblouisutdml](https://github.com/liblouis/liblouisutdml), configured with CSS, as
 the [DAISY Pipeline](https://daisy.github.io/pipeline/) is, instead of
 semantic-action files. Contractions work across inline
-element boundaries (`wo<em>rd</em>`): each block's text is translated in one call and
-the braille is split back to the elements.
+element boundaries (`wo<em>rd</em>`): each block's text is translated in one call.
 
 Status: an early prototype, so its options and the CSS it takes may still change.
 It typesets three sample books: a German DTBook novel in contracted braille

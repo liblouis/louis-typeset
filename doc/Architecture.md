@@ -59,8 +59,8 @@ input ────xmloxide───▶ Document ────┘                 
    flow instead. Elements that set named strings or that references point to leave an
    anchor in their run.
 4. **Translation** (`translate.rs`): each run is translated with one call to louis-rs,
-   so a contraction can span element boundaries, and the braille is split back to the
-   segments with `output_positions`. Emphasis comes from `text-transform`, and text with
+   so a contraction can span element boundaries; `output_positions` says where in the
+   braille each character's starts. Emphasis comes from `text-transform`, and text with
    `text-transform: none` is braille already, kept as it is between calls. References
    become their numbers, as far as the facts know them, and are translated with the text
    around them; a leader becomes one placeholder cell. The result is a `Braille` per run:

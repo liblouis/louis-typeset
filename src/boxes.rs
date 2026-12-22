@@ -268,7 +268,7 @@ impl Block {
 #[cfg(test)]
 /// The label of a segment's element or pseudo-element, empty when it is the block's
 /// own.
-pub fn segment_label(
+fn segment_label(
     document: &Document,
     block: NodeId,
     block_pseudo: Option<PseudoElement>,
