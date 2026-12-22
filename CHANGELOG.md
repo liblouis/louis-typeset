@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- `doc/Cookbook.md`: common braille layouts and the CSS for each.
 - `--layout continuous`, for a braille display or notetaker: one continuous stream
   of lines of `--cells-per-line` cells (40 by default), without pages or volumes, as
   BRF or Unicode braille with no form feeds. Media queries see

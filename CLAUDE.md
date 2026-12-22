@@ -77,6 +77,9 @@ Rules that span modules:
 
 - `doc/Limitations.md`: what is left out, not done yet, or still open; update it when
   closing a gap or knowingly leaving one.
+- `doc/Cookbook.md`: common braille layouts and the CSS for each, with samples of real
+  output that no test checks; update it when a change to accepted CSS, `css/html.css`
+  or the layout affects a recipe, or makes one possible that it calls not possible yet.
 - `CHANGELOG.md`: add entries under `## [Unreleased]` (cargo-release rewrites it; see
   `release.toml`). While it is binary-only, versioning follows changes to CLI options and
   accepted CSS (revisit `release.toml`'s comment once a library API exists).

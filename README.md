@@ -128,6 +128,10 @@ is not well-formed XML; the stylesheet's first lines say how to fetch and typese
 
 ## Supported CSS
 
+For common braille layouts and the CSS for each, see the
+[cookbook](https://github.com/liblouis/louis-typeset/blob/main/doc/Cookbook.md); this
+section lists everything that is supported.
+
 louis-typeset follows W3C CSS where it defines a feature, and the
 [Braille CSS](https://braillespecs.github.io/braille-css/20210129/) draft for what is
 braille's own: volumes, named flows, translation through `text-transform` (so
