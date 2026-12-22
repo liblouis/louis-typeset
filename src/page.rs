@@ -423,6 +423,7 @@ fn content(value: &str) -> Option<Vec<Item>> {
 /// rows that end inside a cut word, and, in the lines the page is cut from: the line on
 /// its last row if they fill it before the page ends earlier for a line it may not
 /// end after, where the next page starts, and the forced page break before that one.
+#[derive(Default)]
 struct Body {
     lines: Vec<String>,
     strings: Vec<(usize, String, String)>,
@@ -475,48 +476,30 @@ fn body(lines: &[Line], start: usize, forced: bool, height: usize) -> Body {
     let marks = (start..end)
         .filter_map(|i| text(i).map(|(_, marks, _)| (i.saturating_sub(first), marks)))
         .flat_map(|(row, marks)| marks.iter().map(move |mark| (row, mark)));
-    let strings = marks
-        .clone()
-        .filter_map(|(row, mark)| match mark {
-            Mark::String(name, value) => Some((row, name.clone(), value.clone())),
-            _ => None,
-        })
-        .collect();
-    let targets = marks
-        .clone()
-        .filter_map(|(_, mark)| match mark {
-            Mark::Target(id) => Some(id.clone()),
-            _ => None,
-        })
-        .collect();
-    let in_flow = marks
-        .clone()
-        .filter_map(|(_, mark)| match mark {
-            Mark::InFlow(element) => Some(*element),
-            _ => None,
-        })
-        .collect();
-    let cuts = marks
-        .filter_map(|(row, mark)| matches!(mark, Mark::Cut).then_some(row))
-        .collect();
     let (next, page_break) = match lines.get(end) {
         Some(Line::PageBreak(page_break)) => (end + 1, Some(*page_break)),
         _ => (end, None),
     };
-    Body {
+    let mut body = Body {
         lines: (first..end)
             .filter_map(text)
             .map(|(text, ..)| text.to_string())
             .collect(),
-        strings,
-        targets,
-        in_flow,
-        cuts,
         volume,
         last_row,
         next,
         page_break,
+        ..Body::default()
+    };
+    for (row, mark) in marks {
+        match mark {
+            Mark::String(name, value) => body.strings.push((row, name.clone(), value.clone())),
+            Mark::Target(id) => body.targets.push(id.clone()),
+            Mark::InFlow(element) => body.in_flow.push(*element),
+            Mark::Cut => body.cuts.push(row),
+        }
     }
+    body
 }
 
 /// `cut`, the body of the page whose lines start at `start`, with its last row ending
@@ -959,17 +942,7 @@ pub fn paginate(
         .enumerate()
         .map(|(i, ((body, entry), page))| {
             // A blank page has the margin boxes of `:blank`, with an empty body.
-            let empty = Body {
-                lines: Vec::new(),
-                strings: Vec::new(),
-                targets: Vec::new(),
-                in_flow: Vec::new(),
-                cuts: Vec::new(),
-                volume: VolumeBreak::Auto,
-                last_row: None,
-                next: 0,
-                page_break: None,
-            };
+            let empty = Body::default();
             let (body, kind) = match body {
                 Some(body) => (body, kind(i)),
                 None => (&empty, Kind::Blank),
