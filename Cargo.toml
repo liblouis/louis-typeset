@@ -1,6 +1,6 @@
 [package]
 name = "louis-typeset"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Typeset XML and HTML into paged braille (PEF, BRF) with louis-rs and CSS"
 license = "LGPL-2.1-or-later"

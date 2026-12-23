@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+## [0.3.0] - 2026-12-23
+
 ### Changed
 - A run is translated in one call across its forced line breaks, so that an
   emphasized listing is one passage, with its indicators before its first line and
@@ -184,6 +186,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   with front and back matter; the README lists the CSS it takes.
 
 <!-- next-url -->
-[Unreleased]: https://github.com/liblouis/louis-typeset/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/liblouis/louis-typeset/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/liblouis/louis-typeset/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/liblouis/louis-typeset/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/liblouis/louis-typeset/compare/0c2b693...v0.1.0
