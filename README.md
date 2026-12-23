@@ -88,8 +88,9 @@ The input is a file, or standard input if it is `-` or left out.
   - the selectors that match no element, with the stylesheet they are in, as
     warnings name it, imported ones included
   - the rules with no declarations, none written or every one dropped, that match
-    elements, with their number: their elements count as matched, although the rule
-    gives them nothing, so a placeholder such as `a {}` shows here
+    elements no other rule gives a declaration, with the number of those elements:
+    they count as matched, although they get nothing, so a placeholder such as
+    `a {}` shows here
   - the declarations that have no effect on the elements their rule matches, with
     their number: margins, borders, `-louis-underline`, `break-*`, `page-break-*` and
     `volume-break-*` on an inline element or pseudo-element, and `content` on an

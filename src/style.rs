@@ -1423,11 +1423,16 @@ impl Stylesheet {
     }
 
     /// The rules with no declarations, none written or every one dropped, that match
-    /// elements of `document`, so that the elements count as matched although the rule
-    /// gives them nothing: each with its stylesheet as warnings name it and the number
-    /// of elements, in the order of the stylesheets.
+    /// elements of `document` no other rule gives a declaration, so that the elements
+    /// count as matched although they get nothing: each with its stylesheet as warnings
+    /// name it and the number of such elements, in the order of the stylesheets.
     pub fn empty(&self, document: &Document) -> Vec<String> {
-        let elements = elements(document);
+        let mut elements = elements(document);
+        elements.retain(|&element| {
+            !self.rules.iter().any(|rule| {
+                !rule.declarations.is_empty() && css::matches(&rule.selector, document, element)
+            })
+        });
         let mut empty: Vec<(&Rule, usize)> = self
             .rules
             .iter()
@@ -2021,6 +2026,12 @@ mod tests {
                 "em has no declarations (1 element)",
                 "h has no declarations (1 element)",
             ]
+        );
+        // an element another rule gives a declaration is not counted
+        let css = "p {} em {} p:first-of-type, doc > p > em { display: block }";
+        assert_eq!(
+            stylesheet(css).empty(&document),
+            vec!["p has no declarations (1 element)"]
         );
     }
 }

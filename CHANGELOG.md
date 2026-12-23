@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+### Fixed
+- `--coverage` no longer counts, for a rule with no declarations such as `span {}`,
+  the elements that another rule gives a declaration, such as `[style="italic"]`
+  (#12).
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed
