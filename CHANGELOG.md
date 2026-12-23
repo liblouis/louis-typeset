@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+- `cargo bench --bench typeset` times whole runs of the program on generated books.
+
 ### Fixed
 - `--coverage` no longer counts, for a rule with no declarations such as `span {}`,
   the elements that another rule gives a declaration, such as `[style="italic"]`

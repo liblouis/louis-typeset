@@ -15,6 +15,7 @@ maintainability over performance, and no mutation across stages. Follow them.
     cargo test                                   # what CI runs, plus the clippy below
     cargo clippy --all-targets -- -D warnings    # CI fails on any warning
     cargo test flow::tests::fixtures             # one stage's fixtures (boxes, style, translate, flow, page)
+    cargo bench --bench typeset                  # times whole runs on generated books
     BLESS=1 cargo test                           # rewrite expected.txt; review with git diff
 
 The binary uses the liblouis tables built into louis-rs unless `LOUIS_TABLE_PATH` is set;

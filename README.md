@@ -286,6 +286,10 @@ with `git diff`. A fixture's `fixture.toml` gives the command line's options it 
 with, such as `duplex = true`, and `known-failure = "..."` marks output
 louis-typeset does not give yet; such a fixture fails the test once it passes.
 
+`cargo bench --bench typeset` times whole runs of the program on generated German
+books, the fastest and the median of ten runs each. To compare two versions, run it
+on both, on the same otherwise idle machine.
+
 To report a problem or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); for how
 the code is organised, [doc/Architecture.md](doc/Architecture.md).
 
