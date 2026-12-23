@@ -19,14 +19,15 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use css::Layout;
-use louis::{BrailleEncoding, Direction, Translator};
+use louis::{BrailleEncoding, BundledTables, Direction, TableProvider, Translator};
 use style::{Styles, Stylesheet};
 
 /// Lay out XML or HTML into paged braille according to braille CSS.
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    /// Translation tables, looked up in LOUIS_TABLE_PATH
+    /// Translation tables, looked up in LOUIS_TABLE_PATH, or if that is not set in the
+    /// current directory and then in the liblouis tables that come with louis-typeset
     #[arg(long, required = true, value_delimiter = ',')]
     table: Vec<String>,
     /// Braille CSS stylesheet
@@ -43,7 +44,7 @@ struct Args {
     #[arg(short, long)]
     output: Option<String>,
     /// Braille encoding for BRF: a liblouis display table (`.dis`) saying which
-    /// characters stand for the braille cells, looked up in LOUIS_TABLE_PATH
+    /// characters stand for the braille cells, looked up as --table is
     #[arg(long, default_value = "en-us-brf.dis")]
     braille_encoding: String,
     /// Emboss both sides of the paper: odd pages are right pages, even ones left pages
@@ -84,6 +85,22 @@ enum Format {
     Unicode,
 }
 
+/// The tables used without a `LOUIS_TABLE_PATH`: those in the current directory, then the
+/// bundled ones. With one, a table that isn't on it is an error, not silently another table
+/// of the same name, as in louis-rs's `louis`.
+struct DefaultTables;
+
+impl TableProvider for DefaultTables {
+    fn table(&self, name: &str) -> Option<String> {
+        if std::path::Path::new(name).exists() {
+            // not the bundled table of the same name if the file cannot be read
+            std::fs::read_to_string(name).ok()
+        } else {
+            BundledTables.table(name)
+        }
+    }
+}
+
 /// The cells per line of a continuous layout if not given.
 const CELLS_PER_LINE: u16 = 40;
 
@@ -117,8 +134,13 @@ fn run(args: &Args) -> Result<(), String> {
     });
     check(args, format)?;
 
-    let translator = Translator::new(&args.table, Direction::Forward)
-        .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
+    let bundled = std::env::var_os("LOUIS_TABLE_PATH").is_none();
+    let translator = if bundled {
+        Translator::with_provider(&args.table, Direction::Forward, &DefaultTables)
+    } else {
+        Translator::new(&args.table, Direction::Forward)
+    }
+    .map_err(|e| format!("{}: {e}", args.table.join(",")))?;
 
     let css = read(&args.css)?;
     let css_path = std::path::Path::new(&args.css);
@@ -182,8 +204,12 @@ fn run(args: &Args) -> Result<(), String> {
     let output = match format {
         Format::Unicode => page::dump(&pages),
         Format::Brf => {
-            let encoding = BrailleEncoding::new(&args.braille_encoding)
-                .map_err(|e| format!("{}: {e}", args.braille_encoding))?;
+            let encoding = if bundled {
+                BrailleEncoding::with_provider(&args.braille_encoding, &DefaultTables)
+            } else {
+                BrailleEncoding::new(&args.braille_encoding)
+            }
+            .map_err(|e| format!("{}: {e}", args.braille_encoding))?;
             let encoder = encoding.encoder();
             let (brf, undefined) = match args.layout {
                 Layout::Paged => brf::brf(&pages, args.duplex, &encoder),
@@ -220,5 +246,22 @@ fn main() -> ExitCode {
             eprintln!("{message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_table_in_the_current_directory_comes_before_the_bundled_ones() {
+        // any file will do: tests run in the directory of the crate
+        assert_eq!(
+            DefaultTables.table("Cargo.toml").as_deref(),
+            Some(include_str!("../Cargo.toml"))
+        );
+        assert!(DefaultTables.table("en-us-g2.ctb").is_some());
+        // there, but cannot be read as a file
+        assert_eq!(DefaultTables.table("src"), None);
     }
 }

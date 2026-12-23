@@ -17,9 +17,8 @@ maintainability over performance, and no mutation across stages. Follow them.
     cargo test flow::tests::fixtures             # one stage's fixtures (boxes, style, translate, flow, page)
     BLESS=1 cargo test                           # rewrite expected.txt; review with git diff
 
-Running the binary on a real book needs liblouis tables on `LOUIS_TABLE_PATH`
-(e.g. `/usr/share/liblouis/tables`); the tests do not, since fixtures carry their own
-`table.utb`:
+The binary uses the liblouis tables built into louis-rs unless `LOUIS_TABLE_PATH` is set;
+the tests use neither, since fixtures carry their own `table.utb`:
 
     louis-typeset --table de-g2.ctb --css css/book.css -o book.pef book.xml   # or -O pef|brf|unicode, --duplex
     louis-typeset --layout continuous --cells-per-line 40 --table de-g2.ctb --css css/book.css -O brf book.xml

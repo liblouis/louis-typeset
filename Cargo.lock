@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -365,16 +371,26 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "louis-rs"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a46ab00bcf18a832f97ac0d4232844a5e70911e7bcee20ef1bec87bfd6273b71"
+checksum = "d924533b2554f078bc418890595ff302568932257522fbb7cbfa2104fed73577"
 dependencies = [
  "enumset",
  "log",
+ "louis-tables",
  "rustc-hash",
  "search_path",
  "smallvec",
  "thiserror",
+]
+
+[[package]]
+name = "louis-tables"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60b4c83f755dac1552a3021b55a1a10d29c192816c76934370f98042e3d585d9"
+dependencies = [
+ "miniz_oxide",
 ]
 
 [[package]]
@@ -390,6 +406,15 @@ dependencies = [
  "serde",
  "toml",
  "xmloxide",
+]
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
 ]
 
 [[package]]

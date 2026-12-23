@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   draft orders them: `counter-set: list-item 4` now numbers a list item 4, not 5.
 
 ### Added
+- The liblouis tables (3.40.0) are built in, from louis-rs 0.4.4. They are used if
+  `LOUIS_TABLE_PATH` is not set, after the current directory, so louis-typeset works
+  right after `cargo install louis-typeset`.
 - `doc/Cookbook.md`: common braille layouts and the CSS for each.
 - `--layout continuous`, for a braille display or notetaker: one continuous stream
   of lines of `--cells-per-line` cells (40 by default), without pages or volumes, as

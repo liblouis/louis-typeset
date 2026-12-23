@@ -28,14 +28,15 @@ Pipeline.
 
     cargo install louis-typeset
 
-The translation tables are not included: louis-typeset uses liblouis's, found in the
-directories `LOUIS_TABLE_PATH` lists. They come with liblouis, for example as
-`/usr/share/liblouis/tables` from a distribution's liblouis package, or from
-[liblouis](https://github.com/liblouis/liblouis)'s `tables` directory.
+The liblouis translation tables are built in. A table in the current directory comes
+before the built-in one of the same name. To use other tables, such as those of a
+[liblouis](https://github.com/liblouis/liblouis) checkout, list their directories in
+`LOUIS_TABLE_PATH`; the built-in tables are then not used:
+
+    export LOUIS_TABLE_PATH=~/src/liblouis/tables
 
 ## Usage
 
-    export LOUIS_TABLE_PATH=/usr/share/liblouis/tables
     louis-typeset --table de-g2.ctb --css css/book.css -o book.pef book.xml
     louis-typeset --table de-g2.ctb --css css/book.css book.xml | less
 
@@ -48,7 +49,8 @@ Other formats can go through pandoc first:
 
 The input is a file, or standard input if it is `-` or left out.
 
-- `--table`: translation tables, comma separated, looked up in `LOUIS_TABLE_PATH`
+- `--table`: translation tables, comma separated, looked up as
+  [above](#installation)
 - `--css`: the stylesheet
 - `-I`, `--input-format`: how to read the input; by default `html` for a `.html` or
   `.htm` file, else `xml`, standard input included:
